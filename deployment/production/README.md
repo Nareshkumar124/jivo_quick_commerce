@@ -206,6 +206,19 @@ Phone OTP login by SMS through MSG91 (the OTP goes out as both `otp` and `OTP` t
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:01e0016 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 01e0016 > DEPLOYED_SHA` (no DB restore needed). To stop SMS: `cp -p /srv/jqc-prod/env/backend.env.bak-20261130-sms /srv/jqc-prod/env/backend.env`, then the `up -d` above. To go back to email-only login without a rollback: Django admin login switch, or `set_login_methods(app, "email")` in the web shell.
 
+### 2026-11-30 update 8: code `2d01b81` (owner approved: make phone OTP work)
+
+MSG91 accepted Flow API sends of the SendOTP template but never delivered them. `2d01b81` adds `MSG91_OTP_TEMPLATE_ID`: when set, the OTP SMS goes through MSG91's SendOTP API (`/api/v5/otp`) with our own code. **No migrations** (`migrate --plan`: none). Staging and other sites checked before/after (`logs/sites-before-2d01b81.txt`, `logs/sites-after-2d01b81.txt`): identical status codes, `nginx -T` md5 unchanged, nginx untouched.
+
+| Step | Result |
+|---|---|
+| Env | Backup `env/backend.env.bak-20261130-sendotp` (600). Added `MSG91_OTP_TEMPLATE_ID=6b0d42ced112bed11c02e2a3` to `env/backend.env` (600); the other MSG91/SMS lines are unchanged. |
+| Code | Pre-deploy dump `backups/pre-2d01b81.dump` (600). `jqcprod-backend:2d01b81` built from pushed `main` (`git -c core.autocrlf=false archive`; source `src/2d01b81/`, log `logs/build-2d01b81.log`). `release` (`logs/release-2d01b81.log`): `check --deploy` no issues, no migrations. No static changes, so no static copy. beat stopped, then web/worker/worker-slow/beat up on the new image (one beat). `compose/DEPLOYED_SHA` = `2d01b81`. |
+| Smoke | One real `POST /api/v1/auth/otp/request/` (customer, `+91******3160`) → 200; worker `accounts.send_otp_sms` → `MSG91 SMS accepted ... HTTP 200, type success` and `'sent'`. |
+| Verify | `/health/ready` 200; `/admin/login/` 200; Celery `celery@`/`slow@` ready. Server outbound IP as MSG91 sees it: `138.252.101.117` (IPv4 only; host and worker have no IPv6 route). Old images `48a9520`, `01e0016`, `1c7724d`, `2ff583f`, `1178306`, `a231672`, `ff30e9c`, `f1cb51e`, `56b778d` kept. |
+
+**Rollback:** `cp -p /srv/jqc-prod/env/backend.env.bak-20261130-sendotp /srv/jqc-prod/env/backend.env && cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:48a9520 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 48a9520 > DEPLOYED_SHA` (no DB restore needed). The new env line is ignored by the old code, so restoring the env is optional.
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -214,14 +227,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:48a9520 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:2d01b81 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81
 sudo rm -rf /srv/jqc-prod
 ```
 
