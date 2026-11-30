@@ -192,6 +192,20 @@ Email OTP login (backend, admin login switch, store-reviewer email logins, rider
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:1c7724d && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 1c7724d > DEPLOYED_SHA`. The migrations are additive, so the old code runs on the new schema; no DB restore needed (to undo the schema and the two reviewer users too, restore `backups/pre-01e0016.dump` with `pg_restore --clean`, which also drops anything saved after it). The new env lines are harmless for the old code; to undo them: `cp -p /srv/jqc-prod/env/backend.env.bak-20261128-email /srv/jqc-prod/env/backend.env`, then the `up -d` above. To switch logins back to phone without a rollback: Django admin login switch, or `set_login_methods(app, "phone")` in the web shell.
 
+### 2026-11-30 update 7: code `48a9520` (owner approved: "make it live")
+
+Phone OTP login by SMS through MSG91 (the OTP goes out as both `otp` and `OTP` template variables, plus `app_hash`). **No migrations** (`migrate --plan`: none). Staging and other sites checked before/after (`logs/sites-before-48a9520.txt`, `logs/sites-after-48a9520.txt`): identical status codes, `nginx -T` md5 unchanged, nginx untouched.
+
+| Step | Result |
+|---|---|
+| Env | Backup `env/backend.env.bak-20261130-sms` (600). Added to `env/backend.env` (600): `SMS_BACKEND=apps.notifications.sms.Msg91SmsBackend`, `MSG91_AUTH_KEY` (from the PM's `~/.config/jivo-quick-commerce/msg91/auth-key.txt`, streamed over SSH stdin, never printed), `SMS_OTP_DLT_TEMPLATE_ID=6b0d42ced112bed11c02e2a3`, `MSG91_FLOW_IDS=6b0d42ced112bed11c02e2a3:6b0d42ced112bed11c02e2a3`, `SMS_SENDER_ID=` (empty: the template's own sender JIVOJI applies). Server IP is whitelisted in MSG91. |
+| Code | Pre-deploy dump `backups/pre-48a9520.dump` (600). `jqcprod-backend:48a9520` built from pushed `main` (`git -c core.autocrlf=false archive`; source `src/48a9520/`, log `logs/build-48a9520.log`). `release` (`logs/release-48a9520.log`): `check --deploy` no issues (the MSG91 check passes), no migrations. No static changes since `01e0016`, so no static copy. beat stopped, then web/worker/worker-slow/beat up on the new image (one beat). `compose/DEPLOYED_SHA` = `48a9520`. |
+| Login switch | `set_login_methods("customer"/"rider", "both", actor=None)` (log `logs/login-methods-20261130.log`): email/email → both/both. `GET /api/v1/auth/methods/?app=customer` and `?app=rider` → `{"methods":["phone","email"]}`. |
+| Smoke | One real `POST /api/v1/auth/otp/request/` (customer, owner's phone) → 200; worker `accounts.send_otp_sms` → `MSG91 SMS accepted ... HTTP 200, type success` and `'sent'`. |
+| Verify | `/health/ready` 200; `/admin/login/` 200; Celery `celery@`/`slow@` ready. Old images `01e0016`, `1c7724d`, `2ff583f`, `1178306`, `a231672`, `ff30e9c`, `f1cb51e`, `56b778d` kept. |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:01e0016 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 01e0016 > DEPLOYED_SHA` (no DB restore needed). To stop SMS: `cp -p /srv/jqc-prod/env/backend.env.bak-20261130-sms /srv/jqc-prod/env/backend.env`, then the `up -d` above. To go back to email-only login without a rollback: Django admin login switch, or `set_login_methods(app, "email")` in the web shell.
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -200,14 +214,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:01e0016 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:48a9520 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520
 sudo rm -rf /srv/jqc-prod
 ```
 
