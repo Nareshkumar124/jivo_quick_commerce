@@ -215,6 +215,7 @@ class TwilioSmsBackend(BaseSmsBackend):
 
 
 MSG91_FLOW_URL = "https://control.msg91.com/api/v5/flow"
+MSG91_OTP_URL = "https://control.msg91.com/api/v5/otp"
 MSG91_TIMEOUT_SECONDS = 10  # urllib applies it to the connect and to each socket read
 MSG91_BACKEND = "apps.notifications.sms.Msg91SmsBackend"
 _E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")
@@ -266,23 +267,41 @@ class Msg91SmsBackend(BaseSmsBackend):
         auth_key = settings.MSG91_AUTH_KEY
         if not auth_key:
             raise ImproperlyConfigured(f"MSG91_AUTH_KEY is not set: an SMS to {to} was not sent.")
-        flow_id = settings.MSG91_FLOW_IDS.get(message.dlt_template_id or "", "")
-        if not flow_id:
-            raise ImproperlyConfigured(
-                f"No MSG91 flow for DLT template {message.dlt_template_id or '-'} "
-                f"(MSG91_FLOW_IDS): an SMS to {to} was not sent."
-            )
         if message.variables is None:
             raise ImproperlyConfigured(
                 f"MSG91 needs the message's template variables: an SMS to {to} was not sent."
             )
-        recipient = {str(name): str(value) for name, value in message.variables.items()}
-        recipient["mobiles"] = msg91_mobile(message.to)
-        payload = {"template_id": flow_id, "short_url": "0", "recipients": [recipient]}
-        if message.sender_id:
-            payload["sender"] = message.sender_id
-        request = urllib.request.Request(  # fixed https URL
-            MSG91_FLOW_URL,
+        otp_template = settings.MSG91_OTP_TEMPLATE_ID
+        if (
+            otp_template
+            and message.dlt_template_id == settings.SMS_OTP_DLT_TEMPLATE_ID
+            and "otp" in message.variables
+        ):
+            # The OTP goes through MSG91's SendOTP API with our own code (the account's SendOTP
+            # credits deliver it; Flow sends with a SendOTP template are accepted but dropped).
+            query = urllib.parse.urlencode(
+                {
+                    "template_id": otp_template,
+                    "mobile": msg91_mobile(message.to),
+                    "otp": str(message.variables["otp"]),
+                }
+            )
+            url, payload = f"{MSG91_OTP_URL}?{query}", {}
+        else:
+            flow_id = settings.MSG91_FLOW_IDS.get(message.dlt_template_id or "", "")
+            if not flow_id:
+                raise ImproperlyConfigured(
+                    f"No MSG91 flow for DLT template {message.dlt_template_id or '-'} "
+                    f"(MSG91_FLOW_IDS): an SMS to {to} was not sent."
+                )
+            recipient = {str(name): str(value) for name, value in message.variables.items()}
+            recipient["mobiles"] = msg91_mobile(message.to)
+            payload = {"template_id": flow_id, "short_url": "0", "recipients": [recipient]}
+            if message.sender_id:
+                payload["sender"] = message.sender_id
+            url = MSG91_FLOW_URL
+        request = urllib.request.Request(  # noqa: S310 - fixed https base URLs
+            url,
             data=json.dumps(payload).encode(),
             method="POST",
             headers={
@@ -346,7 +365,7 @@ class Msg91SmsBackend(BaseSmsBackend):
             "MSG91 SMS accepted for %s: HTTP %s, type success, request %s",
             to,
             status,
-            _msg91_token(data.get("message")),
+            _msg91_token(data.get("message") or data.get("request_id")),
         )
 
 

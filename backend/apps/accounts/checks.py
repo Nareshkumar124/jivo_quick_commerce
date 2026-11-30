@@ -150,8 +150,10 @@ def check_msg91_settings(app_configs, **kwargs):
         missing.append("MSG91_AUTH_KEY")
     if not otp_dlt:
         missing.append("SMS_OTP_DLT_TEMPLATE_ID")
-    elif not flows.get(otp_dlt):
-        missing.append("a MSG91_FLOW_IDS entry for SMS_OTP_DLT_TEMPLATE_ID")
+    elif not flows.get(otp_dlt) and not getattr(settings, "MSG91_OTP_TEMPLATE_ID", ""):
+        missing.append(
+            "MSG91_OTP_TEMPLATE_ID or a MSG91_FLOW_IDS entry for SMS_OTP_DLT_TEMPLATE_ID"
+        )
     errors = []
     if missing:
         errors.append(

@@ -50,6 +50,7 @@ def msg91(settings):
     settings.MSG91_AUTH_KEY = AUTH_KEY
     settings.MSG91_FLOW_IDS = {OTP_DLT: OTP_FLOW, PLACED_DLT: PLACED_FLOW, OFD_DLT: OFD_FLOW}
     settings.SMS_SENDER_ID = ""
+    settings.MSG91_OTP_TEMPLATE_ID = ""
     settings.SMS_RETRIEVER_APP_HASHES = {"customer": APP_HASH, "rider": ""}
     return settings
 
@@ -108,6 +109,42 @@ def _assert_no_secrets(text: str):
 
 
 # --------------------------------------------------------------------------- the request
+
+
+SENDOTP_URL = "https://control.msg91.com/api/v5/otp"
+SENDOTP_TEMPLATE = "6b0d42ced112bed11c02e2a3"
+
+
+def test_otp_goes_through_sendotp_when_its_template_is_set(msg91, urlopen, caplog):
+    """With MSG91_OTP_TEMPLATE_ID the OTP uses the SendOTP API with our own code (Jivo's
+    account delivers SendOTP, not flow sends of that template)."""
+    msg91.MSG91_OTP_TEMPLATE_ID = SENDOTP_TEMPLATE
+    urlopen.state["outcome"] = {"type": "success", "request_id": REQUEST_ID}
+    with caplog.at_level(logging.DEBUG, logger="apps.notifications.sms"):
+        _send()
+    ((request, _),) = urlopen.calls
+    assert request.get_method() == "POST"
+    assert request.full_url == (
+        f"{SENDOTP_URL}?template_id={SENDOTP_TEMPLATE}&mobile={MOBILE}&otp={CODE}"
+    )
+    assert request.get_header("Authkey") == AUTH_KEY
+    assert REQUEST_ID in caplog.text
+    _assert_no_secrets(caplog.text)
+
+
+def test_sendotp_rejection_is_not_retried(msg91, urlopen):
+    msg91.MSG91_OTP_TEMPLATE_ID = SENDOTP_TEMPLATE
+    urlopen.state["outcome"] = {"type": "error", "message": "invalid template"}
+    with pytest.raises(sms.SmsRejected):
+        _send()
+
+
+def test_notifications_still_use_flows_when_sendotp_is_set(msg91, urlopen):
+    msg91.MSG91_OTP_TEMPLATE_ID = SENDOTP_TEMPLATE
+    _send({"order_number": "JQ1"}, dlt=PLACED_DLT)
+    ((request, _),) = urlopen.calls
+    assert request.full_url == MSG91_URL
+    assert _payload(request)["template_id"] == PLACED_FLOW
 
 
 def test_success_posts_the_flow_with_authkey_and_variables(msg91, urlopen, caplog):
@@ -652,6 +689,12 @@ def test_check_requires_the_auth_key_and_the_otp_flow(msg91, change, expected):
     (error,) = _checks("accounts.E007")
     assert expected in error.msg
     assert AUTH_KEY not in error.msg
+
+
+def test_check_accepts_the_sendotp_template_instead_of_an_otp_flow(msg91):
+    msg91.MSG91_FLOW_IDS = {PLACED_DLT: PLACED_FLOW}
+    msg91.MSG91_OTP_TEMPLATE_ID = SENDOTP_TEMPLATE
+    assert _checks("accounts.E007") == []
 
 
 def test_check_warns_about_events_without_a_flow(msg91):

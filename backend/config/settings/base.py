@@ -516,6 +516,9 @@ TWILIO_MESSAGING_SERVICE_SID = env_str("TWILIO_MESSAGING_SERVICE_SID", default="
 # System check accounts.E007 requires the key and the OTP flow; W001 lists unmapped events.
 MSG91_AUTH_KEY = env_str("MSG91_AUTH_KEY", default="")
 MSG91_FLOW_IDS: dict[str, str] = env_dict("MSG91_FLOW_IDS", default={})
+# The MSG91 SendOTP template id. When set, the OTP SMS goes through the SendOTP API (with our own
+# code) instead of a flow, and the OTP needs no MSG91_FLOW_IDS entry.
+MSG91_OTP_TEMPLATE_ID = env_str("MSG91_OTP_TEMPLATE_ID", default="")
 # Must match the DLT-registered template text exactly. {app_hash} is the Android SMS Retriever
 # hash of the app that asked (blank if unset).
 SMS_OTP_TEMPLATE = env_str(

@@ -107,6 +107,7 @@ SMS_OTP_DLT_TEMPLATE_ID = "1007000000000000001"
 # Tests never read real gateway keys, whatever backend/.env says (MSG91 tests set fake ones).
 MSG91_AUTH_KEY = ""
 MSG91_FLOW_IDS: dict[str, str] = {}
+MSG91_OTP_TEMPLATE_ID = ""
 # Phase 6: push into a list, DLT ids for every notification event with SMS, fast auth timeout.
 PUSH_BACKEND = "apps.notifications.push.LocmemPushBackend"
 # T-821: tests never call Google; routes use the straight-line provider (provider tests mock HTTP).
