@@ -272,8 +272,14 @@ def verify_otp(
 
 def otp_sms_variables(code: str, app: str) -> dict[str, str]:
     """The OTP template's variables (MSG91 flow `##otp##` / `##app_hash##`, T-815). `app_hash`
-    is the Android SMS Retriever hash of the app that asked (blank if unset)."""
-    return {"otp": code, "app_hash": settings.SMS_RETRIEVER_APP_HASHES.get(app, "")}
+    is the Android SMS Retriever hash of the app that asked (blank if unset). MSG91 variable
+    names are case-sensitive and Jivo's approved template uses `##OTP##`, so the code goes out
+    under both spellings."""
+    return {
+        "otp": code,
+        "OTP": code,
+        "app_hash": settings.SMS_RETRIEVER_APP_HASHES.get(app, ""),
+    }
 
 
 def render_otp_sms(code: str, app: str) -> str:

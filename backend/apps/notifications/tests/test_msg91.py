@@ -344,7 +344,9 @@ class TestOtpTaskWithMsg91:
         assert otp.sms_sent_at is not None
         payload = _payload(urlopen.calls[0][0])
         assert payload["template_id"] == OTP_FLOW
-        assert payload["recipients"] == [{"otp": CODE, "app_hash": APP_HASH, "mobiles": MOBILE}]
+        assert payload["recipients"] == [
+            {"otp": CODE, "OTP": CODE, "app_hash": APP_HASH, "mobiles": MOBILE}
+        ]
         _assert_no_secrets(caplog.text)
 
     def test_app_hash_is_blank_when_unset(self, msg91, urlopen):
@@ -354,7 +356,7 @@ class TestOtpTaskWithMsg91:
 
     def test_variables_match_the_rendered_text(self, msg91):
         variables = otp_service.otp_sms_variables(CODE, "customer")
-        assert variables == {"otp": CODE, "app_hash": APP_HASH}
+        assert variables == {"otp": CODE, "OTP": CODE, "app_hash": APP_HASH}
         text = otp_service.render_otp_sms(CODE, "customer")
         assert CODE in text
         assert text.endswith(APP_HASH)
@@ -446,7 +448,7 @@ class TestOtpTaskWithMsg91:
         assert len(urlopen.calls) == 1
         recipient = _payload(urlopen.calls[0][0])["recipients"][0]
         assert recipient["mobiles"] == MOBILE
-        assert set(recipient) == {"mobiles", "otp", "app_hash"}
+        assert set(recipient) == {"mobiles", "otp", "OTP", "app_hash"}
         assert len(recipient["otp"]) == 6
 
 
