@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/state_views.dart';
+import 'entry_style.dart';
 import 'launch_controller.dart';
 
 /// Blocking "Update required" (`03 §2.1`). Back can't leave it.
@@ -100,32 +102,46 @@ class _BlockingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(JivoSpacing.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 72, color: theme.colorScheme.primary),
-                const SizedBox(height: JivoSpacing.xl),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: theme.textTheme.headlineSmall,
-                    textAlign: TextAlign.center,
-                  ),
+    final cc = context.customerColors;
+    return EntryTheme(
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: EntryCard(
+                padding: const EdgeInsets.all(JivoSpacing.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconWell(
+                      icon: icon,
+                      tint: cc.creamTint,
+                      iconColor: cc.amberInk,
+                      size: 88,
+                    ),
+                    const SizedBox(height: JivoSpacing.xl),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: entryTitleStyle(context),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: JivoSpacing.md),
+                    Text(
+                      body,
+                      textAlign: TextAlign.center,
+                      style: entryBodyStyle(context),
+                    ),
+                    if (action != null) ...[
+                      const SizedBox(height: CustomerShape.sectionGap),
+                      SizedBox(width: double.infinity, child: action),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: JivoSpacing.md),
-                Text(body, textAlign: TextAlign.center),
-                if (action != null) ...[
-                  const SizedBox(height: JivoSpacing.xl),
-                  action!,
-                ],
-              ],
+              ),
             ),
           ),
         ),

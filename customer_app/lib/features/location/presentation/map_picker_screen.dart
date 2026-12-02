@@ -6,9 +6,11 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../app/redirect.dart';
 import '../../../app/repositories.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../addresses/data/device_location.dart';
+import '../../launch/presentation/entry_style.dart';
 import 'delivery_controller.dart';
 import 'location_flow.dart';
 
@@ -89,17 +91,19 @@ class _MapPickerScreenState extends ConsumerState<MapPickerScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final available = ref.watch(mapsAvailableProvider);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.mapPickerTitle)),
-      body: switch (available) {
-        AsyncData(value: true) => _PinMap(
-          initial: widget.initial ?? kDefaultMapCenter,
-        ),
-        AsyncData() || AsyncError() => _MapUnavailable(
-          fromAddressForm: widget.fromAddressForm,
-        ),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.mapPickerTitle)),
+        body: switch (available) {
+          AsyncData(value: true) => _PinMap(
+            initial: widget.initial ?? kDefaultMapCenter,
+          ),
+          AsyncData() || AsyncError() => _MapUnavailable(
+            fromAddressForm: widget.fromAddressForm,
+          ),
+          _ => const Center(child: CircularProgressIndicator()),
+        },
+      ),
     );
   }
 }
@@ -203,7 +207,7 @@ class _PinMapState extends ConsumerState<_PinMap> {
                   child: Icon(
                     Icons.location_pin,
                     size: 48,
-                    color: theme.colorScheme.error,
+                    color: context.customerColors.deepGreen,
                   ),
                 ),
               ),
@@ -212,6 +216,9 @@ class _PinMapState extends ConsumerState<_PinMap> {
                 bottom: JivoSpacing.gutter,
                 child: FloatingActionButton.small(
                   heroTag: null,
+                  backgroundColor: context.customerColors.cardSurface,
+                  foregroundColor: context.customerColors.brandGreen,
+                  shape: const CircleBorder(),
                   tooltip: l10n.locateMe,
                   onPressed: _locating ? null : _locateMe,
                   child: _locating
@@ -225,42 +232,65 @@ class _PinMapState extends ConsumerState<_PinMap> {
             ],
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(JivoSpacing.gutter),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.mapPickerHint, style: theme.textTheme.bodySmall),
-                const SizedBox(height: JivoSpacing.xs),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    address ??
-                        (_resolving
-                            ? l10n.findingAddress
-                            : l10n.pinCoordinates(
-                                formatCoordinate(_center.lat),
-                                formatCoordinate(_center.lng),
-                              )),
-                    key: const Key('pin-address'),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.customerColors.cardSurface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(CustomerShape.cardRadius),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: context.customerColors.greenShadow,
+                blurRadius: 18,
+                offset: const Offset(0, -6),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.mapPickerHint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: context.customerColors.inkSecondary,
+                    ),
                   ),
-                ),
-                const SizedBox(height: JivoSpacing.md),
-                BusyButton(
-                  label: l10n.confirmLocation,
-                  onPressed: _moving
-                      ? null
-                      : () => context.pop<PickedLocation>((
-                          point: _center,
-                          address: address,
-                        )),
-                ),
-              ],
+                  const SizedBox(height: JivoSpacing.xs),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      address ??
+                          (_resolving
+                              ? l10n.findingAddress
+                              : l10n.pinCoordinates(
+                                  formatCoordinate(_center.lat),
+                                  formatCoordinate(_center.lng),
+                                )),
+                      key: const Key('pin-address'),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: context.customerColors.ink,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: JivoSpacing.lg),
+                  BusyButton(
+                    label: l10n.confirmLocation,
+                    onPressed: _moving
+                        ? null
+                        : () => context.pop<PickedLocation>((
+                            point: _center,
+                            address: address,
+                          )),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -310,26 +340,34 @@ class _MapUnavailableState extends ConsumerState<_MapUnavailable> {
     return Center(
       child: SingleChildScrollView(
         key: const Key('map-unavailable'),
-        padding: const EdgeInsets.all(JivoSpacing.xl),
+        padding: const EdgeInsets.all(CustomerShape.screenPadding),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.map_outlined,
-              size: 56,
-              color: theme.colorScheme.outline,
+            IconWell(
+              icon: Icons.map_outlined,
+              tint: context.customerColors.aquaTint,
+              iconColor: context.customerColors.tealButton,
+              size: 80,
             ),
             const SizedBox(height: JivoSpacing.lg),
             Semantics(
               header: true,
               child: Text(
                 l10n.mapUnavailableTitle,
-                style: theme.textTheme.titleMedium,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: context.customerColors.ink,
+                  fontWeight: FontWeight.w800,
+                ),
                 textAlign: TextAlign.center,
               ),
             ),
             const SizedBox(height: JivoSpacing.sm),
-            Text(l10n.mapUnavailableBody, textAlign: TextAlign.center),
+            Text(
+              l10n.mapUnavailableBody,
+              textAlign: TextAlign.center,
+              style: entryBodyStyle(context),
+            ),
             if (failure != null) ...[
               const SizedBox(height: JivoSpacing.lg),
               Semantics(

@@ -9,8 +9,10 @@ import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/repositories.dart';
 import '../../../app/redirect.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../domain/auth_models.dart';
 import 'auth_flow.dart';
 
@@ -111,81 +113,122 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     final length = challenge.otpLength;
     final byEmail = challenge.method == LoginMethod.email;
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(
-          onPressed: () {
-            ref.read(authFlowProvider.notifier).reset();
-            context.go(Routes.login);
-          },
+    final cc = context.customerColors;
+
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          leading: BackButton(
+            onPressed: () {
+              ref.read(authFlowProvider.notifier).reset();
+              context.go(Routes.login);
+            },
+          ),
         ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(JivoSpacing.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  byEmail ? l10n.otpTitleEmail : l10n.otpTitle,
-                  style: theme.textTheme.headlineSmall,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              CustomerShape.screenPadding,
+              JivoSpacing.sm,
+              CustomerShape.screenPadding,
+              CustomerShape.screenPadding,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: IconWell(
+                    icon: byEmail
+                        ? Icons.mark_email_read_outlined
+                        : Icons.sms_outlined,
+                    tint: cc.mintTint,
+                    iconColor: cc.brandGreen,
+                    size: 64,
+                  ),
                 ),
-              ),
-              const SizedBox(height: JivoSpacing.sm),
-              Text(l10n.otpSentTo(length, challenge.destination)),
-              if (byEmail) ...[
-                const SizedBox(height: JivoSpacing.xs),
-                Text(l10n.otpEmailSpamHint, style: theme.textTheme.bodySmall),
-              ],
-              const SizedBox(height: JivoSpacing.xl),
-              TextField(
-                key: OtpScreen.otpFieldKey,
-                controller: _otp,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(length),
+                const SizedBox(height: JivoSpacing.lg),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    byEmail ? l10n.otpTitleEmail : l10n.otpTitle,
+                    style: entryTitleStyle(context),
+                  ),
+                ),
+                const SizedBox(height: JivoSpacing.sm),
+                Text(
+                  l10n.otpSentTo(length, challenge.destination),
+                  style: entryBodyStyle(context),
+                ),
+                if (byEmail) ...[
+                  const SizedBox(height: JivoSpacing.xs),
+                  Text(
+                    l10n.otpEmailSpamHint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cc.inkSecondary,
+                    ),
+                  ),
                 ],
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  letterSpacing: 8,
+                const SizedBox(height: CustomerShape.sectionGap),
+                EntryCard(
+                  padding: const EdgeInsets.all(CustomerShape.screenPadding),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        key: OtpScreen.otpFieldKey,
+                        controller: _otp,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(length),
+                        ],
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          letterSpacing: 8,
+                          color: cc.ink,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        textAlign: TextAlign.center,
+                        onChanged: (value) {
+                          if (_showIncomplete) {
+                            setState(() => _showIncomplete = false);
+                          }
+                          ref.read(authFlowProvider.notifier).clearError();
+                          if (value.length == length) _verify();
+                        },
+                        decoration: InputDecoration(
+                          labelText: l10n.otpLabel,
+                          errorText: _errorText(l10n, flow.error, length),
+                          errorMaxLines: 3,
+                        ),
+                      ),
+                      const SizedBox(height: JivoSpacing.lg),
+                      BusyButton(
+                        label: l10n.verify,
+                        busy: flow.verifying,
+                        onPressed: _verify,
+                      ),
+                    ],
+                  ),
                 ),
-                textAlign: TextAlign.center,
-                onChanged: (value) {
-                  if (_showIncomplete) setState(() => _showIncomplete = false);
-                  ref.read(authFlowProvider.notifier).clearError();
-                  if (value.length == length) _verify();
-                },
-                decoration: InputDecoration(
-                  labelText: l10n.otpLabel,
-                  errorText: _errorText(l10n, flow.error, length),
-                  errorMaxLines: 3,
+                const SizedBox(height: JivoSpacing.md),
+                TextButton(
+                  onPressed: countdown > 0 || flow.busy ? null : _resend,
+                  child: Text(
+                    countdown > 0 ? l10n.resendIn(countdown) : l10n.resendOtp,
+                  ),
                 ),
-              ),
-              const SizedBox(height: JivoSpacing.xl),
-              BusyButton(
-                label: l10n.verify,
-                busy: flow.verifying,
-                onPressed: _verify,
-              ),
-              const SizedBox(height: JivoSpacing.md),
-              TextButton(
-                onPressed: countdown > 0 || flow.busy ? null : _resend,
-                child: Text(
-                  countdown > 0 ? l10n.resendIn(countdown) : l10n.resendOtp,
+                TextButton(
+                  onPressed: () {
+                    ref.read(authFlowProvider.notifier).reset();
+                    context.go(Routes.login);
+                  },
+                  child: Text(byEmail ? l10n.changeEmail : l10n.changeNumber),
                 ),
-              ),
-              TextButton(
-                onPressed: () {
-                  ref.read(authFlowProvider.notifier).reset();
-                  context.go(Routes.login);
-                },
-                child: Text(byEmail ? l10n.changeEmail : l10n.changeNumber),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

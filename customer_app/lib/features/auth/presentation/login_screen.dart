@@ -8,11 +8,13 @@ import '../../../app/launch_state.dart';
 import '../../../app/providers.dart';
 import '../../../app/redirect.dart';
 import '../../../app/repositories.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/validation/validators.dart';
 import '../../../shared/widgets/jivo_wordmark.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../cms/data/cms_repository.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../domain/auth_models.dart';
 import 'auth_flow.dart';
 
@@ -93,163 +95,248 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ? describeErrorWithDetails(context, flow.error!)
               : null);
 
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(JivoSpacing.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (expired) ...[
-                Card(
-                  color: theme.colorScheme.secondaryContainer,
-                  child: Padding(
+    final cc = context.customerColors;
+
+    return EntryTheme(
+      child: Scaffold(
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(CustomerShape.screenPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (expired) ...[
+                  EntryCard(
+                    color: cc.warningTint,
                     padding: const EdgeInsets.all(JivoSpacing.lg),
-                    child: Text(l10n.sessionExpired),
+                    child: Row(
+                      children: [
+                        Icon(Icons.lock_clock_outlined, color: cc.amberInk),
+                        const SizedBox(width: JivoSpacing.md),
+                        Expanded(
+                          child: Text(
+                            l10n.sessionExpired,
+                            style: TextStyle(color: cc.ink),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(height: JivoSpacing.lg),
+                ],
+                _LoginHero(
+                  title: l10n.loginTitle,
+                  subtitle: method == LoginMethod.phone
+                      ? l10n.loginSubtitle
+                      : l10n.loginSubtitleEmail,
                 ),
                 const SizedBox(height: JivoSpacing.lg),
-              ],
-              const SizedBox(height: JivoSpacing.lg),
-              const Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: JivoWordmark(height: 56),
-              ),
-              const SizedBox(height: JivoSpacing.xl),
-              Semantics(
-                header: true,
-                child: Text(
-                  l10n.loginTitle,
-                  style: theme.textTheme.headlineSmall,
-                ),
-              ),
-              const SizedBox(height: JivoSpacing.sm),
-              Text(
-                method == LoginMethod.phone
-                    ? l10n.loginSubtitle
-                    : l10n.loginSubtitleEmail,
-              ),
-              if (methods.length > 1) ...[
-                const SizedBox(height: JivoSpacing.lg),
-                Semantics(
-                  label: l10n.loginWith,
-                  child: SegmentedButton<LoginMethod>(
-                    key: LoginScreen.methodToggleKey,
-                    showSelectedIcon: false,
-                    segments: [
-                      ButtonSegment(
-                        value: LoginMethod.phone,
-                        icon: const Icon(Icons.phone_android),
-                        label: Text(l10n.loginMethodPhone),
-                      ),
-                      ButtonSegment(
-                        value: LoginMethod.email,
-                        icon: const Icon(Icons.mail_outline),
-                        label: Text(l10n.loginMethodEmail),
+                EntryCard(
+                  padding: const EdgeInsets.all(CustomerShape.screenPadding),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (methods.length > 1) ...[
+                        Semantics(
+                          label: l10n.loginWith,
+                          child: SegmentedButton<LoginMethod>(
+                            key: LoginScreen.methodToggleKey,
+                            showSelectedIcon: false,
+                            segments: [
+                              ButtonSegment(
+                                value: LoginMethod.phone,
+                                icon: const Icon(Icons.phone_android),
+                                label: Text(l10n.loginMethodPhone),
+                              ),
+                              ButtonSegment(
+                                value: LoginMethod.email,
+                                icon: const Icon(Icons.mail_outline),
+                                label: Text(l10n.loginMethodEmail),
+                              ),
+                            ],
+                            selected: {method},
+                            onSelectionChanged: flow.busy
+                                ? null
+                                : (picked) {
+                                    ref
+                                        .read(
+                                          selectedLoginMethodProvider.notifier,
+                                        )
+                                        .select(picked.first);
+                                    _onEdited();
+                                  },
+                          ),
+                        ),
+                        const SizedBox(height: JivoSpacing.lg),
+                      ],
+                      if (method == LoginMethod.phone)
+                        TextField(
+                          key: LoginScreen.phoneFieldKey,
+                          controller: _phone,
+                          // The keyboard opens with the screen (CA-05).
+                          autofocus: true,
+                          keyboardType: TextInputType.phone,
+                          autofillHints: const [
+                            AutofillHints.telephoneNumberNational,
+                          ],
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(10),
+                          ],
+                          onChanged: (_) => _onEdited(),
+                          onSubmitted: (_) => _submit(method),
+                          decoration: InputDecoration(
+                            labelText: l10n.phoneLabel,
+                            prefixText: '${l10n.phonePrefix} ',
+                            errorText: errorText,
+                            errorMaxLines: 3,
+                          ),
+                        )
+                      else
+                        TextField(
+                          key: LoginScreen.emailFieldKey,
+                          controller: _email,
+                          autofocus: true,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          autocorrect: false,
+                          textInputAction: TextInputAction.done,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                            LengthLimitingTextInputFormatter(254),
+                          ],
+                          onChanged: (_) => _onEdited(),
+                          onSubmitted: (_) => _submit(method),
+                          decoration: InputDecoration(
+                            labelText: l10n.emailAddressLabel,
+                            errorText: errorText,
+                            errorMaxLines: 3,
+                          ),
+                        ),
+                      const SizedBox(height: JivoSpacing.lg),
+                      BusyButton(
+                        label: l10n.getOtp,
+                        busy: flow.requesting,
+                        onPressed: () => _submit(method),
                       ),
                     ],
-                    selected: {method},
-                    onSelectionChanged: flow.busy
-                        ? null
-                        : (picked) {
-                            ref
-                                .read(selectedLoginMethodProvider.notifier)
-                                .select(picked.first);
-                            _onEdited();
-                          },
+                  ),
+                ),
+                const SizedBox(height: JivoSpacing.lg),
+                Text(
+                  l10n.consentPrefix,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cc.inkSecondary,
+                  ),
+                ),
+                if (policies != null)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      _PolicyLink(
+                        label: l10n.termsOfService,
+                        url: policies.terms,
+                      ),
+                      _PolicyLink(
+                        label: l10n.privacyPolicy,
+                        url: policies.privacy,
+                      ),
+                    ],
+                  )
+                else if (inAppPages)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      TextButton(
+                        key: const Key('login-terms'),
+                        onPressed: () =>
+                            context.push(Routes.page(CmsSlugs.terms)),
+                        child: Text(l10n.termsOfService),
+                      ),
+                      TextButton(
+                        key: const Key('login-privacy'),
+                        onPressed: () =>
+                            context.push(Routes.page(CmsSlugs.privacy)),
+                        child: Text(l10n.privacyPolicy),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The deep-green top card: the white wordmark, the title and subtitle.
+class _LoginHero extends StatelessWidget {
+  const _LoginHero({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final cc = context.customerColors;
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: cc.deepGreen,
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
+        boxShadow: [
+          BoxShadow(
+            color: cc.greenShadow,
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            end: -28,
+            top: -24,
+            child: ExcludeSemantics(
+              child: Icon(
+                Icons.eco_rounded,
+                size: 150,
+                color: Colors.white.withValues(alpha: 0.06),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(CustomerShape.screenPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const JivoWordmark(height: 48, color: Colors.white),
+                const SizedBox(height: JivoSpacing.lg),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: JivoSpacing.sm),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    height: 1.4,
                   ),
                 ),
               ],
-              const SizedBox(height: JivoSpacing.xl),
-              if (method == LoginMethod.phone)
-                TextField(
-                  key: LoginScreen.phoneFieldKey,
-                  controller: _phone,
-                  // The keyboard opens with the screen (CA-05).
-                  autofocus: true,
-                  keyboardType: TextInputType.phone,
-                  autofillHints: const [AutofillHints.telephoneNumberNational],
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(10),
-                  ],
-                  onChanged: (_) => _onEdited(),
-                  onSubmitted: (_) => _submit(method),
-                  decoration: InputDecoration(
-                    labelText: l10n.phoneLabel,
-                    prefixText: '${l10n.phonePrefix} ',
-                    errorText: errorText,
-                    errorMaxLines: 3,
-                  ),
-                )
-              else
-                TextField(
-                  key: LoginScreen.emailFieldKey,
-                  controller: _email,
-                  autofocus: true,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  autocorrect: false,
-                  textInputAction: TextInputAction.done,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                    LengthLimitingTextInputFormatter(254),
-                  ],
-                  onChanged: (_) => _onEdited(),
-                  onSubmitted: (_) => _submit(method),
-                  decoration: InputDecoration(
-                    labelText: l10n.emailAddressLabel,
-                    errorText: errorText,
-                    errorMaxLines: 3,
-                  ),
-                ),
-              const SizedBox(height: JivoSpacing.xl),
-              BusyButton(
-                label: l10n.getOtp,
-                busy: flow.requesting,
-                onPressed: () => _submit(method),
-              ),
-              const SizedBox(height: JivoSpacing.lg),
-              Text(
-                l10n.consentPrefix,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-              if (policies != null)
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  children: [
-                    _PolicyLink(
-                      label: l10n.termsOfService,
-                      url: policies.terms,
-                    ),
-                    _PolicyLink(
-                      label: l10n.privacyPolicy,
-                      url: policies.privacy,
-                    ),
-                  ],
-                )
-              else if (inAppPages)
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  children: [
-                    TextButton(
-                      key: const Key('login-terms'),
-                      onPressed: () =>
-                          context.push(Routes.page(CmsSlugs.terms)),
-                      child: Text(l10n.termsOfService),
-                    ),
-                    TextButton(
-                      key: const Key('login-privacy'),
-                      onPressed: () =>
-                          context.push(Routes.page(CmsSlugs.privacy)),
-                      child: Text(l10n.privacyPolicy),
-                    ),
-                  ],
-                ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
