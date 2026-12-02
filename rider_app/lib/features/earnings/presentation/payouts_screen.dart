@@ -12,6 +12,7 @@ import '../../support/domain/support_models.dart';
 import '../../task/domain/task_rules.dart';
 import '../domain/earnings.dart';
 import 'earnings_providers.dart';
+import 'money_style.dart';
 
 /// Payout history (04 §2.8): period, amount, status and the bank
 /// reference, as Finance recorded them, with "Get help" on each payout (a
@@ -25,7 +26,8 @@ class PayoutsScreen extends ConsumerWidget {
     final state = ref.watch(payoutsProvider);
     final notifier = ref.read(payoutsProvider.notifier);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.payoutsTitle)),
+      backgroundColor: MoneyStyle.page,
+      appBar: MoneyStyle.appBar(title: Text(l10n.payoutsTitle)),
       body: PagedListView(
         state: state,
         onRefresh: notifier.refresh,
@@ -52,61 +54,90 @@ class _PayoutTile extends StatelessWidget {
       istDate(context, payout.periodStart),
       istDate(context, payout.periodEnd),
     );
-    return Card(
+    final detailStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: MoneyStyle.inkSecondary,
+    );
+    return MoneyCard(
       key: Key('payout-${payout.id}'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LabelValueRow(
-              label: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(period, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(
+      padding: const EdgeInsets.fromLTRB(
+        MoneyStyle.pad,
+        MoneyStyle.pad,
+        MoneyStyle.pad,
+        8,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LabelValueRow(
+            leading: MoneyIconWell(
+              icon: paid ? Icons.account_balance : Icons.schedule,
+              background: paid ? MoneyStyle.mint : MoneyStyle.cream,
+              foreground: paid ? MoneyStyle.brandGreen : MoneyStyle.amberInk,
+            ),
+            label: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  period,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: MoneyStyle.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                MoneyPill(
+                  color: paid ? MoneyStyle.mint : MoneyStyle.cream,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  child: Text(
                     paid ? l10n.payoutPaid : l10n.payoutPending,
                     key: Key('payout-${payout.id}-status'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: paid
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.tertiary,
-                      fontWeight: FontWeight.w600,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: paid ? MoneyStyle.brandGreen : MoneyStyle.amberInk,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (payout.reference case final reference?)
-                    Text(l10n.payoutReference(reference)),
-                  if (payout.paidAt case final paidAt?)
-                    Text(l10n.payoutPaidOn(istDayOf(context, paidAt))),
-                ],
-              ),
-              value: Text(
-                formatRupees(payout.amount),
-                textAlign: TextAlign.end,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
                 ),
+              ],
+            ),
+            value: Text(
+              formatRupees(payout.amount),
+              textAlign: TextAlign.end,
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: MoneyStyle.ink,
+                fontWeight: FontWeight.w800,
               ),
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                key: Key('payout-${payout.id}-help'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: () => context.push(
-                  Routes.newTicket(
-                    topic: RiderTicketTopic.payout.code,
-                    payoutId: payout.id,
-                    label: period,
-                  ),
-                ),
-                icon: const Icon(Icons.support_agent),
-                label: Text(l10n.payoutGetHelp),
+          ),
+          if (payout.reference != null || payout.paidAt != null) ...[
+            const SizedBox(height: 10),
+            if (payout.reference case final reference?)
+              Text(l10n.payoutReference(reference), style: detailStyle),
+            if (payout.paidAt case final paidAt?)
+              Text(
+                l10n.payoutPaidOn(istDayOf(context, paidAt)),
+                style: detailStyle,
               ),
-            ),
           ],
-        ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: Key('payout-${payout.id}-help'),
+              style: MoneyStyle.textButton,
+              onPressed: () => context.push(
+                Routes.newTicket(
+                  topic: RiderTicketTopic.payout.code,
+                  payoutId: payout.id,
+                  label: period,
+                ),
+              ),
+              icon: const Icon(Icons.support_agent),
+              label: Text(l10n.payoutGetHelp),
+            ),
+          ),
+        ],
       ),
     );
   }

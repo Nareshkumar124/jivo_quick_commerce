@@ -12,6 +12,7 @@ import '../../onboarding/domain/validators.dart';
 import '../../task/domain/task_rules.dart';
 import '../domain/earnings.dart';
 import 'earnings_providers.dart';
+import 'money_style.dart';
 import '../../../shared/errors/rider_error_text.dart';
 
 /// Earnings (04 §2.8, screen 15): today, this week or chosen dates. Every
@@ -68,15 +69,48 @@ class EarningsScreen extends ConsumerWidget {
       // Pull-to-refresh of the same dates: keep them while reloading.
       body = _Summary(summary: value);
     } else {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(
+        child: CircularProgressIndicator(color: MoneyStyle.brandGreen),
+      );
+    }
+
+    Widget periodPill(
+      String key,
+      String label,
+      EarningsPeriod period,
+      ValueChanged<bool> onSelected,
+    ) {
+      final selected = selection.period == period;
+      return ChoiceChip(
+        key: Key(key),
+        label: Text(label),
+        selected: selected,
+        onSelected: onSelected,
+        showCheckmark: false,
+        shape: const StadiumBorder(),
+        side: BorderSide(
+          color: selected ? MoneyStyle.brandGreen : MoneyStyle.hairline,
+        ),
+        backgroundColor: MoneyStyle.card,
+        selectedColor: MoneyStyle.brandGreen,
+        labelStyle: TextStyle(
+          color: selected ? MoneyStyle.onDeep : MoneyStyle.ink,
+          fontWeight: FontWeight.w700,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      );
     }
 
     return Scaffold(
-      appBar: AppBar(
+      backgroundColor: MoneyStyle.page,
+      appBar: MoneyStyle.appBar(
         title: Text(l10n.earningsTitle),
         actions: [
           TextButton(
             key: const Key('earnings-payouts'),
+            style: MoneyStyle.textButton.copyWith(
+              foregroundColor: const WidgetStatePropertyAll(MoneyStyle.yellow),
+            ),
             onPressed: () => context.push(Routes.payouts),
             child: Text(l10n.payoutsTitle),
           ),
@@ -85,29 +119,38 @@ class EarningsScreen extends ConsumerWidget {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  key: const Key('period-today'),
-                  label: Text(l10n.earningsToday),
-                  selected: selection.period == EarningsPeriod.today,
-                  onSelected: (_) => notifier.select(EarningsPeriod.today),
-                ),
-                ChoiceChip(
-                  key: const Key('period-week'),
-                  label: Text(l10n.earningsThisWeek),
-                  selected: selection.period == EarningsPeriod.thisWeek,
-                  onSelected: (_) => notifier.select(EarningsPeriod.thisWeek),
-                ),
-                ChoiceChip(
-                  key: const Key('period-custom'),
-                  label: Text(l10n.earningsChooseDates),
-                  selected: selection.period == EarningsPeriod.custom,
-                  onSelected: (_) => _chooseDates(context, ref),
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(
+              MoneyStyle.pad,
+              16,
+              MoneyStyle.pad,
+              4,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  periodPill(
+                    'period-today',
+                    l10n.earningsToday,
+                    EarningsPeriod.today,
+                    (_) => notifier.select(EarningsPeriod.today),
+                  ),
+                  periodPill(
+                    'period-week',
+                    l10n.earningsThisWeek,
+                    EarningsPeriod.thisWeek,
+                    (_) => notifier.select(EarningsPeriod.thisWeek),
+                  ),
+                  periodPill(
+                    'period-custom',
+                    l10n.earningsChooseDates,
+                    EarningsPeriod.custom,
+                    (_) => _chooseDates(context, ref),
+                  ),
+                ],
+              ),
             ),
           ),
           Expanded(child: body),
@@ -132,7 +175,17 @@ class _Summary extends ConsumerWidget {
             istDate(context, summary.from),
             istDate(context, summary.to),
           );
+    final byType = [
+      for (final type in EarningType.values)
+        if (summary.totalsByType[type] case final amount?)
+          _AmountRow(
+            key: Key('earnings-type-${type.wireValue}'),
+            label: earningTypeText(l10n, type),
+            amount: amount,
+          ),
+    ];
     return RefreshIndicator(
+      color: MoneyStyle.brandGreen,
       onRefresh: () async {
         try {
           ref.invalidate(earningsProvider);
@@ -143,73 +196,102 @@ class _Summary extends ConsumerWidget {
       },
       child: ListView(
         key: const Key('earnings-list'),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(
+          MoneyStyle.pad,
+          12,
+          MoneyStyle.pad,
+          MoneyStyle.sectionGap,
+        ),
         children: [
-          Text(range, key: const Key('earnings-range')),
-          const SizedBox(height: 4),
-          Text(
-            formatRupees(summary.total),
-            key: const Key('earnings-total'),
-            style: theme.textTheme.displaySmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          Text(l10n.earningsOrders(summary.ordersCount)),
-          const SizedBox(height: 16),
-          Card(
+          // Hero: the dates and their total, the key amount in yellow.
+          MoneyCard(
+            color: MoneyStyle.deepGreen,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final type in EarningType.values)
-                  if (summary.totalsByType[type] case final amount?)
-                    _AmountRow(
-                      key: Key('earnings-type-${type.wireValue}'),
-                      label: earningTypeText(l10n, type),
-                      amount: amount,
+                Text(
+                  range,
+                  key: const Key('earnings-range'),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: MoneyStyle.onDeepSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  formatRupees(summary.total),
+                  key: const Key('earnings-total'),
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    color: MoneyStyle.yellow,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                MoneyPill(
+                  color: MoneyStyle.yellow,
+                  child: Text(
+                    l10n.earningsOrders(summary.ordersCount),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: MoneyStyle.onYellow,
+                      fontWeight: FontWeight.w800,
                     ),
+                  ),
+                ),
               ],
             ),
           ),
+          if (byType.isNotEmpty)
+            MoneyCard(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(children: byType),
+            ),
           if (summary.orders.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(l10n.earningsPerOrder, style: theme.textTheme.titleMedium),
+            MoneySectionTitle(l10n.earningsPerOrder),
             for (final order in summary.orders)
-              Card(
+              MoneyCard(
                 key: Key('earnings-order-${order.orderNumber}'),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _AmountRow(
-                        label: l10n.taskOrderNumber(order.orderNumber),
-                        sublabel: istDateTime(context, order.completedAt),
-                        amount: order.total,
-                        bold: true,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _AmountRow(
+                      label: l10n.taskOrderNumber(order.orderNumber),
+                      sublabel: istDateTime(context, order.completedAt),
+                      amount: order.total,
+                      bold: true,
+                    ),
+                    if (order.lines.isNotEmpty)
+                      const Divider(
+                        height: 8,
+                        indent: MoneyStyle.pad,
+                        endIndent: MoneyStyle.pad,
+                        color: MoneyStyle.hairline,
                       ),
-                      for (final line in order.lines)
-                        _AmountRow(
-                          label: earningTypeText(l10n, line.type),
-                          amount: line.amount,
-                          dense: true,
-                        ),
-                    ],
-                  ),
+                    for (final line in order.lines)
+                      _AmountRow(
+                        label: earningTypeText(l10n, line.type),
+                        amount: line.amount,
+                        dense: true,
+                      ),
+                  ],
                 ),
               ),
             if (summary.ordersTruncated)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                 child: Text(
                   l10n.earningsOrdersTruncated,
                   key: const Key('earnings-orders-truncated'),
-                  style: theme.textTheme.bodySmall,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: MoneyStyle.inkSecondary,
+                  ),
                 ),
               ),
           ],
           if (summary.adjustments.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(l10n.earningsAdjustments, style: theme.textTheme.titleMedium),
-            Card(
+            MoneySectionTitle(l10n.earningsAdjustments),
+            MoneyCard(
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
                 children: [
                   for (final adjustment in summary.adjustments)
@@ -264,21 +346,32 @@ class _AmountRow extends StatelessWidget {
     final style =
         (dense ? theme.textTheme.bodyMedium : theme.textTheme.titleMedium)
             ?.copyWith(
-              fontWeight: bold ? FontWeight.w700 : null,
-              color: negative ? theme.colorScheme.error : null,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
+              color: negative ? MoneyStyle.danger : MoneyStyle.ink,
+            );
+    final labelStyle =
+        (dense ? theme.textTheme.bodyMedium : theme.textTheme.bodyLarge)
+            ?.copyWith(
+              color: dense ? MoneyStyle.inkSecondary : MoneyStyle.ink,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
             );
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: dense ? 8 : 16,
-        vertical: dense ? 2 : 10,
+        horizontal: MoneyStyle.pad,
+        vertical: dense ? 3 : 10,
       ),
       child: LabelValueRow(
         label: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: dense ? theme.textTheme.bodyMedium : null),
+            Text(label, style: labelStyle),
             if (sublabel != null)
-              Text(sublabel!, style: theme.textTheme.bodySmall),
+              Text(
+                sublabel!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: MoneyStyle.inkMuted,
+                ),
+              ),
           ],
         ),
         value: Text(
@@ -300,19 +393,26 @@ class _Error extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MoneyStyle.sectionGap),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off, size: 64),
+          const MoneyIconWell(
+            icon: Icons.cloud_off,
+            background: MoneyStyle.peach,
+            foreground: MoneyStyle.danger,
+          ),
           const SizedBox(height: 16),
           Text(
             riderApiErrorMessage(context, error),
             textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge
+                ?.copyWith(color: MoneyStyle.ink),
           ),
           const SizedBox(height: 16),
           FilledButton(
             key: const Key('earnings-retry'),
+            style: MoneyStyle.primaryButton,
             onPressed: onRetry,
             child: Text(AppLocalizations.of(context).retry),
           ),
