@@ -13,6 +13,7 @@ import '../../../shared/format/ist_format.dart';
 import '../../../shared/widgets/paged_list_view.dart';
 import '../../onboarding/domain/image_picking.dart';
 import '../domain/support_models.dart';
+import '../../profile/presentation/account_style.dart';
 import 'support_providers.dart';
 
 String ticketTopicName(AppLocalizations l10n, RiderTicketTopic topic) =>
@@ -106,100 +107,103 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
     final draft = state.draft;
     final problem = state.showProblems ? draft.problem : null;
     final error = state.error;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.newTicketTitle)),
-      body: ListView(
-        key: const Key('new-ticket-list'),
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(l10n.newTicketTopic, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final topic in RiderTicketTopic.values)
-                ChoiceChip(
-                  key: Key('ticket-topic-${topic.code}'),
-                  label: Text(ticketTopicName(l10n, topic)),
-                  selected: draft.topic == topic,
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  onSelected: state.sending
-                      ? null
-                      : (_) => notifier.setTopic(topic),
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.newTicketTitle)),
+        body: ListView(
+          key: const Key('new-ticket-list'),
+          padding: const EdgeInsets.all(AccountShape.padding),
+          children: [
+            AccountSectionTitle(l10n.newTicketTopic, top: false),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final topic in RiderTicketTopic.values)
+                  ChoiceChip(
+                    key: Key('ticket-topic-${topic.code}'),
+                    label: Text(ticketTopicName(l10n, topic)),
+                    selected: draft.topic == topic,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    onSelected: state.sending
+                        ? null
+                        : (_) => notifier.setTopic(topic),
+                  ),
+              ],
+            ),
+            if (draft.linkedLabel case final label?) ...[
+              const SizedBox(height: 16),
+              AccountCard(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: ListTile(
+                  minTileHeight: 56,
+                  leading: IconWell(
+                    icon: draft.linkedTaskId != null
+                        ? Icons.local_shipping
+                        : Icons.receipt_long,
+                    tint: draft.linkedTaskId != null
+                        ? accountTints[1]
+                        : accountTints[2],
+                  ),
+                  title: Text(
+                    key: const Key('ticket-linked'),
+                    draft.linkedTaskId != null
+                        ? l10n.ticketLinkedOrder(label)
+                        : l10n.ticketLinkedPayout(label),
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
+              ),
             ],
-          ),
-          if (draft.linkedLabel case final label?) ...[
+            const SizedBox(height: AccountShape.sectionGap),
+            TextField(
+              key: const Key('ticket-text'),
+              controller: _text,
+              enabled: !state.sending,
+              minLines: 4,
+              maxLines: 8,
+              maxLength: ticketMessageMaxLength,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: l10n.ticketDescribe,
+                alignLabelWithHint: true,
+                errorText: switch (problem) {
+                  TicketDraftProblem.tooShort => l10n.ticketTooShort(
+                    ticketMessageMinLength,
+                  ),
+                  TicketDraftProblem.tooLong => l10n.ticketTooLong,
+                  null => null,
+                },
+              ),
+              onChanged: notifier.setText,
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                riderApiErrorMessage(context, error),
+                key: const Key('new-ticket-error'),
+                style: TextStyle(
+                  color: theme.colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
-            Card(
-              margin: EdgeInsets.zero,
-              child: ListTile(
-                minTileHeight: 56,
-                leading: Icon(
-                  draft.linkedTaskId != null
-                      ? Icons.local_shipping
-                      : Icons.receipt_long,
-                ),
-                title: Text(
-                  key: const Key('ticket-linked'),
-                  draft.linkedTaskId != null
-                      ? l10n.ticketLinkedOrder(label)
-                      : l10n.ticketLinkedPayout(label),
-                  style: theme.textTheme.titleMedium,
-                ),
+            FilledButton(
+              key: const Key('ticket-send'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(56),
               ),
+              onPressed: state.sending ? null : _send,
+              child: state.sending
+                  ? const SizedBox.square(
+                      dimension: 24,
+                      child: CircularProgressIndicator(strokeWidth: 3),
+                    )
+                  : Text(l10n.ticketSend),
             ),
           ],
-          const SizedBox(height: 16),
-          TextField(
-            key: const Key('ticket-text'),
-            controller: _text,
-            enabled: !state.sending,
-            minLines: 4,
-            maxLines: 8,
-            maxLength: ticketMessageMaxLength,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: l10n.ticketDescribe,
-              alignLabelWithHint: true,
-              border: const OutlineInputBorder(),
-              errorText: switch (problem) {
-                TicketDraftProblem.tooShort => l10n.ticketTooShort(
-                  ticketMessageMinLength,
-                ),
-                TicketDraftProblem.tooLong => l10n.ticketTooLong,
-                null => null,
-              },
-            ),
-            onChanged: notifier.setText,
-          ),
-          if (error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              riderApiErrorMessage(context, error),
-              key: const Key('new-ticket-error'),
-              style: TextStyle(
-                color: theme.colorScheme.error,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          FilledButton(
-            key: const Key('ticket-send'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(56),
-            ),
-            onPressed: state.sending ? null : _send,
-            child: state.sending
-                ? const SizedBox.square(
-                    dimension: 24,
-                    child: CircularProgressIndicator(strokeWidth: 3),
-                  )
-                : Text(l10n.ticketSend),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -214,29 +218,31 @@ class TicketsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(ticketsProvider);
     final notifier = ref.read(ticketsProvider.notifier);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.ticketsTitle)),
-      body: PagedListView(
-        state: state,
-        onRefresh: notifier.refresh,
-        onLoadMore: notifier.loadMore,
-        emptyText: l10n.ticketsEmpty,
-        emptyIcon: Icons.forum_outlined,
-        emptyAction: FilledButton.icon(
-          key: const Key('tickets-empty-raise'),
-          onPressed: () async {
-            await context.push(Routes.newTicket());
-            await notifier.refresh();
-          },
-          icon: const Icon(Icons.add_comment_outlined),
-          label: Text(l10n.helpRaiseTicket),
-        ),
-        itemBuilder: (context, ticket) => _TicketTile(
-          ticket: ticket,
-          onTap: () async {
-            await context.push(Routes.ticket(ticket.id));
-            await notifier.refresh();
-          },
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.ticketsTitle)),
+        body: PagedListView(
+          state: state,
+          onRefresh: notifier.refresh,
+          onLoadMore: notifier.loadMore,
+          emptyText: l10n.ticketsEmpty,
+          emptyIcon: Icons.forum_outlined,
+          emptyAction: FilledButton.icon(
+            key: const Key('tickets-empty-raise'),
+            onPressed: () async {
+              await context.push(Routes.newTicket());
+              await notifier.refresh();
+            },
+            icon: const Icon(Icons.add_comment_outlined),
+            label: Text(l10n.helpRaiseTicket),
+          ),
+          itemBuilder: (context, ticket) => _TicketTile(
+            ticket: ticket,
+            onTap: () async {
+              await context.push(Routes.ticket(ticket.id));
+              await notifier.refresh();
+            },
+          ),
         ),
       ),
     );
@@ -259,45 +265,66 @@ class _TicketTile extends StatelessWidget {
       ticket.topic,
       orderNumber: ticket.orderNumber,
     );
-    return Card(
-      key: Key('ticket-${ticket.id}'),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    final done =
+        ticket.status == TicketStatus.resolved ||
+        ticket.status == TicketStatus.closed;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AccountCard(
+        key: Key('ticket-${ticket.id}'),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            IconWell(
+              icon: done ? Icons.check_circle_outline : Icons.forum_outlined,
+              tint: done ? accountTints[0] : accountTints[1],
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      ticket.number,
-                      style: theme.textTheme.titleMedium,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          ticket.number,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      _StatusChip(status: ticket.status),
+                    ],
+                  ),
+                  if (subject.isNotEmpty)
+                    Text(
+                      subject,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AccountColors.inkSecondary,
+                      ),
+                    ),
+                  if (preview != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      preview,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.ticketUpdated(istDateTime(context, ticket.updatedAt)),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AccountColors.inkMuted,
                     ),
                   ),
-                  _StatusChip(status: ticket.status),
                 ],
               ),
-              if (subject.isNotEmpty)
-                Text(subject, style: theme.textTheme.bodyMedium),
-              if (preview != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  preview,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge,
-                ),
-              ],
-              const SizedBox(height: 4),
-              Text(
-                l10n.ticketUpdated(istDateTime(context, ticket.updatedAt)),
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -311,22 +338,13 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final done =
         status == TicketStatus.resolved || status == TicketStatus.closed;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: done ? scheme.surfaceContainerHighest : scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Text(
-        ticketStatusName(AppLocalizations.of(context), status),
-        style: TextStyle(
-          fontWeight: FontWeight.w700,
-          color: done ? scheme.onSurface : scheme.onPrimaryContainer,
-        ),
-      ),
+    return AccountPill(
+      label: ticketStatusName(AppLocalizations.of(context), status),
+      tint: done
+          ? (tint: AccountColors.page, ink: AccountColors.inkSecondary)
+          : (tint: AccountColors.cream, ink: AccountColors.amberInk),
     );
   }
 }
@@ -467,48 +485,50 @@ class _TicketThreadScreenState extends ConsumerState<TicketThreadScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final thread = ref.watch(ticketThreadProvider(widget.ticketId));
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(switch (thread) {
-          AsyncData(:final value) => value.ticket.number,
-          _ => l10n.ticketsTitle,
-        }),
-      ),
-      body: switch (thread) {
-        AsyncData(:final value) => _ThreadBody(
-          thread: value,
-          reply: _reply,
-          photos: _photos,
-          sending: _sending,
-          uploading: _uploading,
-          onSend: _send,
-          onRefresh: _controller.poll,
-          onAddPhoto: _addPhoto,
-          onRemovePhoto: (photo) => setState(() => _photos.remove(photo)),
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(switch (thread) {
+            AsyncData(:final value) => value.ticket.number,
+            _ => l10n.ticketsTitle,
+          }),
         ),
-        AsyncError(:final error) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  riderApiErrorMessage(context, ApiError.from(error)),
-                  key: const Key('ticket-error'),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  key: const Key('ticket-retry'),
-                  onPressed: _controller.reload,
-                  child: Text(l10n.retry),
-                ),
-              ],
+        body: switch (thread) {
+          AsyncData(:final value) => _ThreadBody(
+            thread: value,
+            reply: _reply,
+            photos: _photos,
+            sending: _sending,
+            uploading: _uploading,
+            onSend: _send,
+            onRefresh: _controller.poll,
+            onAddPhoto: _addPhoto,
+            onRemovePhoto: (photo) => setState(() => _photos.remove(photo)),
+          ),
+          AsyncError(:final error) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    riderApiErrorMessage(context, ApiError.from(error)),
+                    key: const Key('ticket-error'),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const Key('ticket-retry'),
+                    onPressed: _controller.reload,
+                    child: Text(l10n.retry),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+          _ => const Center(child: CircularProgressIndicator()),
+        },
+      ),
     );
   }
 }
@@ -550,7 +570,7 @@ class _ThreadBody extends StatelessWidget {
             child: ListView(
               key: const Key('ticket-messages'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AccountShape.padding),
               children: [
                 Row(
                   children: [
@@ -562,115 +582,138 @@ class _ThreadBody extends StatelessWidget {
                           orderNumber: ticket.orderNumber,
                         ),
                         key: const Key('ticket-topic'),
-                        style: theme.textTheme.titleMedium,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                     _StatusChip(status: ticket.status),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 for (final message in thread.messages)
                   _Bubble(message: message),
               ],
             ),
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: thread.canReply
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (photos.isNotEmpty || uploading)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final (i, photo) in photos.indexed)
-                                InputChip(
-                                  key: Key('ticket-photo-${i + 1}'),
-                                  avatar: const Icon(Icons.image),
-                                  label: Text(l10n.ticketPhoto(i + 1)),
-                                  deleteButtonTooltipMessage: l10n
-                                      .ticketPhotoRemove(i + 1),
-                                  onDeleted: busy
-                                      ? null
-                                      : () => onRemovePhoto(photo),
+        Material(
+          color: AccountColors.card,
+          elevation: 8,
+          shadowColor: AccountColors.shadow,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AccountShape.cardRadius),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: thread.canReply
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (photos.isNotEmpty || uploading)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final (i, photo) in photos.indexed)
+                                  InputChip(
+                                    key: Key('ticket-photo-${i + 1}'),
+                                    avatar: const Icon(Icons.image),
+                                    label: Text(l10n.ticketPhoto(i + 1)),
+                                    deleteButtonTooltipMessage: l10n
+                                        .ticketPhotoRemove(i + 1),
+                                    onDeleted: busy
+                                        ? null
+                                        : () => onRemovePhoto(photo),
+                                  ),
+                                if (uploading)
+                                  const Padding(
+                                    key: Key('ticket-photo-uploading'),
+                                    padding: EdgeInsets.all(8),
+                                    child: SizedBox.square(
+                                      dimension: 24,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 3,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            SizedBox.square(
+                              dimension: 56,
+                              child: IconButton(
+                                key: const Key('ticket-add-photo'),
+                                tooltip: l10n.ticketAddPhoto,
+                                onPressed: busy ? null : onAddPhoto,
+                                icon: const Icon(Icons.add_a_photo),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: TextField(
+                                key: const Key('ticket-reply'),
+                                controller: reply,
+                                enabled: !sending,
+                                minLines: 1,
+                                maxLines: 4,
+                                maxLength: ticketMessageMaxLength,
+                                textCapitalization:
+                                    TextCapitalization.sentences,
+                                decoration: InputDecoration(
+                                  hintText: l10n.ticketReplyHint,
+                                  fillColor: AccountColors.page,
+                                  counterText: '',
                                 ),
-                              if (uploading)
-                                const Padding(
-                                  key: Key('ticket-photo-uploading'),
-                                  padding: EdgeInsets.all(8),
-                                  child: SizedBox.square(
-                                    dimension: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 3,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox.square(
+                              dimension: 56,
+                              child: IconButton.filled(
+                                key: const Key('ticket-reply-send'),
+                                style: IconButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AccountShape.buttonRadius,
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
-                        ),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          SizedBox.square(
-                            dimension: 56,
-                            child: IconButton(
-                              key: const Key('ticket-add-photo'),
-                              tooltip: l10n.ticketAddPhoto,
-                              onPressed: busy ? null : onAddPhoto,
-                              icon: const Icon(Icons.add_a_photo),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: TextField(
-                              key: const Key('ticket-reply'),
-                              controller: reply,
-                              enabled: !sending,
-                              minLines: 1,
-                              maxLines: 4,
-                              maxLength: ticketMessageMaxLength,
-                              textCapitalization: TextCapitalization.sentences,
-                              decoration: InputDecoration(
-                                hintText: l10n.ticketReplyHint,
-                                border: const OutlineInputBorder(),
-                                counterText: '',
+                                tooltip: l10n.ticketSend,
+                                onPressed: busy ? null : onSend,
+                                icon: sending
+                                    ? const SizedBox.square(
+                                        dimension: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.send),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          SizedBox.square(
-                            dimension: 56,
-                            child: IconButton.filled(
-                              key: const Key('ticket-reply-send'),
-                              tooltip: l10n.ticketSend,
-                              onPressed: busy ? null : onSend,
-                              icon: sending
-                                  ? const SizedBox.square(
-                                      dimension: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.send),
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      ],
+                    )
+                  : Text(
+                      l10n.ticketClosedNote,
+                      key: const Key('ticket-closed'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: AccountColors.inkSecondary,
                       ),
-                    ],
-                  )
-                : Text(
-                    l10n.ticketClosedNote,
-                    key: const Key('ticket-closed'),
-                    textAlign: TextAlign.center,
-                  ),
+                    ),
+            ),
           ),
         ),
       ],
@@ -692,21 +735,34 @@ class _Bubble extends ConsumerWidget {
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         key: Key('ticket-message-${message.id}'),
-        margin: const EdgeInsets.only(bottom: 8),
+        margin: const EdgeInsets.only(bottom: 12),
         constraints: const BoxConstraints(maxWidth: 320),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: mine
-              ? theme.colorScheme.primaryContainer
-              : theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
+          color: mine ? AccountColors.mint : AccountColors.card,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(18),
+            topRight: const Radius.circular(18),
+            bottomLeft: Radius.circular(mine ? 18 : 4),
+            bottomRight: Radius.circular(mine ? 4 : 18),
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: AccountColors.shadow,
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               mine ? l10n.ticketFromYou : l10n.ticketFromSupport,
-              style: theme.textTheme.labelLarge,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: mine ? AccountColors.brandGreen : AccountColors.teal,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 4),
             Text(message.body, style: theme.textTheme.bodyLarge),
@@ -723,7 +779,9 @@ class _Bubble extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(
               istDateTime(context, message.createdAt),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AccountColors.inkMuted,
+              ),
             ),
           ],
         ),
