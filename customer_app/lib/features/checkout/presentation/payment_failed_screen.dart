@@ -8,6 +8,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../cart/presentation/cart_flow_theme.dart';
 import '../../orders/domain/order.dart';
 import '../../orders/presentation/pending_payment.dart';
 import '../data/payment_launcher.dart';
@@ -121,7 +122,7 @@ class _PaymentFailedScreenState extends ConsumerState<PaymentFailedScreen> {
     }
 
     return Theme(
-      data: lightPageTheme(Theme.of(context)),
+      data: cartFlowTheme(Theme.of(context)),
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
@@ -204,32 +205,71 @@ class _Body extends StatelessWidget {
         ];
     }
 
+    final cc = context.customerColors;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(JivoSpacing.xl),
+        padding: const EdgeInsets.all(CustomerShape.screenPadding),
         child: Column(
           key: const Key('payment-failed'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, size: 72, color: theme.colorScheme.error),
-            const SizedBox(height: JivoSpacing.lg),
-            Semantics(
-              header: true,
-              child: Text(
-                headline,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  CustomerShape.screenPadding,
+                  JivoSpacing.xl,
+                  CustomerShape.screenPadding,
+                  JivoSpacing.lg,
+                ),
+                child: Column(
+                  children: [
+                    // A peach well behind the icon, like Home's icon wells.
+                    ExcludeSemantics(
+                      child: Container(
+                        width: 104,
+                        height: 104,
+                        decoration: BoxDecoration(
+                          color: cc.peachTint,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.error_outline,
+                          size: 60,
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: JivoSpacing.lg),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        headline,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: cc.ink,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: JivoSpacing.sm),
+                    for (final text in details)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: JivoSpacing.xs),
+                        child: Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: cc.inkSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: JivoSpacing.sm),
-            for (final text in details)
-              Padding(
-                padding: const EdgeInsets.only(bottom: JivoSpacing.xs),
-                child: Text(text, textAlign: TextAlign.center),
-              ),
-            const SizedBox(height: JivoSpacing.xl),
+            const SizedBox(height: CustomerShape.sectionGap),
             if (unchecked && pending) ...[
               SizedBox(
                 width: double.infinity,
@@ -242,12 +282,17 @@ class _Body extends StatelessWidget {
               const SizedBox(height: JivoSpacing.sm),
             ],
             if (pending) ...[
-              BusyButton(
-                key: const Key('retry-payment'),
-                label: l10n.retryPayment,
-                busy: state.action == RetryAction.retrying,
-                onPressed: state.canRetry ? onRetry : null,
+              // The main pay action in Home's yellow.
+              Theme(
+                data: cartYellowActionTheme(Theme.of(context), onDark: false),
+                child: BusyButton(
+                  key: const Key('retry-payment'),
+                  label: l10n.retryPayment,
+                  busy: state.action == RetryAction.retrying,
+                  onPressed: state.canRetry ? onRetry : null,
+                ),
               ),
+
               const SizedBox(height: JivoSpacing.sm),
               SizedBox(
                 width: double.infinity,

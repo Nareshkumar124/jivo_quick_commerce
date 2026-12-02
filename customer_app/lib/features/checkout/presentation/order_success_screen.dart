@@ -10,6 +10,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../cart/presentation/cart_flow_theme.dart';
 import '../../notifications/presentation/push_registration.dart';
 import '../../orders/domain/order.dart';
 import '../../orders/presentation/order_providers.dart';
@@ -66,7 +67,7 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
       };
     }
     return Theme(
-      data: lightPageTheme(Theme.of(context)),
+      data: cartFlowTheme(Theme.of(context)),
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
@@ -99,66 +100,117 @@ class _Confirmed extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     final success = context.jivoColors.success;
     final eta = order.etaAt;
     final amount = displayRupees(order.grandTotal);
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(JivoSpacing.xl),
+        padding: const EdgeInsets.all(CustomerShape.screenPadding),
         child: Column(
           key: const Key('order-success'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.4, end: 1),
-              duration: const Duration(milliseconds: 600),
-              curve: Curves.elasticOut,
-              builder: (context, scale, child) =>
-                  Transform.scale(scale: scale, child: child),
-              child: Icon(Icons.check_circle, size: 96, color: success),
-            ),
-            const SizedBox(height: JivoSpacing.lg),
-            Semantics(
-              header: true,
-              liveRegion: true,
-              child: Text(
-                l10n.orderPlacedTitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  CustomerShape.screenPadding,
+                  JivoSpacing.xl,
+                  CustomerShape.screenPadding,
+                  JivoSpacing.xl,
+                ),
+                child: Column(
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0.4, end: 1),
+                      duration: const Duration(milliseconds: 600),
+                      curve: Curves.elasticOut,
+                      builder: (context, scale, child) =>
+                          Transform.scale(scale: scale, child: child),
+                      // A tinted well behind the tick, like Home's icon wells.
+                      child: Container(
+                        width: 112,
+                        height: 112,
+                        decoration: BoxDecoration(
+                          color: cc.mintTint,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.check_circle,
+                          size: 72,
+                          color: success,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: JivoSpacing.lg),
+                    Semantics(
+                      header: true,
+                      liveRegion: true,
+                      child: Text(
+                        l10n.orderPlacedTitle,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: cc.ink,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: JivoSpacing.sm),
+                    Text(
+                      l10n.orderNumber(order.number),
+                      key: const Key('order-number'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: cc.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (eta != null) ...[
+                      const SizedBox(height: JivoSpacing.sm),
+                      // The ETA as a yellow pill, like Home's "20 mins".
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: JivoSpacing.md,
+                          vertical: JivoSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cc.yellow,
+                          borderRadius: BorderRadius.circular(JivoRadii.pill),
+                        ),
+                        child: Text(
+                          l10n.arrivingBy(formatTime(eta)),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: cc.onYellow,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (switch (order.paymentMethod) {
+                          PaymentMethod.cod => l10n.payOnDeliveryAmount(amount),
+                          PaymentMethod.online => l10n.paidOnlineAmount(amount),
+                          // A method this build doesn't know: no line, no guess.
+                          null => null,
+                        }
+                        case final paymentLine?) ...[
+                      const SizedBox(height: JivoSpacing.xs),
+                      Text(
+                        paymentLine,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: cc.inkSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: JivoSpacing.sm),
-            Text(
-              l10n.orderNumber(order.number),
-              key: const Key('order-number'),
-              style: theme.textTheme.titleMedium,
-            ),
-            if (eta != null) ...[
-              const SizedBox(height: JivoSpacing.xs),
-              Text(
-                l10n.arrivingBy(formatTime(eta)),
-                style: theme.textTheme.bodyLarge,
-              ),
-            ],
-            if (switch (order.paymentMethod) {
-                  PaymentMethod.cod => l10n.payOnDeliveryAmount(amount),
-                  PaymentMethod.online => l10n.paidOnlineAmount(amount),
-                  // A method this build doesn't know: no line, no guess.
-                  null => null,
-                }
-                case final paymentLine?) ...[
-              const SizedBox(height: JivoSpacing.xs),
-              Text(
-                paymentLine,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: JivoSpacing.xxl),
+            const SizedBox(height: CustomerShape.sectionGap),
+
             SizedBox(
               width: double.infinity,
               child: FilledButton(
