@@ -8,6 +8,7 @@ import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/providers.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../../../shared/widgets/primary_action_bar.dart';
 import '../../../shared/widgets/sensitive_number_field.dart';
 import '../../auth/domain/rider_account.dart';
@@ -233,155 +234,169 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       if (next is! AccountLoaded && !_canSave) _close();
     });
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.registerTitle),
-        actions: const [AccountMenuButton(), LogoutButton()],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              key: const Key('register-form'),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: [
-                Text(
-                  l10n.onboardingStepOf(1, 3),
-                  style: theme.textTheme.labelLarge,
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(l10n.registerTitle),
+          actions: const [AccountMenuButton(), LogoutButton()],
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                key: const Key('register-form'),
+                padding: const EdgeInsets.fromLTRB(
+                  EntryMetrics.padding,
+                  EntryMetrics.padding,
+                  EntryMetrics.padding,
+                  EntryMetrics.sectionGap,
                 ),
-                const SizedBox(height: 4),
-                Text(l10n.registerIntro, style: theme.textTheme.bodyLarge),
-                _SectionTitle(l10n.registerSectionAboutYou),
-                TextField(
-                  key: const Key('register-name'),
-                  controller: _name,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.name],
-                  decoration: InputDecoration(
-                    labelText: l10n.registerFullName,
-                    errorText: _error(l10n, RegistrationField.fullName),
+                children: [
+                  EntryStepPill(l10n.onboardingStepOf(1, 3)),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.registerIntro,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: EntryColors.inkSecondary,
+                    ),
                   ),
-                  onChanged: (_) => _clear(RegistrationField.fullName),
-                ),
-                if (_needsContactPhone) ...[
+                  _SectionTitle(l10n.registerSectionAboutYou),
+                  TextField(
+                    key: const Key('register-name'),
+                    controller: _name,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.name],
+                    decoration: InputDecoration(
+                      labelText: l10n.registerFullName,
+                      errorText: _error(l10n, RegistrationField.fullName),
+                    ),
+                    onChanged: (_) => _clear(RegistrationField.fullName),
+                  ),
+                  if (_needsContactPhone) ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      key: const Key('register-contact-phone'),
+                      controller: _contactPhone,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [
+                        AutofillHints.telephoneNumberNational,
+                      ],
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(10),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: l10n.registerMobile,
+                        hintText: l10n.loginPhoneHint,
+                        helperText: l10n.registerMobileHelp,
+                        helperMaxLines: 2,
+                        prefixText: '+91 ',
+                        errorText: _error(l10n, RegistrationField.contactPhone),
+                      ),
+                      onChanged: (_) => _clear(RegistrationField.contactPhone),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  _DateOfBirthField(
+                    value: _dob,
+                    errorText: _error(l10n, RegistrationField.dateOfBirth),
+                    onTap: _pickDob,
+                  ),
+                  _SectionTitle(l10n.registerSectionEmergency),
+                  Text(l10n.registerEmergencyHelp),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('register-emergency-name'),
+                    controller: _emergencyName,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: l10n.registerEmergencyName,
+                      errorText: _error(l10n, RegistrationField.emergencyName),
+                    ),
+                    onChanged: (_) => _clear(RegistrationField.emergencyName),
+                  ),
                   const SizedBox(height: 16),
                   TextField(
-                    key: const Key('register-contact-phone'),
-                    controller: _contactPhone,
+                    key: const Key('register-emergency-phone'),
+                    controller: _emergencyPhone,
                     keyboardType: TextInputType.phone,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [
-                      AutofillHints.telephoneNumberNational,
-                    ],
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(10),
                     ],
                     decoration: InputDecoration(
-                      labelText: l10n.registerMobile,
+                      labelText: l10n.registerEmergencyPhone,
                       hintText: l10n.loginPhoneHint,
-                      helperText: l10n.registerMobileHelp,
-                      helperMaxLines: 2,
                       prefixText: '+91 ',
-                      errorText: _error(l10n, RegistrationField.contactPhone),
+                      errorText: _error(l10n, RegistrationField.emergencyPhone),
                     ),
-                    onChanged: (_) => _clear(RegistrationField.contactPhone),
+                    onChanged: (_) => _clear(RegistrationField.emergencyPhone),
                   ),
-                ],
-                const SizedBox(height: 16),
-                _DateOfBirthField(
-                  value: _dob,
-                  errorText: _error(l10n, RegistrationField.dateOfBirth),
-                  onTap: _pickDob,
-                ),
-                _SectionTitle(l10n.registerSectionEmergency),
-                Text(l10n.registerEmergencyHelp),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('register-emergency-name'),
-                  controller: _emergencyName,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: l10n.registerEmergencyName,
-                    errorText: _error(l10n, RegistrationField.emergencyName),
+                  _SectionTitle(l10n.registerSectionStore),
+                  _StoreField(
+                    value: _storeId,
+                    errorText: _error(l10n, RegistrationField.store),
+                    onChanged: (id) {
+                      setState(() => _storeId = id);
+                      _clear(RegistrationField.store);
+                      _scheduleSave();
+                    },
                   ),
-                  onChanged: (_) => _clear(RegistrationField.emergencyName),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  key: const Key('register-emergency-phone'),
-                  controller: _emergencyPhone,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(10),
+                  _SectionTitle(l10n.registerSectionVehicle),
+                  _VehicleChoice(
+                    value: _vehicle,
+                    errorText: _error(l10n, RegistrationField.vehicleType),
+                    onChanged: (type) {
+                      setState(() => _vehicle = type);
+                      _clear(RegistrationField.vehicleType);
+                      _clear(RegistrationField.vehicleNumber);
+                      _scheduleSave();
+                    },
+                  ),
+                  if (_vehicle?.isMotorised ?? false) ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      key: const Key('register-vehicle-number'),
+                      controller: _vehicleNumber,
+                      textCapitalization: TextCapitalization.characters,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      inputFormatters: [
+                        const UpperCaseTextFormatter(),
+                        FilteringTextInputFormatter.allow(
+                          RegExp('[A-Za-z0-9 ]'),
+                        ),
+                        LengthLimitingTextInputFormatter(14),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: l10n.registerVehicleNumber,
+                        hintText: l10n.registerVehicleNumberHint,
+                        errorText: _error(
+                          l10n,
+                          RegistrationField.vehicleNumber,
+                        ),
+                      ),
+                      onChanged: (_) => _clear(RegistrationField.vehicleNumber),
+                    ),
                   ],
-                  decoration: InputDecoration(
-                    labelText: l10n.registerEmergencyPhone,
-                    hintText: l10n.loginPhoneHint,
-                    prefixText: '+91 ',
-                    errorText: _error(l10n, RegistrationField.emergencyPhone),
-                  ),
-                  onChanged: (_) => _clear(RegistrationField.emergencyPhone),
-                ),
-                _SectionTitle(l10n.registerSectionStore),
-                _StoreField(
-                  value: _storeId,
-                  errorText: _error(l10n, RegistrationField.store),
-                  onChanged: (id) {
-                    setState(() => _storeId = id);
-                    _clear(RegistrationField.store);
-                    _scheduleSave();
-                  },
-                ),
-                _SectionTitle(l10n.registerSectionVehicle),
-                _VehicleChoice(
-                  value: _vehicle,
-                  errorText: _error(l10n, RegistrationField.vehicleType),
-                  onChanged: (type) {
-                    setState(() => _vehicle = type);
-                    _clear(RegistrationField.vehicleType);
-                    _clear(RegistrationField.vehicleNumber);
-                    _scheduleSave();
-                  },
-                ),
-                if (_vehicle?.isMotorised ?? false) ...[
-                  const SizedBox(height: 16),
-                  TextField(
-                    key: const Key('register-vehicle-number'),
-                    controller: _vehicleNumber,
-                    textCapitalization: TextCapitalization.characters,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    inputFormatters: [
-                      const UpperCaseTextFormatter(),
-                      FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9 ]')),
-                      LengthLimitingTextInputFormatter(14),
-                    ],
-                    decoration: InputDecoration(
-                      labelText: l10n.registerVehicleNumber,
-                      hintText: l10n.registerVehicleNumberHint,
-                      errorText: _error(l10n, RegistrationField.vehicleNumber),
-                    ),
-                    onChanged: (_) => _clear(RegistrationField.vehicleNumber),
-                  ),
                 ],
-              ],
+              ),
             ),
-          ),
-          PrimaryActionBar(
-            buttonKey: const Key('register-submit'),
-            label: l10n.registerSubmit,
-            busy: state.submitting,
-            onPressed: _submit,
-            errorKey: const Key('register-error'),
-            error: serverError == null
-                ? null
-                : onboardingErrorText(context, serverError),
-          ),
-        ],
+            PrimaryActionBar(
+              buttonKey: const Key('register-submit'),
+              label: l10n.registerSubmit,
+              busy: state.submitting,
+              onPressed: _submit,
+              errorKey: const Key('register-error'),
+              error: serverError == null
+                  ? null
+                  : onboardingErrorText(context, serverError),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -395,7 +410,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 28, bottom: 12),
-    child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    child: EntrySectionTitle(text),
   );
 }
 
@@ -534,9 +549,10 @@ class _VehicleChoice extends StatelessWidget {
     final theme = Theme.of(context);
     Widget tile(VehicleType type) {
       final selected = type == value;
-      final color = selected
-          ? theme.colorScheme.primary
-          : theme.colorScheme.outline;
+      final color = selected ? EntryColors.brandGreen : EntryColors.outline;
+      final iconColor = selected
+          ? EntryColors.brandGreen
+          : EntryColors.inkSecondary;
       return Expanded(
         child: Padding(
           padding: const EdgeInsets.all(4),
@@ -545,15 +561,15 @@ class _VehicleChoice extends StatelessWidget {
             button: true,
             child: InkWell(
               key: Key('register-vehicle-${type.wireValue}'),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
               onTap: () => onChanged(type),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 88),
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: color, width: selected ? 3 : 1),
-                  color: selected ? theme.colorScheme.primaryContainer : null,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: color, width: selected ? 3 : 1.5),
+                  color: selected ? EntryColors.mint : EntryColors.card,
                 ),
                 child: Stack(
                   fit: StackFit.passthrough,
@@ -562,12 +578,15 @@ class _VehicleChoice extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(_icon(type), size: 36, color: color),
+                          Icon(_icon(type), size: 36, color: iconColor),
                           const SizedBox(height: 4),
                           Text(
                             vehicleName(l10n, type),
                             textAlign: TextAlign.center,
-                            style: theme.textTheme.titleMedium,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: EntryColors.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ),

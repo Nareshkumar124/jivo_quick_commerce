@@ -6,6 +6,7 @@ import '../../../app/providers.dart';
 import '../../../l10n/app_localizations.dart';
 import '../domain/launch_gate.dart';
 import 'blocking_message.dart';
+import 'entry_style.dart';
 import 'launch_controller.dart';
 
 /// Force update (blocking: no Back, no Later) when the installed version is
@@ -49,26 +50,30 @@ class UpdateScreen extends ConsumerWidget {
 
     return PopScope(
       canPop: false,
-      child: Scaffold(
-        body: BlockingMessage(
-          icon: Icons.system_update,
-          title: forced ? l10n.updateRequiredTitle : l10n.updateAvailableTitle,
-          body: forced ? l10n.updateRequiredBody : l10n.updateAvailableBody,
-          actions: [
-            FilledButton(
-              key: const Key('update-now'),
-              onPressed: openStore,
-              child: Text(l10n.updateNow),
-            ),
-            if (!forced)
-              TextButton(
-                key: const Key('update-later'),
-                onPressed: () => ref
-                    .read(launchControllerProvider.notifier)
-                    .dismissSoftUpdate(),
-                child: Text(l10n.updateLater),
+      child: EntryTheme(
+        child: Scaffold(
+          body: BlockingMessage(
+            icon: Icons.system_update,
+            title: forced
+                ? l10n.updateRequiredTitle
+                : l10n.updateAvailableTitle,
+            body: forced ? l10n.updateRequiredBody : l10n.updateAvailableBody,
+            actions: [
+              FilledButton(
+                key: const Key('update-now'),
+                onPressed: openStore,
+                child: Text(l10n.updateNow),
               ),
-          ],
+              if (!forced)
+                TextButton(
+                  key: const Key('update-later'),
+                  onPressed: () => ref
+                      .read(launchControllerProvider.notifier)
+                      .dismissSoftUpdate(),
+                  child: Text(l10n.updateLater),
+                ),
+            ],
+          ),
         ),
       ),
     );
