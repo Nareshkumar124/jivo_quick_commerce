@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:jivo_core/jivo_core.dart';
 
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../domain/delivery_location.dart';
@@ -15,26 +16,40 @@ class StoreClosedBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colors = context.jivoColors;
+    final cc = context.customerColors;
     final opensAt = store.opensAt;
     return Material(
       key: const Key('store-closed-banner'),
-      color: colors.warning,
+      color: cc.creamTint,
       child: Semantics(
         liveRegion: true,
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: JivoSpacing.gutter,
+            horizontal: CustomerShape.screenPadding,
             vertical: JivoSpacing.md,
           ),
           child: Row(
             children: [
-              Icon(Icons.storefront_outlined, color: colors.onWarning),
+              ExcludeSemantics(
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: cc.cardSurface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.storefront_outlined,
+                    size: 20,
+                    color: cc.amberInk,
+                  ),
+                ),
+              ),
               const SizedBox(width: JivoSpacing.md),
               Expanded(
                 child: Text(
                   storeClosedText(l10n, opensAt, now: DateTime.now()),
-                  style: TextStyle(color: colors.onWarning),
+                  style: TextStyle(color: cc.ink, fontWeight: FontWeight.w700),
                 ),
               ),
             ],

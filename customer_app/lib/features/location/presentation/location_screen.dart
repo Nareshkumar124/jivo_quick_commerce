@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/redirect.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../launch/presentation/entry_style.dart';
 import 'location_options.dart';
 
 /// Location permission / detect screen (`03 §3` #11): detect with GPS, pick
@@ -14,34 +16,43 @@ class LocationScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.selectLocation)),
-      body: ListView(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(JivoSpacing.gutter),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.location_on,
-                  size: 56,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(height: JivoSpacing.sm),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.locationPrompt,
-                    style: theme.textTheme.titleLarge,
-                    textAlign: TextAlign.center,
+    final cc = context.customerColors;
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.selectLocation)),
+        body: ListView(
+          padding: const EdgeInsets.only(bottom: CustomerShape.sectionGap),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                CustomerShape.screenPadding,
+                JivoSpacing.sm,
+                CustomerShape.screenPadding,
+                CustomerShape.sectionGap,
+              ),
+              child: Column(
+                children: [
+                  IconWell(
+                    icon: Icons.location_on,
+                    tint: cc.mintTint,
+                    iconColor: cc.brandGreen,
+                    size: 80,
                   ),
-                ),
-              ],
+                  const SizedBox(height: JivoSpacing.lg),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.locationPrompt,
+                      style: entryTitleStyle(context),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          LocationOptions(onChosen: () => context.go(Routes.home)),
-        ],
+            LocationOptions(onChosen: () => context.go(Routes.home)),
+          ],
+        ),
       ),
     );
   }
