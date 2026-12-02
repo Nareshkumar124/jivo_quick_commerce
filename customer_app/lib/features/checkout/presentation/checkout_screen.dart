@@ -12,6 +12,7 @@ import '../../../shared/widgets/state_views.dart';
 import '../../addresses/presentation/address_controllers.dart';
 import '../../cart/domain/cart.dart';
 import '../../cart/presentation/cart_controller.dart';
+import '../../cart/presentation/cart_flow_theme.dart';
 import '../../cart/presentation/cart_texts.dart';
 import '../../cart/presentation/widgets/bill_details.dart';
 import '../../cart/presentation/widgets/free_line_tile.dart';
@@ -121,7 +122,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final bill = snapshot.bill;
     if (snapshot.isEmpty || bill == null) {
       return Theme(
-        data: lightPageTheme(Theme.of(context)),
+        data: cartFlowTheme(Theme.of(context)),
         child: Scaffold(
           appBar: AppBar(title: Text(l10n.checkoutTitle)),
           body: EmptyView(
@@ -190,29 +191,40 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       CheckoutStep.verifying => l10n.checkoutVerifying,
     };
 
+    final cc = context.customerColors;
+    final sectionTitle = theme.textTheme.titleMedium?.copyWith(
+      color: cc.ink,
+      fontWeight: FontWeight.w800,
+    );
+    const sectionGap = SizedBox(height: CustomerShape.sectionGap);
     return Theme(
-      data: lightPageTheme(Theme.of(context)),
+      data: cartFlowTheme(Theme.of(context)),
       child: PopScope(
         canPop: !checkout.busy,
         child: Scaffold(
           appBar: AppBar(title: Text(l10n.checkoutTitle)),
           body: ListView(
-            padding: const EdgeInsets.all(JivoSpacing.gutter),
+            padding: const EdgeInsets.fromLTRB(
+              CustomerShape.screenPadding,
+              JivoSpacing.sm,
+              CustomerShape.screenPadding,
+              CustomerShape.screenPadding,
+            ),
             children: [
               const DeliveryAddressCard(),
-              const SizedBox(height: JivoSpacing.lg),
+              sectionGap,
               // Only while the bill on screen is the changed one: after the
               // cart changes again the notice is stale (CA-19).
               if (checkout.priceChange case final change?
                   when isSameAmount(change.after, bill.grandTotal)) ...[
                 PriceChangedNotice(change: change),
-                const SizedBox(height: JivoSpacing.lg),
+                sectionGap,
               ],
               Semantics(
                 header: true,
-                child: Text(l10n.payWith, style: theme.textTheme.titleMedium),
+                child: Text(l10n.payWith, style: sectionTitle),
               ),
-              const SizedBox(height: JivoSpacing.sm),
+              const SizedBox(height: JivoSpacing.md),
               Card(
                 margin: EdgeInsets.zero,
                 child: RadioGroup<PaymentMethod>(
@@ -224,13 +236,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   },
                   child: Column(
                     children: [
+                      const SizedBox(height: JivoSpacing.xs),
                       if (snapshot.offers(PaymentMethod.online))
                         RadioListTile<PaymentMethod>(
                           key: const Key('pay-online'),
                           value: PaymentMethod.online,
                           enabled: !checkout.busy,
-                          secondary: const Icon(Icons.account_balance_outlined),
-                          title: Text(l10n.payOnline),
+                          activeColor: cc.brandGreen,
+                          secondary: const CartIconWell(
+                            icon: Icons.account_balance_outlined,
+                          ),
+                          title: Text(
+                            l10n.payOnline,
+                            style: TextStyle(
+                              color: cc.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                           subtitle: Text(l10n.payOnlineSubtitle),
                         ),
                       if (snapshot.offers(PaymentMethod.cod))
@@ -238,8 +260,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           key: const Key('pay-cod'),
                           value: PaymentMethod.cod,
                           enabled: !checkout.busy,
-                          secondary: const Icon(Icons.payments_outlined),
-                          title: Text(l10n.payCod),
+                          activeColor: cc.brandGreen,
+                          secondary: CartIconWell(
+                            icon: Icons.payments_outlined,
+                            background: cc.creamTint,
+                            color: cc.amberInk,
+                          ),
+                          title: Text(
+                            l10n.payCod,
+                            style: TextStyle(
+                              color: cc.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                           subtitle: Text(l10n.payCodSubtitle),
                         ),
                       if (!snapshot.offers(PaymentMethod.cod) &&
@@ -251,18 +284,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               .firstWhere((o) => o.method == PaymentMethod.cod)
                               .message,
                         ),
+                      const SizedBox(height: JivoSpacing.xs),
                     ],
                   ),
                 ),
               ),
               // The free cartons at ₹0 (ADR 0002), above the bill.
               if (snapshot.freeLines.isNotEmpty) ...[
-                const SizedBox(height: JivoSpacing.lg),
+                sectionGap,
                 Card(
                   key: const Key('checkout-free-lines'),
                   margin: EdgeInsets.zero,
                   child: Padding(
-                    padding: const EdgeInsets.all(JivoSpacing.lg),
+                    padding: const EdgeInsets.all(CustomerShape.screenPadding),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -270,7 +304,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           header: true,
                           child: Text(
                             l10n.checkoutFreeCartonsTitle,
-                            style: theme.textTheme.titleMedium,
+                            style: sectionTitle,
                           ),
                         ),
                         const SizedBox(height: JivoSpacing.sm),
@@ -284,79 +318,74 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: JivoSpacing.lg),
+              sectionGap,
               Card(
                 margin: EdgeInsets.zero,
                 child: Padding(
-                  padding: const EdgeInsets.all(JivoSpacing.lg),
+                  padding: const EdgeInsets.all(CustomerShape.screenPadding),
                   child: BillDetails(bill: bill, coupon: snapshot.coupon),
                 ),
               ),
               if (!checkout.busy) const ReferralPromptCard(),
             ],
           ),
-          // A white bar under a hairline (home redesign).
-          bottomNavigationBar: Material(
-            color: theme.colorScheme.surfaceContainerLowest,
-            shape: Border(
-              top: BorderSide(color: context.customerColors.hairline),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(JivoSpacing.gutter),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (blocker != null && !checkout.busy)
-                      CheckoutBlockerText(blocker)
-                    else if (needsContactPhone &&
-                        addressId != null &&
-                        !checkout.busy) ...[
-                      CheckoutBlockerText(l10n.checkoutContactPhoneNeeded),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
-                        child: OutlinedButton.icon(
-                          key: const Key('checkout-add-contact-phone'),
-                          icon: const Icon(Icons.phone_android),
-                          label: Text(l10n.addContactPhone),
-                          onPressed: () =>
-                              context.push(Routes.editAddress(addressId)),
-                        ),
+          // Home v3: the deep-green bar with the yellow pay action.
+          bottomNavigationBar: CartDeepActionBar(
+            child: Builder(
+              builder: (context) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (blocker != null && !checkout.busy)
+                    CheckoutBlockerText(blocker)
+                  else if (needsContactPhone &&
+                      addressId != null &&
+                      !checkout.busy) ...[
+                    CheckoutBlockerText(l10n.checkoutContactPhoneNeeded),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
+                      child: OutlinedButton.icon(
+                        key: const Key('checkout-add-contact-phone'),
+                        icon: const Icon(Icons.phone_android),
+                        label: Text(l10n.addContactPhone),
+                        onPressed: () =>
+                            context.push(Routes.editAddress(addressId)),
                       ),
-                    ],
-                    if (progress != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            progress,
-                            key: const Key('checkout-progress'),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
+                  if (progress != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          progress,
+                          key: const Key('checkout-progress'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                    BusyButton(
-                      key: const Key('place-order'),
-                      label: method == PaymentMethod.online
-                          ? l10n.payAmount(grandTotal ?? '')
-                          : l10n.placeOrder,
-                      busy: checkout.busy,
-                      onPressed: canPlace
-                          ? () {
-                              controller.selectMethod(method);
-                              controller.placeOrder(
-                                addressId: addressId,
-                                expectedGrandTotal: bill.grandTotal,
-                              );
-                            }
-                          : null,
                     ),
-                  ],
-                ),
+                  BusyButton(
+                    key: const Key('place-order'),
+                    label: method == PaymentMethod.online
+                        ? l10n.payAmount(grandTotal ?? '')
+                        : l10n.placeOrder,
+                    busy: checkout.busy,
+                    onPressed: canPlace
+                        ? () {
+                            controller.selectMethod(method);
+                            controller.placeOrder(
+                              addressId: addressId,
+                              expectedGrandTotal: bill.grandTotal,
+                            );
+                          }
+                        : null,
+                  ),
+                ],
               ),
             ),
           ),
@@ -414,7 +443,7 @@ class PriceChangedNotice extends StatelessWidget {
         padding: const EdgeInsets.all(JivoSpacing.md),
         decoration: BoxDecoration(
           color: colors.warningTint,
-          borderRadius: BorderRadius.circular(JivoRadii.md),
+          borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

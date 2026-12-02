@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:jivo_core/jivo_core.dart';
 
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../domain/cart.dart';
@@ -33,7 +34,8 @@ class MyCouponCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
+    final cc = context.customerColors;
+    final muted = cc.inkSecondary;
     final endsAt = offer.endsAt;
     final minOrder = offer.minOrderValue;
     final showMin = minOrder != null && !isZeroAmount(minOrder);
@@ -41,8 +43,15 @@ class MyCouponCard extends StatelessWidget {
     return Card(
       key: ValueKey('my-coupon-${offer.code}'),
       margin: EdgeInsets.zero,
+      color: cc.cardSurface,
+      elevation: 2,
+      shadowColor: cc.greenShadow,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(JivoSpacing.md),
+        padding: const EdgeInsets.all(CustomerShape.screenPadding),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -53,7 +62,8 @@ class MyCouponCard extends StatelessWidget {
             Text(
               offer.title,
               style: theme.textTheme.titleMedium?.copyWith(
-                color: offer.isEligible ? null : muted,
+                color: offer.isEligible ? cc.ink : muted,
+                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: JivoSpacing.xs),
@@ -65,7 +75,7 @@ class MyCouponCard extends StatelessWidget {
                 excludeSemantics: true,
                 child: InkWell(
                   key: ValueKey('my-coupon-copy-${offer.code}'),
-                  borderRadius: BorderRadius.circular(JivoRadii.sm),
+                  borderRadius: BorderRadius.circular(JivoRadii.pill),
                   onTap: () => _copy(context),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
@@ -77,8 +87,9 @@ class MyCouponCard extends StatelessWidget {
                         vertical: JivoSpacing.xs,
                       ),
                       decoration: BoxDecoration(
-                        border: Border.all(color: theme.colorScheme.primary),
-                        borderRadius: BorderRadius.circular(JivoRadii.sm),
+                        color: cc.mintTint,
+                        border: Border.all(color: cc.brandGreen),
+                        borderRadius: BorderRadius.circular(JivoRadii.pill),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -89,7 +100,7 @@ class MyCouponCard extends StatelessWidget {
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 1,
-                                color: theme.colorScheme.primary,
+                                color: cc.brandGreen,
                               ),
                             ),
                           ),
@@ -97,7 +108,7 @@ class MyCouponCard extends StatelessWidget {
                           Icon(
                             Icons.copy_rounded,
                             size: 18,
-                            color: theme.colorScheme.primary,
+                            color: cc.brandGreen,
                           ),
                         ],
                       ),
@@ -148,20 +159,22 @@ class CouponForYouLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     return Container(
       key: ValueKey('coupon-for-you-$code'),
       padding: const EdgeInsets.symmetric(
-        horizontal: JivoSpacing.sm,
-        vertical: 2,
+        horizontal: JivoSpacing.md,
+        vertical: 3,
       ),
       decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(JivoRadii.sm),
+        color: cc.creamTint,
+        borderRadius: BorderRadius.circular(JivoRadii.pill),
       ),
       child: Text(
         AppLocalizations.of(context).couponForYou,
         style: theme.textTheme.labelMedium?.copyWith(
-          color: theme.colorScheme.onPrimaryContainer,
+          color: cc.amberInk,
+
           fontWeight: FontWeight.w700,
         ),
       ),

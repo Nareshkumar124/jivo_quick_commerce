@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import 'cart_flow_theme.dart';
 
 /// How the customer sets a quantity: ADD and the quantity box open it (there
 /// is no − or +; bulk orders, e.g. 100 cartons of water, are typed).
@@ -84,9 +86,39 @@ class _QuantityDialogState extends State<_QuantityDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final cc = context.customerColors;
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
+      borderSide: BorderSide(color: cc.hairline),
+    );
+    // Home v3: a white card with radius 22, a rounded field, green buttons.
+    return Theme(
+      data: cartFlowTheme(Theme.of(context)),
+      child: _dialog(l10n, cc, fieldBorder),
+    );
+  }
+
+  Widget _dialog(
+    AppLocalizations l10n,
+    CustomerColors cc,
+    OutlineInputBorder fieldBorder,
+  ) {
     return AlertDialog(
       key: const Key('qty-dialog'),
-      title: Text(l10n.typeQuantityTitle),
+      backgroundColor: cc.cardSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
+      ),
+      title: Text(
+        l10n.typeQuantityTitle,
+        style: TextStyle(
+          fontFamily: customerFontFamily,
+          color: cc.ink,
+          fontSize: 20,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
       content: TextField(
         key: const Key('qty-field'),
         controller: _field,
@@ -103,7 +135,13 @@ class _QuantityDialogState extends State<_QuantityDialog> {
           helperText: l10n.typeQuantityHint,
           errorText: _error,
           errorMaxLines: 3,
+          border: fieldBorder,
+          enabledBorder: fieldBorder,
+          focusedBorder: fieldBorder.copyWith(
+            borderSide: BorderSide(color: cc.brandGreen, width: 2),
+          ),
         ),
+
         onChanged: (_) {
           if (_error != null) setState(() => _error = null);
         },
