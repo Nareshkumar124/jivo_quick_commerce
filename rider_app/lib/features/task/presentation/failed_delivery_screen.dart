@@ -17,6 +17,7 @@ import '../domain/task_rules.dart';
 import '../domain/task_status.dart';
 import 'task_flow_controller.dart';
 import 'task_screen.dart';
+import 'task_style.dart';
 
 /// Failed delivery (04 §2.6, screen 13): a reason, a note, an optional
 /// photo, then "Return to store" (T13: the task moves on to RETURNING).
@@ -86,47 +87,53 @@ class _FailedDeliveryScreenState extends ConsumerState<FailedDeliveryScreen> {
     final colors = RiderColors.of(context);
     final yes = await showDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(
-          l10n.failConfirmTitle,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.failConfirmBody(_reasonText(l10n, reason)),
-              style: const TextStyle(fontSize: 18),
+      builder: (dialog) => TaskThemed(
+        child: AlertDialog(
+          title: Text(
+            l10n.failConfirmTitle,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: TaskPalette.text,
             ),
-            if (note.isNotEmpty) ...[
-              const SizedBox(height: 8),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                l10n.failConfirmNote(note),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                l10n.failConfirmBody(_reasonText(l10n, reason)),
                 style: const TextStyle(fontSize: 18),
               ),
+              if (note.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.failConfirmNote(note),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 18),
+                ),
+              ],
             ],
+          ),
+          actions: [
+            TextButton(
+              key: const Key('fail-confirm-back'),
+              autofocus: true,
+              onPressed: () => Navigator.of(dialog).pop(false),
+              child: Text(l10n.failConfirmBack),
+            ),
+            FilledButton(
+              key: const Key('fail-confirm-yes'),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.danger,
+                foregroundColor: colors.onDanger,
+              ),
+              onPressed: () => Navigator.of(dialog).pop(true),
+              child: Text(l10n.failConfirmYes),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            key: const Key('fail-confirm-back'),
-            autofocus: true,
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(l10n.failConfirmBack),
-          ),
-          FilledButton(
-            key: const Key('fail-confirm-yes'),
-            style: FilledButton.styleFrom(
-              backgroundColor: colors.danger,
-              foregroundColor: colors.onDanger,
-            ),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(l10n.failConfirmYes),
-          ),
-        ],
       ),
     );
     return yes ?? false;
@@ -165,7 +172,9 @@ class _FailedDeliveryScreenState extends ConsumerState<FailedDeliveryScreen> {
     final task = state.task;
     final controller = ref.read(taskFlowControllerProvider.notifier);
     if (task == null || !TaskAction.fail.allowedIn(task.status)) {
-      return Scaffold(appBar: AppBar(title: Text(l10n.failTitle)));
+      return TaskThemed(
+        child: Scaffold(appBar: AppBar(title: Text(l10n.failTitle))),
+      );
     }
     final now = ref.read(clockProvider)();
     final waitLeft = notReachableWaitLeft(task, now);
@@ -180,126 +189,174 @@ class _FailedDeliveryScreenState extends ConsumerState<FailedDeliveryScreen> {
             note: _note.text,
           );
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.failTitle)),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              key: const Key('fail-list'),
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(l10n.failIntro, style: theme.textTheme.bodyLarge),
-                const SizedBox(height: 8),
-                RadioGroup<FailReason>(
-                  groupValue: _reason,
-                  onChanged: (value) {
-                    controller.clearError();
-                    setState(() => _reason = value);
-                  },
-                  child: Column(
-                    children: [
-                      // 64 dp rows; the whole row is the target.
-                      for (final r in FailReason.values)
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: kRiderListRowMin,
+    return TaskThemed(
+      child: Scaffold(
+        appBar: AppBar(toolbarHeight: 64, title: Text(l10n.failTitle)),
+        body: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                key: const Key('fail-list'),
+                padding: const EdgeInsets.fromLTRB(
+                  TaskSpace.pad,
+                  TaskSpace.pad,
+                  TaskSpace.pad,
+                  TaskSpace.section,
+                ),
+                children: [
+                  Text(
+                    l10n.failIntro,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: TaskPalette.text,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    clipBehavior: Clip.antiAlias,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    decoration: taskCardDecoration(),
+                    child: RadioGroup<FailReason>(
+                      groupValue: _reason,
+                      onChanged: (value) {
+                        controller.clearError();
+                        setState(() => _reason = value);
+                      },
+                      child: Column(
+                        children: [
+                          // 64 dp rows; the whole row is the target.
+                          for (final r in FailReason.values)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: kRiderListRowMin,
+                              ),
+                              child: Center(
+                                child: RadioListTile<FailReason>(
+                                  key: Key('fail-${r.wireValue}'),
+                                  value: r,
+                                  title: Text(
+                                    _reasonText(l10n, r),
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      color: TaskPalette.text,
+                                      fontWeight: _reason == r
+                                          ? FontWeight.w800
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (reason == FailReason.notReachable) ...[
+                    _Requirement(
+                      key: const Key('fail-calls'),
+                      done: state.callAttempts >= kMinCallAttempts,
+                      text: l10n.failCallsNeeded(
+                        kMinCallAttempts,
+                        state.callAttempts,
+                      ),
+                      action: OutlinedButton.icon(
+                        key: const Key('fail-call'),
+                        onPressed: controller.callCustomer,
+                        icon: const Icon(Icons.call),
+                        label: Text(l10n.taskCallCustomer),
+                      ),
+                    ),
+                    _Requirement(
+                      key: const Key('fail-wait'),
+                      done: waitLeft == Duration.zero,
+                      // The running timer is 22 sp / 700, tabular (§1).
+                      timer: waitLeft != null && waitLeft > Duration.zero,
+                      semanticsLabel:
+                          waitLeft != null && waitLeft > Duration.zero
+                          ? l10n.failWaitSemantics(
+                              waitLeft.inMinutes,
+                              waitLeft.inSeconds % 60,
+                            )
+                          : null,
+                      text: waitLeft == null
+                          ? l10n.failWaitNotArrived
+                          : waitLeft == Duration.zero
+                          ? l10n.failWaitDone
+                          : l10n.failWaitLeft(_mmss(waitLeft)),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const Key('fail-note'),
+                    controller: _note,
+                    maxLines: 2,
+                    maxLength: 300,
+                    decoration: InputDecoration(
+                      labelText: reason == FailReason.other
+                          ? l10n.failNoteRequired
+                          : l10n.failNoteOptional,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_photo == null)
+                    OutlinedButton.icon(
+                      key: const Key('fail-photo'),
+                      onPressed: _photoBusy ? null : _takePhoto,
+                      icon: const Icon(Icons.photo_camera),
+                      label: Text(l10n.failAddPhoto),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                      decoration: taskCardDecoration(
+                        color: TaskPalette.mint,
+                        shadow: false,
+                      ),
+                      child: Row(
+                        key: const Key('fail-photo-added'),
+                        children: [
+                          const TaskIconBadge(
+                            icon: Icons.image,
+                            size: 40,
+                            background: TaskPalette.card,
                           ),
-                          child: Center(
-                            child: RadioListTile<FailReason>(
-                              key: Key('fail-${r.wireValue}'),
-                              value: r,
-                              title: Text(
-                                _reasonText(l10n, r),
-                                style: const TextStyle(fontSize: 18),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              l10n.failPhotoAdded,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: TaskPalette.deep,
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (reason == FailReason.notReachable) ...[
-                  _Requirement(
-                    key: const Key('fail-calls'),
-                    done: state.callAttempts >= kMinCallAttempts,
-                    text: l10n.failCallsNeeded(
-                      kMinCallAttempts,
-                      state.callAttempts,
-                    ),
-                    action: OutlinedButton.icon(
-                      key: const Key('fail-call'),
-                      onPressed: controller.callCustomer,
-                      icon: const Icon(Icons.call),
-                      label: Text(l10n.taskCallCustomer),
-                    ),
-                  ),
-                  _Requirement(
-                    key: const Key('fail-wait'),
-                    done: waitLeft == Duration.zero,
-                    // The running timer is 22 sp / 700, tabular (§1).
-                    timer: waitLeft != null && waitLeft > Duration.zero,
-                    semanticsLabel: waitLeft != null && waitLeft > Duration.zero
-                        ? l10n.failWaitSemantics(
-                            waitLeft.inMinutes,
-                            waitLeft.inSeconds % 60,
-                          )
-                        : null,
-                    text: waitLeft == null
-                        ? l10n.failWaitNotArrived
-                        : waitLeft == Duration.zero
-                        ? l10n.failWaitDone
-                        : l10n.failWaitLeft(_mmss(waitLeft)),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                TextField(
-                  key: const Key('fail-note'),
-                  controller: _note,
-                  maxLines: 2,
-                  maxLength: 300,
-                  decoration: InputDecoration(
-                    labelText: reason == FailReason.other
-                        ? l10n.failNoteRequired
-                        : l10n.failNoteOptional,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                ),
-                const SizedBox(height: 8),
-                if (_photo == null)
-                  OutlinedButton.icon(
-                    key: const Key('fail-photo'),
-                    onPressed: _photoBusy ? null : _takePhoto,
-                    icon: const Icon(Icons.photo_camera),
-                    label: Text(l10n.failAddPhoto),
-                  )
-                else
-                  Row(
-                    key: const Key('fail-photo-added'),
-                    children: [
-                      const Icon(Icons.image),
-                      const SizedBox(width: 16),
-                      Expanded(child: Text(l10n.failPhotoAdded)),
-                      TextButton(
-                        key: const Key('fail-photo-remove'),
-                        onPressed: () => setState(() => _photo = null),
-                        child: Text(l10n.failPhotoRemove),
+                          TextButton(
+                            key: const Key('fail-photo-remove'),
+                            onPressed: () => setState(() => _photo = null),
+                            child: Text(l10n.failPhotoRemove),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-              ],
+                    ),
+                ],
+              ),
             ),
-          ),
-          PrimaryActionBar(
-            buttonKey: const Key('fail-submit'),
-            label: l10n.failSubmit,
-            busy: state.busy != null,
-            onPressed: reason == null || block != null ? null : _submit,
-            hint: reason == null ? l10n.failChooseReason : null,
-            errorKey: const Key('task-error'),
-            error: taskStepError(context, state, action: TaskAction.fail),
-          ),
-        ],
+            TaskActionSheet(
+              child: PrimaryActionBar(
+                buttonKey: const Key('fail-submit'),
+                label: l10n.failSubmit,
+                busy: state.busy != null,
+                onPressed: reason == null || block != null ? null : _submit,
+                hint: reason == null ? l10n.failChooseReason : null,
+                errorKey: const Key('task-error'),
+                error: taskStepError(context, state, action: TaskAction.fail),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -328,35 +385,41 @@ class _Requirement extends StatelessWidget {
     final colors = RiderColors.of(context);
     // The action sits under the text: as a ListTile trailing it squeezed the
     // text into a narrow, very tall column on phone widths.
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: taskCardDecoration(
+        color: done ? TaskPalette.mint : TaskPalette.card,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(
-                done ? Icons.check_circle : Icons.schedule,
-                size: 28,
-                color: done ? colors.onlineBg : colors.textSecondary,
+              TaskIconBadge(
+                icon: done ? Icons.check_circle : Icons.schedule,
+                size: 44,
+                background: done ? TaskPalette.card : TaskPalette.cream,
+                foreground: done ? TaskPalette.brand : TaskPalette.onYellow,
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
                 child: Text(
                   text,
                   semanticsLabel: semanticsLabel,
                   style: timer
-                      ? const TextStyle(
+                      ? TextStyle(
                           fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         )
-                      : const TextStyle(fontSize: 18),
+                      : const TextStyle(fontSize: 18, color: TaskPalette.text),
                 ),
               ),
             ],
           ),
-          if (action != null) ...[const SizedBox(height: 8), action!],
+          if (action != null) ...[const SizedBox(height: 12), action!],
         ],
       ),
     );
