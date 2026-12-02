@@ -798,3 +798,9 @@ Run 2, 05:04:53 to 05:10:08 UTC: **2,517 requests, 0 HTTP errors**, about 8.3 re
   - The worst times were within about 20 ms of baseline (for example `hr.jivo.in` 261 to 279 ms and `whatsapp.jivo.in` 68 to 85 ms).
   - Two samples went over a strict 2x but stayed far under the noise floor: `einvoice.jivo.in` 12 to 40 ms once during run 1, and `datasync.jivo.in` 6 to 13 ms in the check after run 2 ended.
 - **Verdict:** at this light load, all read paths are far inside the 09 §1 targets and the other sites were not affected. The full 09 §1 capacity test (500 sessions, 50 orders/min) still waits for a dedicated server (DL-75).
+
+## 14. Staging (`jqc.jivo.in`) update log
+
+| Date | From → to | Migrations | Result |
+|---|---|---|---|
+| 2026-12-02 | `2d30023` → `a7dae8a` (customer app redesign, admin-editable Home texts) | `cms.0007_home_texts` (11 AddFields, blank default) | ✅ Pre-deploy dump `/srv/jqc/backups/pre-a7dae8a.dump` (+ `.sha256`); `release` (deploy checks + migrate) OK; static copied additively; web/worker/worker-slow/beat on `jqc-backend:a7dae8a`, web healthy, both Celery workers ready. `/health/ready` ok; `GET /api/v1/config/app/` returns a `home` object (11 keys); AppConfig admin change page renders (200). No nginx or compose change. Other 24 sites: same status before and after (`/srv/jqc/logs/sites-{before,after}-a7dae8a.txt`). Rollback: `stop beat`, then `JQC_IMAGE=jqc-backend:2d30023 docker compose -p jqc -f compose.prod.yml up -d web worker worker-slow beat` (the new columns are harmless to the old code). |
