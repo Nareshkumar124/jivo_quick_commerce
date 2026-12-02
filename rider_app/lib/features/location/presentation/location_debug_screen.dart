@@ -11,6 +11,7 @@ import '../../offers/presentation/offer_alert_providers.dart';
 import '../domain/location_service_client.dart';
 import '../domain/tracker_stats.dart';
 import '../domain/tracking_config.dart';
+import '../../profile/presentation/account_style.dart';
 import 'location_debug_controller.dart';
 
 /// Dev-flavor-only screen for the Phase 0 background-location spike.
@@ -60,99 +61,107 @@ class LocationDebugScreen extends ConsumerWidget {
       await fire();
     }
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.debugTitle)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            color: state.online
-                ? scheme.primaryContainer
-                : scheme.surfaceContainerHighest,
-            child: ListTile(
-              leading: Icon(
-                state.online ? Icons.location_on : Icons.location_off,
-                size: 32,
-              ),
-              title: Text(
-                state.online ? l10n.debugStatusOnline : l10n.debugStatusOffline,
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.debugTitle)),
+        body: ListView(
+          padding: const EdgeInsets.all(AccountShape.padding),
+          children: [
+            Card(
+              color: state.online ? AccountColors.mint : AccountColors.card,
+              child: ListTile(
+                minTileHeight: AccountShape.rowMinHeight,
+                leading: IconWell(
+                  icon: state.online ? Icons.location_on : Icons.location_off,
+                  tint: state.online
+                      ? accountTints[0]
+                      : (
+                          tint: AccountColors.page,
+                          ink: AccountColors.inkSecondary,
+                        ),
+                ),
+                title: Text(
+                  state.online
+                      ? l10n.debugStatusOnline
+                      : l10n.debugStatusOffline,
+                ),
               ),
             ),
-          ),
-          if (state.error != null) ...[
-            const SizedBox(height: 8),
-            Text(switch (state.error!) {
-              LocationDebugError.permissionsMissing =>
-                l10n.debugPermissionsMissing,
-              LocationDebugError.startFailed => l10n.debugStartFailed(
-                state.errorDetail ?? '',
-              ),
-              LocationDebugError.taskActive => l10n.offlineBlockedDuringTask,
-            }, style: TextStyle(color: scheme.error)),
-          ],
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: state.busy ? null : toggleOnline,
-            child: Text(
-              state.online ? l10n.debugGoOffline : l10n.debugGoOnline,
-            ),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () => context.push(Routes.permissions),
-            child: Text(l10n.debugPermissionsButton),
-          ),
-          const SizedBox(height: 16),
-          SegmentedButton<TrackingMode>(
-            segments: [
-              ButtonSegment(
-                value: TrackingMode.idle,
-                label: Text(l10n.debugModeIdle),
-              ),
-              ButtonSegment(
-                value: TrackingMode.onTask,
-                label: Text(l10n.debugModeOnTask),
-              ),
+            if (state.error != null) ...[
+              const SizedBox(height: 8),
+              Text(switch (state.error!) {
+                LocationDebugError.permissionsMissing =>
+                  l10n.debugPermissionsMissing,
+                LocationDebugError.startFailed => l10n.debugStartFailed(
+                  state.errorDetail ?? '',
+                ),
+                LocationDebugError.taskActive => l10n.offlineBlockedDuringTask,
+              }, style: TextStyle(color: scheme.error)),
             ],
-            selected: {state.mode},
-            onSelectionChanged: (s) => controller.setMode(s.first),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.debugSimulateOffline),
-            value: state.simulateOffline,
-            onChanged: controller.setSimulateOffline,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.debugSimulateServerOffline),
-            value: state.simulateServerOffline,
-            onChanged: controller.setSimulateServerOffline,
-          ),
-          OutlinedButton(
-            onPressed: state.online ? controller.flush : null,
-            child: Text(l10n.debugFlushNow),
-          ),
-          if (state.stats != null) ...[
             const SizedBox(height: 16),
-            _StatsCard(stats: state.stats!),
+            FilledButton(
+              onPressed: state.busy ? null : toggleOnline,
+              child: Text(
+                state.online ? l10n.debugGoOffline : l10n.debugGoOnline,
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () => context.push(Routes.permissions),
+              child: Text(l10n.debugPermissionsButton),
+            ),
+            const SizedBox(height: 16),
+            SegmentedButton<TrackingMode>(
+              segments: [
+                ButtonSegment(
+                  value: TrackingMode.idle,
+                  label: Text(l10n.debugModeIdle),
+                ),
+                ButtonSegment(
+                  value: TrackingMode.onTask,
+                  label: Text(l10n.debugModeOnTask),
+                ),
+              ],
+              selected: {state.mode},
+              onSelectionChanged: (s) => controller.setMode(s.first),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.debugSimulateOffline),
+              value: state.simulateOffline,
+              onChanged: controller.setSimulateOffline,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.debugSimulateServerOffline),
+              value: state.simulateServerOffline,
+              onChanged: controller.setSimulateServerOffline,
+            ),
+            OutlinedButton(
+              onPressed: state.online ? controller.flush : null,
+              child: Text(l10n.debugFlushNow),
+            ),
+            if (state.stats != null) ...[
+              const SizedBox(height: 16),
+              _StatsCard(stats: state.stats!),
+            ],
+            const Divider(height: 32),
+            Text(
+              l10n.debugOfferSection,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => showTestOffer(delayed: false),
+              child: Text(l10n.debugOfferNow),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () => showTestOffer(delayed: true),
+              child: Text(l10n.debugOfferDelayed),
+            ),
           ],
-          const Divider(height: 32),
-          Text(
-            l10n.debugOfferSection,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => showTestOffer(delayed: false),
-            child: Text(l10n.debugOfferNow),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () => showTestOffer(delayed: true),
-            child: Text(l10n.debugOfferDelayed),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -6,12 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/helpers.dart';
 
 import '../../../app/providers.dart';
-import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/format/ist_format.dart';
 import '../../../shared/widgets/primary_action_bar.dart';
 import '../../auth/presentation/auth_error_text.dart';
 import '../../auth/presentation/rider_account_controller.dart';
+import 'account_style.dart';
 import 'delete_account_controller.dart';
 
 /// Delete account (Google Play requirement). Step 1 explains what is
@@ -115,36 +115,38 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final error = _errorText(l10n, state);
     final otpStep = state.step == DeleteAccountStep.otp;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.deleteAccountTitle)),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: otpStep
-                ? _OtpStep(
-                    controller: _otp,
-                    phone: state.phone ?? '',
-                    resendAt: state.resendAt,
-                    busy: state.busy,
-                    onResend: _sendOtp,
-                    now: ref.read(clockProvider)(),
-                  )
-                : const _ExplainStep(),
-          ),
-          PrimaryActionBar(
-            buttonKey: Key(
-              otpStep ? 'delete-account-confirm' : 'delete-account-send-otp',
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.deleteAccountTitle)),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: otpStep
+                  ? _OtpStep(
+                      controller: _otp,
+                      phone: state.phone ?? '',
+                      resendAt: state.resendAt,
+                      busy: state.busy,
+                      onResend: _sendOtp,
+                      now: ref.read(clockProvider)(),
+                    )
+                  : const _ExplainStep(),
             ),
-            label: otpStep
-                ? l10n.deleteAccountConfirm
-                : l10n.deleteAccountSendOtp,
-            busy: state.busy,
-            error: error,
-            errorKey: const Key('delete-account-error'),
-            onPressed: otpStep ? _confirm : _sendOtp,
-          ),
-        ],
+            PrimaryActionBar(
+              buttonKey: Key(
+                otpStep ? 'delete-account-confirm' : 'delete-account-send-otp',
+              ),
+              label: otpStep
+                  ? l10n.deleteAccountConfirm
+                  : l10n.deleteAccountSendOtp,
+              busy: state.busy,
+              error: error,
+              errorKey: const Key('delete-account-error'),
+              onPressed: otpStep ? _confirm : _sendOtp,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -157,57 +159,83 @@ class _ExplainStep extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final colors = RiderColors.of(context);
-    Widget point(IconData icon, String text, Key key) => Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: colors.textPrimary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(key: key, text, style: theme.textTheme.bodyLarge),
+    Widget point(IconData icon, AccountTint tint, String text, Key key) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconWell(icon: icon, tint: tint, size: 40),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(key: key, text, style: theme.textTheme.bodyLarge),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
     return ListView(
       key: const Key('delete-account-explain'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AccountShape.padding),
       children: [
-        Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: colors.danger, size: 32),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                l10n.deleteAccountWarningTitle,
-                style: theme.textTheme.titleLarge,
+        AccountCard(
+          color: AccountColors.dangerTint,
+          padding: const EdgeInsets.all(AccountShape.padding),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: AccountColors.danger,
+                size: 36,
               ),
-            ),
-          ],
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  l10n.deleteAccountWarningTitle,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: AccountColors.ink,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
-        point(
-          Icons.delete_outline,
-          l10n.deleteAccountWhatDeleted,
-          const Key('delete-account-what'),
+        AccountCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AccountShape.padding,
+            vertical: 10,
+          ),
+          child: Column(
+            children: [
+              point(
+                Icons.delete_outline,
+                accountDangerTint,
+                l10n.deleteAccountWhatDeleted,
+                const Key('delete-account-what'),
+              ),
+              point(
+                Icons.event,
+                accountTints[1],
+                l10n.deleteAccountGrace,
+                const Key('delete-account-grace'),
+              ),
+              point(
+                Icons.gavel,
+                accountTints[4],
+                l10n.deleteAccountKept,
+                const Key('delete-account-kept'),
+              ),
+              point(
+                Icons.payments_outlined,
+                accountTints[2],
+                l10n.deleteAccountCashAdvice,
+                const Key('delete-account-cash'),
+              ),
+            ],
+          ),
         ),
-        point(
-          Icons.event,
-          l10n.deleteAccountGrace,
-          const Key('delete-account-grace'),
-        ),
-        point(
-          Icons.gavel,
-          l10n.deleteAccountKept,
-          const Key('delete-account-kept'),
-        ),
-        point(
-          Icons.payments_outlined,
-          l10n.deleteAccountCashAdvice,
-          const Key('delete-account-cash'),
-        ),
+        const SizedBox(height: 8),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
@@ -248,16 +276,25 @@ class _OtpStep extends StatelessWidget {
     final left = resendAt == null ? 0 : resendAt!.difference(now).inSeconds + 1;
     final canResend = left <= 0 && !busy;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AccountShape.padding),
       children: [
-        Text(
-          l10n.deleteAccountOtpPrompt(
-            phone.startsWith('+') ? IndianMobile.format(phone) : phone,
-          ),
-          key: const Key('delete-account-otp-prompt'),
-          style: theme.textTheme.bodyLarge,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const IconWell(icon: Icons.sms_outlined, tint: accountDangerTint),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                l10n.deleteAccountOtpPrompt(
+                  phone.startsWith('+') ? IndianMobile.format(phone) : phone,
+                ),
+                key: const Key('delete-account-otp-prompt'),
+                style: theme.textTheme.bodyLarge,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AccountShape.sectionGap),
         TextField(
           key: const Key('delete-account-otp'),
           controller: controller,

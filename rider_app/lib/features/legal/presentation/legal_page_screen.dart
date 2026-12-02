@@ -10,6 +10,7 @@ import '../../../shared/widgets/safe_html_view.dart';
 import '../../launch/presentation/launch_controller.dart';
 import '../data/legal_repository.dart';
 import 'legal_providers.dart';
+import '../../profile/presentation/account_style.dart';
 
 /// A legal page from the CMS (04 §2.9, P7): the rider agreement, the
 /// privacy policy and the background-location disclosure. The server HTML
@@ -45,24 +46,30 @@ class LegalPageScreen extends ConsumerWidget {
         child: ListView(
           key: const Key('legal-page'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AccountShape.padding),
           children: [
-            if (value.blocks.isEmpty)
-              Text(l10n.legalEmpty)
-            else
-              SafeHtmlView(
-                blocks: value.blocks,
-                onLink: (link) {
-                  if (link.scheme == 'jivo') return;
-                  ref.read(urlOpenerProvider).open(link);
-                },
-              ),
+            AccountCard(
+              padding: const EdgeInsets.all(AccountShape.padding),
+              child: value.blocks.isEmpty
+                  ? Text(l10n.legalEmpty)
+                  : SafeHtmlView(
+                      blocks: value.blocks,
+                      onLink: (link) {
+                        if (link.scheme == 'jivo') return;
+                        ref.read(urlOpenerProvider).open(link);
+                      },
+                    ),
+            ),
             if (value.page.updatedAt case final updatedAt?)
               Padding(
-                padding: const EdgeInsets.only(top: 24),
+                padding: const EdgeInsets.only(
+                  top: AccountShape.sectionGap,
+                  left: 4,
+                ),
                 child: Text(
                   l10n.legalUpdatedOn(istDate(context, updatedAt)),
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AccountColors.inkMuted),
                 ),
               ),
           ],
@@ -71,18 +78,35 @@ class LegalPageScreen extends ConsumerWidget {
     } else if (missing && known == LegalSlug.locationDisclosure) {
       body = ListView(
         key: const Key('legal-disclosure-fallback'),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AccountShape.padding),
         children: [
-          for (final text in [
-            l10n.disclosureBody,
-            l10n.disclosureOnlineOnly,
-            l10n.disclosureNotification,
-            l10n.disclosureSharing,
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(text, style: Theme.of(context).textTheme.bodyLarge),
+          AccountCard(
+            padding: const EdgeInsets.all(AccountShape.padding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const IconWell(
+                  icon: Icons.location_on_outlined,
+                  tint: (tint: AccountColors.aqua, ink: AccountColors.teal),
+                  size: 52,
+                ),
+                const SizedBox(height: 16),
+                for (final text in [
+                  l10n.disclosureBody,
+                  l10n.disclosureOnlineOnly,
+                  l10n.disclosureNotification,
+                  l10n.disclosureSharing,
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      text,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                  ),
+              ],
             ),
+          ),
         ],
       );
     } else if (missing &&
@@ -111,19 +135,21 @@ class LegalPageScreen extends ConsumerWidget {
       body = const Center(child: CircularProgressIndicator());
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(switch (page) {
-          AsyncData(:final value) => value.page.title,
-          _ => switch (known) {
-            LegalSlug.riderAgreement => l10n.legalRiderAgreement,
-            LegalSlug.privacy => l10n.legalPrivacy,
-            LegalSlug.locationDisclosure => l10n.legalLocationDisclosure,
-            null => '',
-          },
-        }),
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(switch (page) {
+            AsyncData(:final value) => value.page.title,
+            _ => switch (known) {
+              LegalSlug.riderAgreement => l10n.legalRiderAgreement,
+              LegalSlug.privacy => l10n.legalPrivacy,
+              LegalSlug.locationDisclosure => l10n.legalLocationDisclosure,
+              null => '',
+            },
+          }),
+        ),
+        body: body,
       ),
-      body: body,
     );
   }
 }
@@ -142,9 +168,19 @@ class _Message extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(text, textAlign: TextAlign.center),
+          const IconWell(
+            icon: Icons.description_outlined,
+            tint: (tint: AccountColors.blue, ink: AccountColors.blueInk),
+            size: 64,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
           if (action != null) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: AccountShape.sectionGap),
             FilledButton(
               key: const Key('legal-action'),
               style: FilledButton.styleFrom(minimumSize: const Size(160, 56)),

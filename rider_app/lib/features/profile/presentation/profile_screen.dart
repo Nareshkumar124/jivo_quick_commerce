@@ -24,6 +24,7 @@ import '../../onboarding/presentation/onboarding_providers.dart';
 import '../../onboarding/domain/validators.dart';
 import '../../onboarding/presentation/onboarding_text.dart';
 import '../../support/presentation/support_email_button.dart';
+import 'account_style.dart';
 
 /// Profile (04 §2.9, screen 18): photo, name, phone, home store, vehicle,
 /// KYC status and rating, from `GET /rider/me/`; the documents (re-upload
@@ -42,17 +43,27 @@ class ProfileScreen extends ConsumerWidget {
     } else if (profile.hasError) {
       body = Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AccountShape.sectionGap),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const IconWell(
+                icon: Icons.cloud_off,
+                tint: accountDangerTint,
+                size: 64,
+              ),
+              const SizedBox(height: 16),
               Text(
                 onboardingErrorText(context, ApiError.from(profile.error!)),
                 textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AccountShape.sectionGap),
               FilledButton(
                 key: const Key('profile-retry'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(160, AccountShape.primaryHeight),
+                ),
                 onPressed: () =>
                     ref.read(riderProfileControllerProvider.notifier).reload(),
                 child: Text(l10n.retry),
@@ -64,9 +75,20 @@ class ProfileScreen extends ConsumerWidget {
     } else {
       body = const Center(child: CircularProgressIndicator());
     }
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.profileTitle)),
-      body: body,
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(l10n.profileTitle),
+          backgroundColor: AccountColors.deepGreen,
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          actionsIconTheme: const IconThemeData(color: Colors.white),
+          titleTextStyle: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+          systemOverlayStyle: accountOnDeepUiStyle,
+        ),
+        body: body,
+      ),
     );
   }
 }
@@ -115,244 +137,327 @@ class _ProfileBody extends ConsumerWidget {
         ref.watch(appEnvProvider).showDevTools &&
         ref.watch(riderOnboardingRepositoryProvider)
             is FakeRiderOnboardingBackend;
+    const onDeepMuted = Color(0xD9FFFFFF);
+    const gap = SizedBox(height: AccountShape.sectionGap);
+    const openIcon = Icon(
+      Icons.open_in_new,
+      size: 20,
+      color: AccountColors.inkSecondary,
+    );
 
     return RefreshIndicator(
       onRefresh: ref.read(riderProfileControllerProvider.notifier).reload,
       child: ListView(
         key: const Key('profile-list'),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.only(bottom: AccountShape.sectionGap),
         children: [
-          Center(
-            child: CircleAvatar(
-              key: const Key('profile-photo'),
-              radius: 48,
-              // Only an https URL (a short-lived signed URL from the private
-              // bucket) is loaded.
-              foregroundImage: safePhoto ? NetworkImage(photo!) : null,
-              onForegroundImageError: safePhoto ? (_, _) {} : null,
-              child: const Icon(Icons.person, size: 48),
+          // The deep-green header: photo, name, phone and KYC state.
+          Container(
+            padding: const EdgeInsets.fromLTRB(
+              AccountShape.padding,
+              8,
+              AccountShape.padding,
+              AccountShape.sectionGap,
             ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            profile.fullName,
-            key: const Key('profile-name'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.headlineSmall,
-          ),
-          if (phone != null && !emailAccount)
-            Text(
-              IndianMobile.format(phone),
-              key: const Key('profile-phone'),
-              textAlign: TextAlign.center,
-            ),
-          if (emailAccount) ...[
-            const SizedBox(height: 8),
-            Card(
-              child: _InfoRow(
-                key: const Key('profile-contact-phone'),
-                icon: Icons.phone,
-                label: l10n.profileMobile,
-                value: profile.contactPhone == null
-                    ? l10n.profileMobileAdd
-                    : IndianMobile.format(profile.contactPhone!),
-                trailingIcon: Icons.edit,
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) =>
-                      _ContactPhoneDialog(initial: profile.contactPhone),
-                ),
+            decoration: const BoxDecoration(
+              color: AccountColors.deepGreen,
+              borderRadius: BorderRadius.vertical(
+                bottom: Radius.circular(AccountShape.cardRadius + 6),
               ),
             ),
-          ],
-          const SizedBox(height: 16),
-          Card(
-            child: Column(
+            child: Row(
               children: [
-                _InfoRow(
-                  key: const Key('profile-store'),
-                  icon: Icons.store,
-                  label: l10n.profileHomeStore,
-                  value: l10n.registerStoreOption(store.name, store.city),
-                ),
-                _InfoRow(
-                  key: const Key('profile-vehicle'),
-                  icon: Icons.two_wheeler,
-                  label: l10n.profileVehicle,
-                  value: vehicle,
-                ),
-                _InfoRow(
-                  key: const Key('profile-kyc'),
-                  icon: Icons.verified_user,
-                  label: l10n.profileKycStatus,
-                  value: _kycText(l10n, profile.status),
-                ),
-                _InfoRow(
-                  key: const Key('profile-rating'),
-                  icon: Icons.star,
-                  label: l10n.profileRating,
-                  value: profile.rating == null
-                      ? l10n.profileNoRating
-                      : l10n.profileRatingValue(profile.rating!),
-                  onTap: () => context.push(Routes.rating),
-                ),
-                if (profile.bankAccount case final bank?)
-                  _InfoRow(
-                    key: const Key('profile-bank'),
-                    icon: Icons.account_balance,
-                    label: l10n.bankTitle,
-                    value: l10n.bankSaved(bank.accountNumberMasked, bank.ifsc),
+                CircleAvatar(
+                  key: const Key('profile-photo'),
+                  radius: 40,
+                  backgroundColor: AccountColors.yellow,
+                  // Only an https URL (a short-lived signed URL from the
+                  // private bucket) is loaded.
+                  foregroundImage: safePhoto ? NetworkImage(photo!) : null,
+                  onForegroundImageError: safePhoto ? (_, _) {} : null,
+                  child: const Icon(
+                    Icons.person,
+                    size: 44,
+                    color: AccountColors.onYellow,
                   ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        profile.fullName,
+                        key: const Key('profile-name'),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (phone != null && !emailAccount) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          IndianMobile.format(phone),
+                          key: const Key('profile-phone'),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: onDeepMuted,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      AccountPill(
+                        label: _kycText(l10n, profile.status),
+                        icon: profile.status == RiderStatusEnum.ACTIVE
+                            ? Icons.verified
+                            : Icons.hourglass_top,
+                        tint: (
+                          tint: AccountColors.yellow,
+                          ink: AccountColors.onYellow,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              key: const Key('profile-documents'),
-              minTileHeight: 64,
-              leading: Icon(
-                attention > 0 ? Icons.error_outline : Icons.badge_outlined,
-                color: attention > 0 ? theme.colorScheme.error : null,
-              ),
-              title: Text(l10n.documentsTitle),
-              subtitle: Text(
-                attention > 0
-                    ? l10n.profileDocumentsAttention(attention)
-                    : inReview
-                    ? l10n.profileDocumentsInReview
-                    : l10n.profileDocumentsAllGood,
-                key: const Key('profile-documents-status'),
-                style: attention > 0
-                    ? TextStyle(
-                        color: theme.colorScheme.error,
-                        fontWeight: FontWeight.w600,
-                      )
-                    : null,
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push(Routes.profileDocuments),
+          gap,
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AccountShape.padding,
             ),
-          ),
-          if (devReview && attention == 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: OutlinedButton(
-                key: const Key('dev-reject-document'),
-                onPressed: () {
-                  (ref.read(
-                    riderOnboardingRepositoryProvider,
-                  ) as FakeRiderOnboardingBackend).rejectDocument(
-                    profile.requiredDocuments.contains(
-                          KycDocumentType.drivingLicence,
-                        )
-                        ? KycDocumentType.drivingLicence
-                        : KycDocumentType.pan,
-                  );
-                  ref.read(riderProfileControllerProvider.notifier).reload();
-                },
-                child: Text(l10n.devRejectDocument),
-              ),
-            ),
-          const SizedBox(height: 8),
-          if (canCallSupport)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      l10n.profileSupport,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(l10n.profileSupportBody),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      key: const Key('profile-call-support'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(56),
-                      ),
-                      onPressed: () => ref
-                          .read(urlOpenerProvider)
-                          .open(Uri(scheme: 'tel', path: supportPhone)),
-                      icon: const Icon(Icons.call),
-                      label: Text(l10n.callSupport),
-                    ),
-                    if (supportEmail != null) ...[
-                      const SizedBox(height: 12),
-                      SupportEmailButton(
-                        key: const Key('profile-email-support'),
-                        email: supportEmail,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (emailAccount) ...[
+                  AccountGroup(
+                    children: [
+                      _InfoRow(
+                        key: const Key('profile-contact-phone'),
+                        icon: Icons.phone,
+                        tint: accountTints[1],
+                        label: l10n.profileMobile,
+                        value: profile.contactPhone == null
+                            ? l10n.profileMobileAdd
+                            : IndianMobile.format(profile.contactPhone!),
+                        trailingIcon: Icons.edit,
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => _ContactPhoneDialog(
+                            initial: profile.contactPhone,
+                          ),
+                        ),
                       ),
                     ],
+                  ),
+                  gap,
+                ],
+                AccountGroup(
+                  children: [
+                    _InfoRow(
+                      key: const Key('profile-store'),
+                      icon: Icons.store,
+                      tint: accountTints[0],
+                      label: l10n.profileHomeStore,
+                      value: l10n.registerStoreOption(store.name, store.city),
+                    ),
+                    _InfoRow(
+                      key: const Key('profile-vehicle'),
+                      icon: Icons.two_wheeler,
+                      tint: accountTints[1],
+                      label: l10n.profileVehicle,
+                      value: vehicle,
+                    ),
+                    _InfoRow(
+                      key: const Key('profile-kyc'),
+                      icon: Icons.verified_user,
+                      tint: accountTints[4],
+                      label: l10n.profileKycStatus,
+                      value: _kycText(l10n, profile.status),
+                    ),
+                    _InfoRow(
+                      key: const Key('profile-rating'),
+                      icon: Icons.star,
+                      tint: accountTints[2],
+                      label: l10n.profileRating,
+                      value: profile.rating == null
+                          ? l10n.profileNoRating
+                          : l10n.profileRatingValue(profile.rating!),
+                      onTap: () => context.push(Routes.rating),
+                    ),
+                    if (profile.bankAccount case final bank?)
+                      _InfoRow(
+                        key: const Key('profile-bank'),
+                        icon: Icons.account_balance,
+                        tint: accountTints[3],
+                        label: l10n.bankTitle,
+                        value: l10n.bankSaved(
+                          bank.accountNumberMasked,
+                          bank.ifsc,
+                        ),
+                      ),
                   ],
                 ),
-              ),
-            ),
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              key: const Key('profile-help'),
-              minTileHeight: 64,
-              leading: const Icon(Icons.support_agent),
-              title: Text(l10n.helpTitle),
-              subtitle: Text(l10n.helpProfileSubtitle),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push(Routes.help),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              key: const Key('profile-logout'),
-              minTileHeight: 64,
-              leading: const Icon(Icons.logout),
-              title: Text(l10n.logout),
-              onTap: () => logoutWithFeedback(context, ref),
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Google Play: the policies and account deletion are reachable
-          // after login.
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  key: const Key('profile-terms'),
-                  minTileHeight: 64,
-                  leading: const Icon(Icons.description_outlined),
-                  title: Text(l10n.policyTermsOfUse),
-                  trailing: const Icon(Icons.open_in_new),
-                  enabled: policies.terms != null,
-                  onTap: () =>
-                      ref.read(urlOpenerProvider).open(policies.terms!),
+                gap,
+                AccountGroup(
+                  children: [
+                    AccountRow(
+                      key: const Key('profile-documents'),
+                      icon: attention > 0
+                          ? Icons.error_outline
+                          : Icons.badge_outlined,
+                      tint: attention > 0 ? accountDangerTint : accountTints[0],
+                      title: l10n.documentsTitle,
+                      subtitle: attention > 0
+                          ? l10n.profileDocumentsAttention(attention)
+                          : inReview
+                          ? l10n.profileDocumentsInReview
+                          : l10n.profileDocumentsAllGood,
+                      subtitleKey: const Key('profile-documents-status'),
+                      subtitleStyle: attention > 0
+                          ? theme.textTheme.bodyMedium?.copyWith(
+                              color: AccountColors.danger,
+                              fontWeight: FontWeight.w700,
+                            )
+                          : null,
+                      onTap: () => context.push(Routes.profileDocuments),
+                    ),
+                    AccountRow(
+                      key: const Key('profile-help'),
+                      icon: Icons.support_agent,
+                      tint: accountTints[3],
+                      title: l10n.helpTitle,
+                      subtitle: l10n.helpProfileSubtitle,
+                      onTap: () => context.push(Routes.help),
+                    ),
+                  ],
                 ),
-                ListTile(
-                  key: const Key('profile-privacy'),
-                  minTileHeight: 64,
-                  leading: const Icon(Icons.privacy_tip_outlined),
-                  title: Text(l10n.policyPrivacy),
-                  trailing: const Icon(Icons.open_in_new),
-                  enabled: policies.privacy != null,
-                  onTap: () =>
-                      ref.read(urlOpenerProvider).open(policies.privacy!),
+                if (devReview && attention == 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: OutlinedButton(
+                      key: const Key('dev-reject-document'),
+                      onPressed: () {
+                        (ref.read(
+                          riderOnboardingRepositoryProvider,
+                        ) as FakeRiderOnboardingBackend).rejectDocument(
+                          profile.requiredDocuments.contains(
+                                KycDocumentType.drivingLicence,
+                              )
+                              ? KycDocumentType.drivingLicence
+                              : KycDocumentType.pan,
+                        );
+                        ref
+                            .read(riderProfileControllerProvider.notifier)
+                            .reload();
+                      },
+                      child: Text(l10n.devRejectDocument),
+                    ),
+                  ),
+                if (canCallSupport) ...[
+                  gap,
+                  AccountCard(
+                    padding: const EdgeInsets.all(AccountShape.padding),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            IconWell(
+                              icon: Icons.headset_mic,
+                              tint: accountTints[4],
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                l10n.profileSupport,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          l10n.profileSupportBody,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AccountColors.inkSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          key: const Key('profile-call-support'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(
+                              AccountShape.primaryHeight,
+                            ),
+                          ),
+                          onPressed: () => ref
+                              .read(urlOpenerProvider)
+                              .open(Uri(scheme: 'tel', path: supportPhone)),
+                          icon: const Icon(Icons.call),
+                          label: Text(l10n.callSupport),
+                        ),
+                        if (supportEmail != null) ...[
+                          const SizedBox(height: 12),
+                          SupportEmailButton(
+                            key: const Key('profile-email-support'),
+                            email: supportEmail,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                gap,
+                // Google Play: the policies and account deletion are
+                // reachable after login.
+                AccountGroup(
+                  children: [
+                    AccountRow(
+                      key: const Key('profile-terms'),
+                      icon: Icons.description_outlined,
+                      tint: accountTints[1],
+                      title: l10n.policyTermsOfUse,
+                      trailing: openIcon,
+                      enabled: policies.terms != null,
+                      onTap: () =>
+                          ref.read(urlOpenerProvider).open(policies.terms!),
+                    ),
+                    AccountRow(
+                      key: const Key('profile-privacy'),
+                      icon: Icons.privacy_tip_outlined,
+                      tint: accountTints[4],
+                      title: l10n.policyPrivacy,
+                      trailing: openIcon,
+                      enabled: policies.privacy != null,
+                      onTap: () =>
+                          ref.read(urlOpenerProvider).open(policies.privacy!),
+                    ),
+                  ],
                 ),
-                ListTile(
-                  key: const Key('profile-delete-account'),
-                  minTileHeight: 64,
-                  leading: Icon(
-                    Icons.delete_forever_outlined,
-                    color: theme.colorScheme.error,
-                  ),
-                  title: Text(
-                    l10n.deleteAccountTitle,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                  subtitle: Text(l10n.deleteAccountEntrySubtitle),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(Routes.deleteAccount),
+                gap,
+                AccountGroup(
+                  children: [
+                    AccountRow(
+                      key: const Key('profile-logout'),
+                      icon: Icons.logout,
+                      tint: accountTints[0],
+                      title: l10n.logout,
+                      trailing: null,
+                      onTap: () => logoutWithFeedback(context, ref),
+                    ),
+                    AccountRow(
+                      key: const Key('profile-delete-account'),
+                      icon: Icons.delete_forever_outlined,
+                      tint: accountDangerTint,
+                      title: l10n.deleteAccountTitle,
+                      titleColor: AccountColors.danger,
+                      subtitle: l10n.deleteAccountEntrySubtitle,
+                      onTap: () => context.push(Routes.deleteAccount),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -375,6 +480,7 @@ class _ProfileBody extends ConsumerWidget {
 class _InfoRow extends StatelessWidget {
   const _InfoRow({
     required this.icon,
+    required this.tint,
     required this.label,
     required this.value,
     this.onTap,
@@ -383,34 +489,53 @@ class _InfoRow extends StatelessWidget {
   });
 
   final IconData icon;
+  final AccountTint tint;
   final String label;
   final String value;
   final VoidCallback? onTap;
   final IconData trailingIcon;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Icon(icon, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: Theme.of(context).textTheme.bodySmall),
-                Text(value, style: Theme.of(context).textTheme.titleMedium),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AccountShape.rowMinHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              IconWell(icon: icon, tint: tint),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: text.bodySmall?.copyWith(
+                        color: AccountColors.inkSecondary,
+                      ),
+                    ),
+                    Text(
+                      value,
+                      style: text.titleMedium?.copyWith(
+                        color: AccountColors.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onTap != null)
+                Icon(trailingIcon, color: AccountColors.inkSecondary),
+            ],
           ),
-          if (onTap != null) Icon(trailingIcon),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Change `contact_phone` (email accounts): 10 digits, checked here for
