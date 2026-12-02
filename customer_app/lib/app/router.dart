@@ -145,12 +145,24 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                 ],
               ),
+              // "Order again" left the bottom bar (user, 2026-12-02): pushed
+              // over Home, so it has a back button even when opened by `go`.
+              GoRoute(
+                path: 'order-again',
+                name: 'order_again',
+                parentNavigatorKey: rootNavigatorKey,
+                builder: (context, state) => const OrderAgainScreen(),
+              ),
             ],
           ),
           tab(Routes.categories, 'categories', const CategoriesScreen()),
-          tab(Routes.orderAgain, 'order_again', const OrderAgainScreen()),
           tab(Routes.account, 'account', const AccountScreen()),
         ],
+      ),
+      // The old tab path, kept so existing links still open the screen.
+      GoRoute(
+        path: Routes.legacyOrderAgain,
+        redirect: (context, state) => Routes.orderAgain,
       ),
       route(
         '/category/:slug',

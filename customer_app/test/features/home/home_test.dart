@@ -1,3 +1,4 @@
+import 'package:customer_app/app/app_shell.dart';
 import 'package:customer_app/app/bootstrap.dart';
 import 'package:customer_app/app/redirect.dart';
 import 'package:customer_app/features/home/presentation/home_screen.dart';
@@ -60,15 +61,16 @@ void main() {
     expect(find.text('See all'), findsWidgets);
     expect(find.byKey(const Key('store-closed-banner')), findsNothing);
     expect(find.byKey(const Key('cart-bar')), findsNothing);
-    // The bottom tabs. The Categories tab is hidden (user, 2026-11-25).
+    // The bottom tabs. Categories is hidden (user, 2026-11-25) and Order
+    // again left the bar (user, 2026-12-02).
     Finder inBar(String label) => find.descendant(
-      of: find.byType(NavigationBar),
+      of: find.byType(CustomerTabBar),
       matching: find.text(label),
     );
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
-    for (final tab in ['Home', 'Order again', 'Account']) {
+    for (final tab in ['Home', 'Account']) {
       expect(inBar(tab), findsOneWidget);
     }
+    expect(inBar('Order again'), findsNothing);
     expect(inBar('Categories'), findsNothing);
   });
 
@@ -265,20 +267,46 @@ void main() {
     expect(find.text('Jivo Wheatgrass Powder'), findsOneWidget);
   });
 
-  testWidgets('the order again tab lists previously bought items', (
+  testWidgets(
+    'the bar has no Order again; the Home quick action opens it with a back '
+    'button and lists previously bought items',
+    (tester) async {
+      tallView(tester);
+      final app = TestApp(tokens: signedInTokens);
+      await app.pump(tester);
+      expect(
+        find.descendant(
+          of: find.byType(CustomerTabBar),
+          matching: find.text('Order again'),
+        ),
+        findsNothing,
+      );
+      final action = find.byKey(const ValueKey('home-action-order-again'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Order again'), findsOneWidget);
+      expect(find.text('Jivo Desi Ghee'), findsOneWidget);
+      // Pushed over Home: no tab bar, a back button that returns Home.
+      expect(find.byType(CustomerTabBar), findsNothing);
+      expect(find.byType(BackButton), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerTabBar), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Order again'), findsNothing);
+    },
+  );
+
+  testWidgets('the old /order-again link still opens Order again', (
     tester,
   ) async {
     tallView(tester);
     final app = TestApp(tokens: signedInTokens);
     await app.pump(tester);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Order again'),
-      ),
-    );
+    routerOf(tester).go(Routes.legacyOrderAgain);
     await tester.pumpAndSettle();
-    expect(find.text('Jivo Desi Ghee'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Order again'), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
   });
 
   testWidgets('the categories screen shows the tree', (tester) async {
