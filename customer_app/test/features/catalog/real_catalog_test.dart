@@ -180,16 +180,16 @@ void main() {
         phone(tester, scale);
         await startReal(tester);
         expect(find.byType(HomeScreen), findsOneWidget);
-        // Home redesign: the rails come first, all products last.
+        // Products first (2026-12-02), then the rails.
         await tester.scrollUntilVisible(
-          find.text('Bestsellers'),
+          find.text('All products'),
           200,
           scrollable: outerScrollable,
         );
         await tester.pumpAndSettle();
         expectNoLayoutError(tester);
         await tester.scrollUntilVisible(
-          find.text('All products'),
+          find.text('Bestsellers'),
           300,
           scrollable: outerScrollable,
         );

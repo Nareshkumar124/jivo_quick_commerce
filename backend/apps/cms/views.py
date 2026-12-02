@@ -17,7 +17,13 @@ from apps.cms.serializers import (
     FaqSerializer,
     PageSerializer,
 )
-from apps.cms.services import faq_list, get_app_config, page_body, rider_location_settings
+from apps.cms.services import (
+    faq_list,
+    get_app_config,
+    home_texts,
+    page_body,
+    rider_location_settings,
+)
 from apps.core.errors import ErrorCode
 from apps.core.exceptions import ApiError
 from apps.core.schema import (
@@ -50,6 +56,19 @@ APP_CONFIG_EXAMPLE = {
         "max_batch": 50,
     },
     "feature_flags": {},
+    "home": {
+        "headline": None,
+        "search_hint": None,
+        "refer_eyebrow": None,
+        "refer_title": None,
+        "refer_subtitle": None,
+        "refer_button": None,
+        "your_usual_label": None,
+        "all_products_title": None,
+        "trust_delivery": None,
+        "trust_tracking": None,
+        "trust_cod": None,
+    },
 }
 
 
@@ -82,6 +101,18 @@ class AppConfigView(APIView):
                                 "Jivo is down for scheduled maintenance. "
                                 "We will be back by 6:00 AM."
                             ),
+                        },
+                        response_only=True,
+                    ),
+                    OpenApiExample(
+                        "Custom Home texts",
+                        value={
+                            **APP_CONFIG_EXAMPLE,
+                            "home": {
+                                **APP_CONFIG_EXAMPLE["home"],
+                                "headline": "Fresh Jivo water at your door",
+                                "trust_cod": "Pay cash or UPI on delivery",
+                            },
                         },
                         response_only=True,
                     ),
@@ -122,6 +153,7 @@ class AppConfigView(APIView):
             },
             "rider_location": rider_location_settings(config),
             "feature_flags": config.feature_flags,
+            "home": home_texts(config),
         }
         return Response(AppConfigSerializer(data).data)
 

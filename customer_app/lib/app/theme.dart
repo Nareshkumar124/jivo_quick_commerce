@@ -34,6 +34,50 @@ class CustomerColors extends ThemeExtension<CustomerColors> {
   /// very light (one cheap Material shadow).
   Color get softShadow => const Color(0x2914290F);
 
+  // Home v3 (design "Customer app – Home", 2026-12-02). Home reads these;
+  // other screens keep the colours above.
+
+  /// Deep green: the home header, the featured product card, the cart bar.
+  Color get deepGreen => const Color(0xFF0C3B1F);
+
+  /// Brand green: main buttons, links, the active state on home.
+  Color get brandGreen => const Color(0xFF17642F);
+
+  /// Sunny yellow accents ("20 mins", account button, View cart) with
+  /// [onYellow] text on them.
+  Color get yellow => const Color(0xFFFFC531);
+  Color get onYellow => const Color(0xFF2B2000);
+
+  /// The home page background and white cards on it.
+  Color get pageBackground => const Color(0xFFF3F7F1);
+  Color get cardSurface => const Color(0xFFFFFFFF);
+
+  /// Home text: main, secondary and muted.
+  Color get ink => const Color(0xFF10231A);
+  Color get inkSecondary => const Color(0xFF4D5F54);
+  Color get inkMuted => const Color(0xFF5B6B60);
+
+  /// Pastel tints behind icons, image wells and cards.
+  Color get mintTint => const Color(0xFFDDF3E3);
+  Color get aquaTint => const Color(0xFFDFF3F6);
+  Color get aquaLight => const Color(0xFFE3F4F6);
+  Color get blueTint => const Color(0xFFDCEBFF);
+  Color get creamTint => const Color(0xFFFFEDB8);
+  Color get peachTint => const Color(0xFFFFE0D6);
+
+  /// Icon colours on the blue, cream and peach tints (quick actions, trust
+  /// strip).
+  Color get blueInk => const Color(0xFF1D4F91);
+  Color get amberInk => const Color(0xFF6B4E00);
+  Color get peachInk => const Color(0xFF9A3412);
+  Color get boltAmber => const Color(0xFFB7791F);
+
+  /// The "Reorder" button on the aqua "Your usual" card.
+  Color get tealButton => const Color(0xFF0B5563);
+
+  /// A soft green-tinted shadow under home cards.
+  Color get greenShadow => const Color(0x1F0C3B1F);
+
   List<Color> get headerGradient => const [
     Color(0xFF1F3F1C),
     Color(0xFF2D5528),
@@ -46,6 +90,27 @@ class CustomerColors extends ThemeExtension<CustomerColors> {
   @override
   CustomerColors lerp(ThemeExtension<CustomerColors>? other, double t) => this;
 }
+
+/// Home v3 shapes and spacing (design 2026-12-02).
+abstract final class CustomerShape {
+  /// Cards.
+  static const cardRadius = 22.0;
+
+  /// Buttons and fields.
+  static const buttonRadius = 14.0;
+
+  /// Left and right page padding on home.
+  static const screenPadding = 20.0;
+
+  /// Space between home sections.
+  static const sectionGap = 24.0;
+
+  /// The smallest tappable height on home.
+  static const minTap = 44.0;
+}
+
+/// The app font (SIL OFL 1.1), bundled in `assets/fonts/plus_jakarta_sans`.
+const customerFontFamily = 'PlusJakartaSans';
 
 extension CustomerColorsContext on BuildContext {
   CustomerColors get customerColors =>
@@ -82,7 +147,48 @@ const customerLightScreenStyle = SystemUiOverlayStyle(
 
 /// The customer theme: v2 (green and gold) with the home redesign's light
 /// page look on top for every screen (2026-11-21).
-ThemeData buildCustomerTheme() => lightPageTheme(_buildCustomerThemeV2());
+ThemeData buildCustomerTheme() =>
+    _withFont(lightPageTheme(_buildCustomerThemeV2()));
+
+/// Plus Jakarta Sans everywhere: the text themes, plus the component
+/// styles that set their own [TextStyle] (which would otherwise fall back to
+/// the platform font).
+ThemeData _withFont(ThemeData t) {
+  TextStyle? f(TextStyle? s) => s?.copyWith(fontFamily: customerFontFamily);
+  WidgetStateProperty<TextStyle?>? fp(WidgetStateProperty<TextStyle?>? p) =>
+      p == null
+      ? null
+      : WidgetStateProperty.resolveWith((s) => f(p.resolve(s)));
+  ButtonStyle? b(ButtonStyle? s) => s?.copyWith(textStyle: fp(s.textStyle));
+  return t.copyWith(
+    textTheme: t.textTheme.apply(fontFamily: customerFontFamily),
+    primaryTextTheme: t.primaryTextTheme.apply(fontFamily: customerFontFamily),
+    appBarTheme: t.appBarTheme.copyWith(
+      titleTextStyle: f(t.appBarTheme.titleTextStyle),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: b(t.filledButtonTheme.style),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: b(t.elevatedButtonTheme.style),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: b(t.outlinedButtonTheme.style),
+    ),
+    textButtonTheme: TextButtonThemeData(style: b(t.textButtonTheme.style)),
+    navigationBarTheme: t.navigationBarTheme.copyWith(
+      labelTextStyle: fp(t.navigationBarTheme.labelTextStyle),
+    ),
+    chipTheme: t.chipTheme.copyWith(
+      labelStyle: f(t.chipTheme.labelStyle),
+      secondaryLabelStyle: f(t.chipTheme.secondaryLabelStyle),
+    ),
+    inputDecorationTheme: t.inputDecorationTheme.copyWith(
+      hintStyle: f(t.inputDecorationTheme.hintStyle),
+      floatingLabelStyle: f(t.inputDecorationTheme.floatingLabelStyle),
+    ),
+  );
+}
 
 ThemeData _buildCustomerThemeV2() {
   const c = CustomerColors();
@@ -234,7 +340,8 @@ ThemeData _buildCustomerThemeV2() {
       shadowColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       height: 64,
-      indicatorColor: c.softTint,
+      // Home v3: the selected tab sits on a mint pill.
+      indicatorColor: c.mintTint,
       indicatorShape: const StadiumBorder(),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       iconTheme: WidgetStateProperty.resolveWith(

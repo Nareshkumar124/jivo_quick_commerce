@@ -16,6 +16,40 @@ release_version_validator = RegexValidator(
 )
 
 
+# Customer app Home screen texts (2026-12-02): each is optional; blank means the app shows its own
+# built-in (translated) text. Plain text only, kept short so it fits the Home layout.
+_plain_text = RegexValidator(
+    regex=r"<\s*[a-zA-Z/!]",
+    inverse_match=True,
+    message="Plain text only: the apps show this as text, so remove the HTML tags.",
+)
+# field name -> (API key, max length, app default shown when blank)
+HOME_TEXT_FIELDS = {
+    "home_headline": ("headline", 60, "Pure water at your door"),
+    "home_search_hint": ("search_hint", 40, "Search water"),
+    "home_refer_eyebrow": ("refer_eyebrow", 30, "Refer a friend"),
+    "home_refer_title": ("refer_title", 60, "You both get <reward>"),
+    "home_refer_subtitle": ("refer_subtitle", 80, "When your friend's first order is delivered"),
+    "home_refer_button": ("refer_button", 20, "Invite now"),
+    "home_your_usual_label": ("your_usual_label", 30, "Your usual"),
+    "home_all_products_title": ("all_products_title", 40, "All products"),
+    "home_trust_delivery": ("trust_delivery", 30, "<N>-min delivery / Quick delivery"),
+    "home_trust_tracking": ("trust_tracking", 30, "Live order tracking"),
+    "home_trust_cod": ("trust_cod", 30, "Cash on delivery"),
+}
+
+
+def _home_text_field(name: str) -> models.CharField:
+    _, max_length, default = HOME_TEXT_FIELDS[name]
+    return models.CharField(
+        max_length=max_length,
+        blank=True,
+        default="",
+        validators=[_plain_text],
+        help_text=f'Leave blank for the app default: "{default}".',
+    )
+
+
 class AppConfig(TimeStampedModel):
     """Global app configuration (07 §2.9), a single row edited in the admin.
 
@@ -89,6 +123,18 @@ class AppConfig(TimeStampedModel):
     feature_flags = models.JSONField(
         default=dict, blank=True, help_text='Name -> true/false, e.g. {"new_home": true}.'
     )
+    # Customer app Home texts (HOME_TEXT_FIELDS): blank = the app's built-in text.
+    home_headline = _home_text_field("home_headline")
+    home_search_hint = _home_text_field("home_search_hint")
+    home_refer_eyebrow = _home_text_field("home_refer_eyebrow")
+    home_refer_title = _home_text_field("home_refer_title")
+    home_refer_subtitle = _home_text_field("home_refer_subtitle")
+    home_refer_button = _home_text_field("home_refer_button")
+    home_your_usual_label = _home_text_field("home_your_usual_label")
+    home_all_products_title = _home_text_field("home_all_products_title")
+    home_trust_delivery = _home_text_field("home_trust_delivery")
+    home_trust_tracking = _home_text_field("home_trust_tracking")
+    home_trust_cod = _home_text_field("home_trust_cod")
 
     class Meta:
         verbose_name = "app configuration"
@@ -185,11 +231,7 @@ PAGE_SLUGS = (
 )
 FAQ_ANSWER_MAX_LENGTH = 2000
 
-_html_tag = RegexValidator(
-    regex=r"<\s*[a-zA-Z/!]",
-    inverse_match=True,
-    message="Plain text only: the apps show this as text, so remove the HTML tags.",
-)
+_html_tag = _plain_text
 
 
 class Page(TimeStampedModel):

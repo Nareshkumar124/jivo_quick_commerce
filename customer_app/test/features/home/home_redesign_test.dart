@@ -4,6 +4,7 @@ import 'package:customer_app/app/theme.dart';
 import 'package:customer_app/features/cart/data/fake_commerce_backend.dart';
 import 'package:customer_app/features/cart/domain/cart.dart';
 import 'package:customer_app/features/catalog/domain/catalog_models.dart';
+import 'package:customer_app/features/home/presentation/home_all_products.dart';
 import 'package:customer_app/features/home/presentation/home_product_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -256,40 +257,41 @@ void main() {
           expect(find.byKey(const Key('home-header')), findsOneWidget);
           expect(find.byKey(const Key('home-search')), findsOneWidget);
           expect(tester.takeException(), isNull);
-          for (var i = 0; i < 14; i++) {
+          // Products sit near the top now: note them on the way down.
+          var sawGrid = find.byType(HomeGridProductCard).evaluate().isNotEmpty;
+          for (var i = 0; i < 30; i++) {
             await tester.drag(
               find.byType(CustomScrollView).first,
               const Offset(0, -500),
             );
             await tester.pump();
+            sawGrid |= find.byType(HomeGridProductCard).evaluate().isNotEmpty;
           }
           expect(tester.takeException(), isNull);
-          expect(find.byType(HomeProductCard), findsWidgets);
+          expect(sawGrid, isTrue);
+          expect(find.byKey(const Key('home-trust-strip')), findsOneWidget);
         });
       }
     }
 
-    testWidgets('the header is compact: ETA badge, address, above the fold', (
-      tester,
-    ) async {
+    testWidgets('the header: the real ETA in the headline, the address, '
+        'search and the products above the fold', (tester) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final app = TestApp(tokens: signedInTokens);
       await app.pump(tester);
-      expect(find.byKey(const Key('home-eta-badge')), findsOneWidget);
-      expect(find.text('Delivery in 14 mins'), findsOneWidget);
-      // Header and search together stay under a fifth of a 640 dp screen
-      // (plus the status bar inset, 0 in tests).
+      // The ETA is the store's (14 in the fake), not the design's 20.
+      expect(find.text('Pure water at your door in 14 mins'), findsOneWidget);
+      // No status pill while delivery is fine.
+      expect(find.byKey(const Key('home-eta-badge')), findsNothing);
+      expect(find.text('Home · Flat 4B, MG Road, New Delhi'), findsOneWidget);
       final searchBottom = tester
           .getBottomLeft(find.byKey(const Key('home-search')))
           .dy;
-      expect(searchBottom, lessThan(140));
-      // A product card starts above the fold.
-      expect(
-        tester.getTopLeft(find.byType(HomeProductCard).first).dy,
-        lessThan(640),
-      );
+      expect(searchBottom, lessThan(320));
+      // Products first (2026-12-02): the section starts above the fold.
+      expect(tester.getTopLeft(find.text('All products')).dy, lessThan(640));
     });
   });
 }

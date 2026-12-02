@@ -1,6 +1,6 @@
 import 'package:customer_app/app/redirect.dart';
 import 'package:customer_app/features/catalog/domain/catalog_models.dart';
-import 'package:customer_app/features/home/presentation/home_product_card.dart';
+import 'package:customer_app/features/home/presentation/home_all_products.dart';
 import 'package:customer_app/features/home/presentation/banner_carousel.dart';
 import 'package:customer_app/features/home/presentation/banner_viewer.dart';
 import 'package:customer_app/features/home/presentation/home_screen.dart';
@@ -115,9 +115,13 @@ void main() {
     expect(find.text('All products'), findsOneWidget);
     expect(find.byKey(const Key('all-products-grid')), findsOneWidget);
     expect(find.byType(HomeScreen), findsOneWidget);
+    // Home shows the first page only (no paging): ADD on a grid card.
+    final card = tester
+        .widgetList<HomeGridProductCard>(find.byType(HomeGridProductCard))
+        .firstWhere((c) => c.product.inStock && !c.product.hasOptions);
     final add = find.descendant(
       of: find.byKey(const Key('all-products-grid')),
-      matching: find.byKey(const ValueKey('add-1001')),
+      matching: find.byKey(ValueKey('add-${card.product.defaultVariant.id}')),
     );
     expect(add, findsOneWidget);
     await tester.tap(add); // home ADD adds the minimum in one tap
@@ -136,15 +140,18 @@ void main() {
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       final app = TestApp(tokens: signedInTokens);
       await app.pump(tester);
+      // Products sit near the top now: note them on the way down.
+      var sawGrid = find.byType(HomeGridProductCard).evaluate().isNotEmpty;
       for (var i = 0; i < 12; i++) {
         await tester.drag(
           find.byType(CustomScrollView).first,
           const Offset(0, -500),
         );
         await tester.pump();
+        sawGrid |= find.byType(HomeGridProductCard).evaluate().isNotEmpty;
       }
       expect(tester.takeException(), isNull);
-      expect(find.byType(HomeProductCard), findsWidgets);
+      expect(sawGrid, isTrue);
     });
   }
 }

@@ -281,9 +281,16 @@ class HomeProductRail extends StatelessWidget {
 /// pack sizes: ADD (then the total) opens the existing variant picker.
 /// Staging and prod without the cart show "Cart coming soon".
 class HomeCartControl extends ConsumerWidget {
-  const HomeCartControl({required this.product, super.key});
+  const HomeCartControl({
+    required this.product,
+    this.tone = HomeControlTone.standard,
+    super.key,
+  });
 
   final CatalogProduct product;
+
+  /// The colours of ADD and the stepper (see [HomeControlTone]).
+  final HomeControlTone tone;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -291,6 +298,7 @@ class HomeCartControl extends ConsumerWidget {
       return HomeQuantityStepper(
         variant: product.defaultVariant,
         productName: product.name,
+        tone: tone,
       );
     }
     if (!ref.watch(cartAvailableProvider)) {
@@ -303,6 +311,7 @@ class HomeCartControl extends ConsumerWidget {
     );
     void pick() => showVariantPicker(context, product);
     if (total == 0 && !product.inStock) return const OutOfStockLabel();
+    final colors = _ControlColors.of(context, tone);
     return _swap(
       context,
       total == 0
@@ -311,6 +320,10 @@ class HomeCartControl extends ConsumerWidget {
               semanticsLabel: AppLocalizations.of(context)
                   .addToCartSemantics(product.name),
               onPressed: pick,
+              background: colors?.addBackground,
+              foreground: colors?.addForeground,
+              border: colors?.addBorder,
+              radius: colors?.radius,
             )
           : QuantityBox(
               key: const ValueKey('home-qty-box'),
@@ -350,11 +363,16 @@ class HomeQuantityStepper extends ConsumerWidget {
   const HomeQuantityStepper({
     required this.variant,
     required this.productName,
+    this.tone = HomeControlTone.standard,
     super.key,
   });
 
   final CatalogVariant variant;
   final String productName;
+
+  /// The colours of ADD and the stepper (home v3 cards pass [brand] or
+  /// [onDark]); the behaviour is the same for every tone.
+  final HomeControlTone tone;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -411,6 +429,7 @@ class HomeQuantityStepper extends ConsumerWidget {
       await set(typed);
     }
 
+    final colors = _ControlColors.of(context, tone);
     return DelayedPending(
       pending: pending,
       builder: (context, slow) => _swap(
@@ -421,6 +440,10 @@ class HomeQuantityStepper extends ConsumerWidget {
                 semanticsLabel: l10n.addToCartSemantics(productName),
                 busy: slow,
                 onPressed: pending ? null : () => set(1),
+                background: colors?.addBackground,
+                foreground: colors?.addForeground,
+                border: colors?.addBorder,
+                radius: colors?.radius,
               )
             : QuantityStepper(
                 key: const ValueKey('home-stepper'),
@@ -431,9 +454,64 @@ class HomeQuantityStepper extends ConsumerWidget {
                 onMinus: pending ? null : minus,
                 onPlus: pending ? null : () => set(quantity + 1),
                 onType: pending ? null : type,
+                background: colors?.stepBackground,
+                foreground: colors?.stepForeground,
+                radius: colors?.radius,
               ),
       ),
     );
+  }
+}
+
+/// The colour sets of [HomeQuantityStepper].
+enum HomeControlTone {
+  /// Pale-mint ADD, green stepper (rails, category lists).
+  standard,
+
+  /// Home v3 grid cards: brand-green ADD outline and stepper.
+  brand,
+
+  /// Home v3 featured card on deep green: yellow ADD and stepper.
+  onDark,
+}
+
+/// The colours of one [HomeControlTone]; null for [HomeControlTone.standard]
+/// (the widgets' own defaults).
+class _ControlColors {
+  const _ControlColors({
+    required this.addBackground,
+    required this.addForeground,
+    required this.addBorder,
+    required this.stepBackground,
+    required this.stepForeground,
+  });
+
+  final Color addBackground;
+  final Color addForeground;
+  final Color? addBorder;
+  final Color stepBackground;
+  final Color stepForeground;
+  double get radius => CustomerShape.buttonRadius;
+
+  static _ControlColors? of(BuildContext context, HomeControlTone tone) {
+    final cc = context.customerColors;
+    return switch (tone) {
+      HomeControlTone.standard => null,
+      HomeControlTone.brand => _ControlColors(
+        addBackground: cc.softTint,
+        addForeground: cc.brandGreen,
+        addBorder: cc.brandGreen,
+        stepBackground: cc.brandGreen,
+        stepForeground: Colors.white,
+      ),
+      HomeControlTone.onDark => _ControlColors(
+        addBackground: cc.yellow,
+        addForeground: cc.onYellow,
+        addBorder: null,
+        stepBackground: cc.yellow,
+        stepForeground: cc.onYellow,
+      ),
+    };
   }
 }
 
@@ -444,6 +522,10 @@ class HomeAddButton extends StatelessWidget {
     required this.semanticsLabel,
     required this.onPressed,
     this.busy = false,
+    this.background,
+    this.foreground,
+    this.border,
+    this.radius,
     super.key,
   });
 
@@ -453,11 +535,20 @@ class HomeAddButton extends StatelessWidget {
   /// A slow change is running: a spinner instead of "ADD" (CA-17).
   final bool busy;
 
+  /// Optional colours and corner radius (home v3); null keeps the pale-mint
+  /// pill with a green label and edge. A null [border] with a [background]
+  /// set draws no edge.
+  final Color? background;
+  final Color? foreground;
+  final Color? border;
+  final double? radius;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final green = theme.colorScheme.primary;
+    final green = foreground ?? theme.colorScheme.primary;
     final cc = context.customerColors;
+    final edge = background == null ? green : border;
     return Semantics(
       button: true,
       enabled: onPressed != null,
@@ -468,10 +559,10 @@ class HomeAddButton extends StatelessWidget {
       excludeSemantics: true,
       onTap: onPressed,
       child: Material(
-        color: cc.softTint,
+        color: background ?? cc.softTint,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(JivoRadii.md),
-          side: BorderSide(color: green),
+          borderRadius: BorderRadius.circular(radius ?? JivoRadii.md),
+          side: edge == null ? BorderSide.none : BorderSide(color: edge),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -526,8 +617,17 @@ class QuantityStepper extends StatelessWidget {
     required this.onMinus,
     required this.onPlus,
     required this.onType,
+    this.background,
+    this.foreground,
+    this.radius,
     super.key,
   });
+
+  /// Optional colours and corner radius (home v3); null keeps solid green
+  /// with white.
+  final Color? background;
+  final Color? foreground;
+  final double? radius;
 
   final String id;
   final String name;
@@ -541,7 +641,7 @@ class QuantityStepper extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final onGreen = theme.colorScheme.onPrimary;
+    final onGreen = foreground ?? theme.colorScheme.onPrimary;
     Widget side({
       required Key key,
       required IconData icon,
@@ -572,8 +672,8 @@ class QuantityStepper extends StatelessWidget {
             : 3 * kJivoMinTouchTarget;
         final sideWidth = (width / 3).clamp(36.0, kJivoMinTouchTarget);
         return Material(
-          color: theme.colorScheme.primary,
-          borderRadius: BorderRadius.circular(JivoRadii.md),
+          color: background ?? theme.colorScheme.primary,
+          borderRadius: BorderRadius.circular(radius ?? JivoRadii.md),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(
             width: width,

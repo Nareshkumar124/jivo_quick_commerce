@@ -63,14 +63,17 @@ void main() {
     await homeWithDemoOrders(tester);
     expect(card, findsOneWidget);
     expect(
-      find.descendant(of: card, matching: find.text('Packing your order')),
+      find.descendant(of: card, matching: find.text('PACKING YOUR ORDER')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: card, matching: find.textContaining('Arriving by')),
+      find.descendant(of: card, matching: find.text('Arriving by')),
       findsOneWidget,
     );
-    expect(find.text('Track ›'), findsOneWidget);
+    expect(find.text('Track'), findsOneWidget);
+    // Packing: the first of the four steps.
+    expect(find.byKey(const ValueKey('home-order-step-0-on')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-order-step-1-off')), findsOneWidget);
     expect(find.byKey(const Key('active-order-otp-ready')), findsNothing);
     expect(find.byKey(const Key('active-orders-more')), findsNothing);
 
@@ -87,7 +90,8 @@ void main() {
     await advance(backend, [OrderStatus.packed, OrderStatus.outForDelivery]);
     await recheck(tester);
 
-    expect(find.text('On the way'), findsOneWidget);
+    expect(find.text('ON THE WAY'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-order-step-2-on')), findsOneWidget);
     expect(find.byKey(const Key('active-order-otp-ready')), findsOneWidget);
     expect(find.textContaining(RegExp(r'\b\d{4}\b')), findsNothing);
   });
@@ -104,12 +108,13 @@ void main() {
     ]);
     await recheck(tester);
 
-    expect(find.text('Delivery unsuccessful'), findsOneWidget);
+    expect(find.text('DELIVERY UNSUCCESSFUL'), findsOneWidget);
+    expect(find.byKey(const Key('home-order-progress')), findsNothing);
     expect(
       find.text("We couldn't deliver it. See what happens next."),
       findsOneWidget,
     );
-    expect(find.text('Details ›'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
     await tester.tap(card);
     await tester.pumpAndSettle();
     expect(find.byType(OrderDetailScreen), findsOneWidget);
@@ -138,7 +143,7 @@ void main() {
 
     expect(card, findsOneWidget);
     expect(
-      find.descendant(of: card, matching: find.text('Order placed')),
+      find.descendant(of: card, matching: find.text('ORDER PLACED')),
       findsOneWidget,
     );
     final more = find.byKey(const Key('active-orders-more'));

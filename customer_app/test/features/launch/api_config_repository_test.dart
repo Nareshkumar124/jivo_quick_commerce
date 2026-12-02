@@ -1,5 +1,7 @@
 import 'package:customer_app/features/launch/data/config_repository.dart';
+import 'package:customer_app/features/launch/domain/launch_config.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jivo_core/jivo_core.dart' show ApiError;
 
 import '../../helpers/fake_http.dart';
 
@@ -48,5 +50,76 @@ void main() {
     final config = await ApiConfigRepository(http.api()).fetch();
     expect(config.supportPhone, isNull);
     expect(config.supportEmail, isNull);
+  });
+
+  Map<String, Object?> withHome(Map<String, Object?> home) => {
+    ...configJson(phone: '', email: ''),
+    'home': {
+      'headline': null,
+      'search_hint': null,
+      'refer_eyebrow': null,
+      'refer_title': null,
+      'refer_subtitle': null,
+      'refer_button': null,
+      'your_usual_label': null,
+      'all_products_title': null,
+      'trust_delivery': null,
+      'trust_tracking': null,
+      'trust_cod': null,
+      ...home,
+    },
+  };
+
+  test('maps the home texts; blank is null (app text)', () async {
+    final http = FakeHttp(
+      (_) => (
+        200,
+        withHome({
+          'headline': ' Fresh oil at home ',
+          'search_hint': 'Search oils',
+          'refer_title': '   ',
+          'trust_cod': 'Pay on delivery',
+          'all_products_title': '',
+        }),
+      ),
+    );
+    final home = (await ApiConfigRepository(http.api()).fetch()).home;
+    expect(home.headline, 'Fresh oil at home');
+    expect(home.searchHint, 'Search oils');
+    expect(home.referTitle, isNull);
+    expect(home.allProductsTitle, isNull);
+    expect(home.trustCod, 'Pay on delivery');
+    expect(home.trustTracking, isNull);
+  });
+
+  test('all-null home texts are the app texts', () async {
+    final http = FakeHttp((_) => (200, withHome({})));
+    final config = await ApiConfigRepository(http.api()).fetch();
+    expect(config.home, const HomeCopy());
+  });
+
+  test('a config without home (older server) still loads', () async {
+    final http = FakeHttp((_) => (200, configJson(phone: '', email: '')));
+    final config = await ApiConfigRepository(http.api()).fetch();
+    expect(config.home, const HomeCopy());
+    expect(config.termsVersion, '2026-11-01');
+  });
+
+  test('a broken home is ignored, the rest of the config loads', () async {
+    final http = FakeHttp(
+      (_) => (200, {...configJson(phone: '', email: ''), 'home': 'oops'}),
+    );
+    final config = await ApiConfigRepository(http.api()).fetch();
+    expect(config.home, const HomeCopy());
+  });
+
+  test('a config broken elsewhere is still an error', () async {
+    final http = FakeHttp(
+      (_) => (200, {...withHome({}), 'terms_version': null}),
+    );
+    await expectLater(
+      ApiConfigRepository(http.api()).fetch(),
+      throwsA(isA<ApiError>()),
+    );
   });
 }

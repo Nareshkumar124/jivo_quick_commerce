@@ -105,6 +105,7 @@ export 'package:jivo_api/src/model/health_status_enum.dart';
 export 'package:jivo_api/src/model/heartbeat.dart';
 export 'package:jivo_api/src/model/home_banner.dart';
 export 'package:jivo_api/src/model/home_feed.dart';
+export 'package:jivo_api/src/model/home_texts.dart';
 export 'package:jivo_api/src/model/image_set.dart';
 export 'package:jivo_api/src/model/inbox_notification.dart';
 export 'package:jivo_api/src/model/inbox_notification_category_enum.dart';

@@ -12,12 +12,12 @@ from django.core.cache import cache
 from django.db import transaction
 
 from apps.accounts.choices import AppName, LoginMethod, LoginMethodSetting
-from apps.cms.models import SINGLETON_ID, AppConfig
+from apps.cms.models import HOME_TEXT_FIELDS, SINGLETON_ID, AppConfig
 from apps.core import audit
 
 logger = logging.getLogger(__name__)
 
-CACHE_KEY = "cms:app-config:v3"  # v3: login methods per app (2026-11-28)
+CACHE_KEY = "cms:app-config:v4"  # v4: customer Home texts (2026-12-02)
 CACHE_SECONDS = 60
 
 
@@ -54,6 +54,7 @@ class ConfigSnapshot:
     customer_login_methods: str = LoginMethodSetting.PHONE
     rider_login_methods: str = LoginMethodSetting.PHONE
     feature_flags: dict = field(default_factory=dict)
+    home_texts: dict = field(default_factory=dict)
     versions: dict[tuple[str, str], VersionPolicy] = field(default_factory=dict)
 
     def version_policy(self, app: str | None, platform: str | None) -> VersionPolicy | None:
@@ -81,6 +82,7 @@ def _build_snapshot() -> ConfigSnapshot:
         customer_login_methods=config.customer_login_methods,
         rider_login_methods=config.rider_login_methods,
         feature_flags={str(k): bool(v) for k, v in (config.feature_flags or {}).items()},
+        home_texts={name: (getattr(config, name) or "").strip() for name in HOME_TEXT_FIELDS},
         versions={
             (row.app, row.platform): VersionPolicy(
                 row.min_supported_version, row.latest_version, row.store_url
@@ -99,6 +101,16 @@ def rider_location_settings(config: ConfigSnapshot | None = None) -> dict:
         "active_sample_seconds": config.rider_location_active_sample_seconds,
         "idle_sample_seconds": config.rider_location_idle_sample_seconds,
         "max_batch": config.rider_location_max_batch,
+    }
+
+
+def home_texts(config: ConfigSnapshot | None = None) -> dict:
+    """The `HomeTexts` body of `config/app`: every key is always present; a blank text is
+    `null`, which tells the customer app to show its own built-in (translated) text."""
+    config = config or get_app_config()
+    return {
+        api_key: config.home_texts.get(name) or None
+        for name, (api_key, _, _) in HOME_TEXT_FIELDS.items()
     }
 
 

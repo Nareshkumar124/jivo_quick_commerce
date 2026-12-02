@@ -30,8 +30,16 @@ void main() {
     final app = TestApp(tokens: signedInTokens);
     await app.pump(tester);
 
-    expect(find.text('Delivery in 14 mins'), findsOneWidget);
+    // The headline carries the store's real ETA.
+    expect(find.text('Pure water at your door in 14 mins'), findsOneWidget);
     expect(find.text('Home · Flat 4B, MG Road, New Delhi'), findsOneWidget);
+    expect(find.byKey(const Key('home-quick-actions')), findsOneWidget);
+    // "Your usual" is the first previously bought product.
+    expect(find.byKey(const Key('home-your-usual')), findsOneWidget);
+    expect(find.byKey(const Key('home-refer-banner')), findsOneWidget);
+    expect(find.byKey(const Key('home-trust-strip')), findsOneWidget);
+    // No order in progress: no live order card.
+    expect(find.byKey(const Key('home-live-order')), findsNothing);
     // Only water is sold now (user, 2026-11-25).
     expect(find.text('Search water'), findsOneWidget);
     expect(find.text('Deliver to'), findsOneWidget);
@@ -78,7 +86,14 @@ void main() {
     expect(find.byKey(const Key('cart-bar')), findsOneWidget);
     // The item total is the (fake) server's, not a sum in the app.
     final total = (await app.cart.load()).itemTotal!;
-    expect(find.text('1 item · ${formatRupees(total)}'), findsOneWidget);
+    expect(find.text('1 item'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('cart-bar')),
+        matching: find.text(formatRupees(total)),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('View cart'), findsOneWidget);
   });
 
@@ -218,7 +233,7 @@ void main() {
     await tester.tap(find.byKey(const Key('qty-update'))); // prefilled 1
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('qty-102')), findsOneWidget);
-    expect(find.textContaining('1 item · ₹'), findsOneWidget);
+    expect(find.text('1 item'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('gallery-0')));
     await tester.pumpAndSettle();
@@ -238,7 +253,13 @@ void main() {
     final app = TestApp(tokens: signedInTokens);
     await app.pump(tester);
 
-    await tester.tap(find.text('See all').first);
+    final rail = find.ancestor(
+      of: find.text('Bestsellers'),
+      matching: find.byType(Row),
+    );
+    await tester.tap(
+      find.descendant(of: rail.first, matching: find.text('See all')),
+    );
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, 'Bestsellers'), findsOneWidget);
     expect(find.text('Jivo Wheatgrass Powder'), findsOneWidget);
@@ -250,7 +271,12 @@ void main() {
     tallView(tester);
     final app = TestApp(tokens: signedInTokens);
     await app.pump(tester);
-    await tester.tap(find.text('Order again'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Order again'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Jivo Desi Ghee'), findsOneWidget);
   });

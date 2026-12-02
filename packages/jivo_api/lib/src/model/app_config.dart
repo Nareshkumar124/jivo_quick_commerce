@@ -5,6 +5,7 @@
 
 // ignore_for_file: unused_element
 import 'package:jivo_api/src/model/otp_settings.dart';
+import 'package:jivo_api/src/model/home_texts.dart';
 import 'package:jivo_api/src/model/rider_location_settings.dart';
 import 'package:jivo_api/src/model/policy_urls.dart';
 import 'package:jivo_api/src/model/support_contacts.dart';
@@ -44,6 +45,8 @@ class AppConfig {
     required this.riderLocation,
 
     required this.featureFlags,
+
+    required this.home,
   });
 
   /// For the app and platform in X-App-Name / X-Platform; null when those headers are missing. Below it: blocking update screen.
@@ -86,6 +89,10 @@ class AppConfig {
   @JsonKey(name: r'feature_flags', required: true, includeIfNull: false)
   final Map<String, bool> featureFlags;
 
+  /// Customer app Home texts; null values mean use the app's own text.
+  @JsonKey(name: r'home', required: true, includeIfNull: false)
+  final HomeTexts home;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -100,7 +107,8 @@ class AppConfig {
           other.termsVersion == termsVersion &&
           other.otp == otp &&
           other.riderLocation == riderLocation &&
-          other.featureFlags == featureFlags;
+          other.featureFlags == featureFlags &&
+          other.home == home;
 
   @override
   int get hashCode =>
@@ -114,7 +122,8 @@ class AppConfig {
       termsVersion.hashCode +
       otp.hashCode +
       riderLocation.hashCode +
-      featureFlags.hashCode;
+      featureFlags.hashCode +
+      home.hashCode;
 
   factory AppConfig.fromJson(Map<String, dynamic> json) =>
       _$AppConfigFromJson(json);
