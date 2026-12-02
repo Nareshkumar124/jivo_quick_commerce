@@ -4,12 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/redirect.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../../shared/widgets/skeletons.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../domain/catalog_models.dart';
 import 'catalog_controllers.dart';
+import 'widgets/catalog_style.dart';
 
 /// The full category tree (`03 §2.6`): each top-level category with its
 /// sub-categories. Tapping one opens the product list.
@@ -28,12 +30,13 @@ class CategoriesScreen extends ConsumerWidget {
     // Also when a refresh failed: keep the tree on screen (CA-03).
     final tree = categories.value;
     return Scaffold(
-      appBar: AppBar(
+      backgroundColor: context.customerColors.pageBackground,
+      appBar: catalogAppBar(
+        context,
         title: Text(l10n.tabCategories),
         actions: [
-          IconButton(
+          CatalogSearchAction(
             tooltip: l10n.searchFieldHint,
-            icon: const Icon(Icons.search),
             onPressed: () => context.push(Routes.search),
           ),
         ],
@@ -47,8 +50,18 @@ class CategoriesScreen extends ConsumerWidget {
           onRefresh: () =>
               refreshQuietly(ref.refresh(categoriesProvider.future)),
           child: ListView(
-            padding: const EdgeInsets.only(bottom: JivoSpacing.xl),
-            children: [for (final top in tree) _CategorySection(category: top)],
+            padding: const EdgeInsets.fromLTRB(
+              CustomerShape.screenPadding,
+              JivoSpacing.sm,
+              CustomerShape.screenPadding,
+              CustomerShape.sectionGap,
+            ),
+            children: [
+              for (final (i, top) in tree.indexed) ...[
+                if (i > 0) const SizedBox(height: CustomerShape.sectionGap),
+                _CategorySection(category: top),
+              ],
+            ],
           ),
         ),
         AsyncError(:final error) => ErrorRetryView(
@@ -57,14 +70,14 @@ class CategoriesScreen extends ConsumerWidget {
         ),
         _ => const SkeletonSemantics(
           child: Padding(
-            padding: EdgeInsets.all(JivoSpacing.gutter),
+            padding: EdgeInsets.all(CustomerShape.screenPadding),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SkeletonBox(height: 18, width: 140),
                 SizedBox(height: JivoSpacing.md),
                 SkeletonBox(height: 96, width: double.infinity),
-                SizedBox(height: JivoSpacing.xl),
+                SizedBox(height: CustomerShape.sectionGap),
                 SkeletonBox(height: 18, width: 120),
                 SizedBox(height: JivoSpacing.md),
                 SkeletonBox(height: 96, width: double.infinity),
@@ -94,46 +107,44 @@ class _CategorySection extends StatelessWidget {
       for (final child in category.children)
         (label: child.name, sub: child.slug, image: child.imageUrl),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            JivoSpacing.gutter,
-            JivoSpacing.xl,
-            JivoSpacing.gutter,
-            JivoSpacing.sm,
-          ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              category.name,
-              style: Theme.of(context).textTheme.titleMedium,
+    return CatalogCard(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Semantics(
+              header: true,
+              child: Text(category.name, style: catalogHeadingStyle(context)),
             ),
           ),
-        ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: JivoSpacing.gutter),
-          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 96,
-            mainAxisExtent: categoryTileExtent(context),
-            crossAxisSpacing: JivoSpacing.sm,
-            mainAxisSpacing: JivoSpacing.sm,
+          const SizedBox(height: JivoSpacing.md),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 96,
+              mainAxisExtent: categoryTileExtent(context),
+              crossAxisSpacing: JivoSpacing.sm,
+              mainAxisSpacing: JivoSpacing.sm,
+            ),
+            itemCount: entries.length,
+            itemBuilder: (context, i) {
+              final entry = entries[i];
+              return CategoryTile(
+                label: entry.label,
+                imageUrl: entry.image,
+                tint: catalogTint(context, i),
+                onTap: () => context.push(
+                  Routes.category(category.slug, sub: entry.sub),
+                ),
+              );
+            },
           ),
-          itemCount: entries.length,
-          itemBuilder: (context, i) {
-            final entry = entries[i];
-            return CategoryTile(
-              label: entry.label,
-              imageUrl: entry.image,
-              onTap: () =>
-                  context.push(Routes.category(category.slug, sub: entry.sub)),
-            );
-          },
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -144,12 +155,13 @@ double categoryTileExtent(BuildContext context) {
   return 64 + JivoSpacing.xs + 2 * JivoSpacing.xs + 34 * scale;
 }
 
-/// Image and name (home grid and the categories tab).
+/// Image and name in a tinted well (home grid and the categories tab).
 class CategoryTile extends StatelessWidget {
   const CategoryTile({
     required this.label,
     required this.onTap,
     this.imageUrl,
+    this.tint,
     super.key,
   });
 
@@ -157,43 +169,57 @@ class CategoryTile extends StatelessWidget {
   final String? imageUrl;
   final VoidCallback onTap;
 
+  /// The well colour; mint when null.
+  final Color? tint;
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(JivoRadii.md),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: JivoSpacing.xs),
-        child: Column(
-          children: [
-            SizedBox(
-              height: 64,
-              width: 64,
-              // Multiply with the page colour, so a photo's white
-              // background disappears into the screen (no white box).
-              child: ColorFiltered(
-                colorFilter: ColorFilter.mode(
-                  Theme.of(context).scaffoldBackgroundColor,
-                  BlendMode.multiply,
+  Widget build(BuildContext context) {
+    final cc = context.customerColors;
+    final well = tint ?? cc.mintTint;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: JivoSpacing.xs),
+          child: Column(
+            children: [
+              Container(
+                height: 64,
+                width: 64,
+                decoration: BoxDecoration(
+                  color: well,
+                  borderRadius: BorderRadius.circular(18),
                 ),
-                child: ProductImage(
-                  url: imageUrl,
-                  icon: Icons.category_outlined,
+                clipBehavior: Clip.antiAlias,
+                padding: const EdgeInsets.all(6),
+                // Multiply with the well colour, so a photo's white
+                // background disappears into the well (no white box).
+                child: ColorFiltered(
+                  colorFilter: ColorFilter.mode(well, BlendMode.multiply),
+                  child: ProductImage(
+                    url: imageUrl,
+                    icon: Icons.category_outlined,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: JivoSpacing.xs),
-            Text(
-              label,
-              maxLines: 2,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-          ],
+              const SizedBox(height: JivoSpacing.xs),
+              Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: cc.ink,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

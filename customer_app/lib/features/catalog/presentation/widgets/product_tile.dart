@@ -78,7 +78,7 @@ class ProductTile extends StatelessWidget {
     final selling = displayRupees(variant.sellingPrice);
     final listed = displayRupees(variant.mrp);
     final pill = BoxDecoration(
-      color: theme.colorScheme.primaryContainer,
+      color: cc.mintTint,
       borderRadius: BorderRadius.circular(JivoRadii.pill),
     );
     final top = Column(
@@ -89,7 +89,7 @@ class ProductTile extends StatelessWidget {
           width: double.infinity,
           decoration: BoxDecoration(
             color: cc.imageWell,
-            borderRadius: BorderRadius.circular(JivoRadii.md),
+            borderRadius: BorderRadius.circular(16),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -126,7 +126,7 @@ class ProductTile extends StatelessWidget {
           product.name,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleSmall,
+          style: theme.textTheme.titleSmall?.copyWith(color: cc.ink),
         ),
       ],
     );
@@ -246,6 +246,13 @@ class ProductTile extends StatelessWidget {
     return Card(
       key: ValueKey('tile-${product.id}'),
       margin: EdgeInsets.zero,
+      color: cc.cardSurface,
+      elevation: 2,
+      shadowColor: cc.greenShadow,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => context.push(Routes.product(product.slug)),

@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/redirect.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../cart/presentation/cart_bar.dart';
 import 'catalog_controllers.dart';
+import 'widgets/catalog_style.dart';
 import 'widgets/paged_product_grid.dart';
 
 /// A collection ("Bestsellers", "Offers", ...) as a product grid.
@@ -22,12 +24,13 @@ class CollectionScreen extends ConsumerWidget {
       pagedProductsProvider(query).select((s) => s.value?.title),
     );
     return Scaffold(
-      appBar: AppBar(
+      backgroundColor: context.customerColors.pageBackground,
+      appBar: catalogAppBar(
+        context,
         title: Text(title ?? ''),
         actions: [
-          IconButton(
+          CatalogSearchAction(
             tooltip: l10n.searchFieldHint,
-            icon: const Icon(Icons.search),
             onPressed: () => context.push(Routes.search),
           ),
         ],
