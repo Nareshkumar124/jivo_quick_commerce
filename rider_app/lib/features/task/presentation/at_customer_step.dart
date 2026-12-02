@@ -178,34 +178,8 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
       title: l10n.otpStepTitle,
       bottomInBody: true,
       content: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: taskCardDecoration(
-            color: TaskPalette.aqua,
-            shadow: false,
-          ),
-          child: Row(
-            children: [
-              const TaskIconBadge(
-                icon: Icons.pin_outlined,
-                size: 44,
-                background: TaskPalette.card,
-                foreground: TaskPalette.teal,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  l10n.otpStepHelp,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: TaskPalette.text,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: TaskSpace.section),
+        // The code field comes first so it stays on screen even with
+        // large text; the help card sits right under it.
         SizedBox(
           height: 64,
           child: TextField(
@@ -235,6 +209,34 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
               _controller.clearError();
               setState(() {});
             },
+          ),
+        ),
+        const SizedBox(height: TaskSpace.section),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: taskCardDecoration(
+            color: TaskPalette.aqua,
+            shadow: false,
+          ),
+          child: Row(
+            children: [
+              const TaskIconBadge(
+                icon: Icons.pin_outlined,
+                size: 44,
+                background: TaskPalette.card,
+                foreground: TaskPalette.teal,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  l10n.otpStepHelp,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: TaskPalette.text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         // The tries left come only from the server's `attempts_remaining`,
@@ -424,27 +426,32 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  const TaskIconBadge(
-                    icon: Icons.payments,
-                    size: 40,
-                    background: TaskPalette.card,
-                    foreground: TaskPalette.onYellow,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      l10n.codAmountDueLabel,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: TaskPalette.onYellow,
-                        fontWeight: FontWeight.w700,
+              // While the QR shows, "Scan to pay ₹X" sits right above it:
+              // the block keeps only the amount so the QR and its status
+              // stay on screen.
+              if (!showQr) ...[
+                Row(
+                  children: [
+                    const TaskIconBadge(
+                      icon: Icons.payments,
+                      size: 40,
+                      background: TaskPalette.card,
+                      foreground: TaskPalette.onYellow,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        l10n.codAmountDueLabel,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: TaskPalette.onYellow,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
               if (codAmountWasText(task) case final was?)
                 Semantics(
                   label: l10n.codAmountPreviously(was),
@@ -470,14 +477,16 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                l10n.codExactAmount,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: TaskPalette.onYellow,
-                  fontWeight: FontWeight.w600,
+              if (!showQr) ...[
+                const SizedBox(height: 4),
+                Text(
+                  l10n.codExactAmount,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: TaskPalette.onYellow,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -488,20 +497,23 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
               color: TaskPalette.mint,
               shadow: false,
             ),
-            child: ListTile(
-              key: const Key('cod-cash-done'),
-              minTileHeight: 64,
-              leading: const Icon(
-                Icons.check_circle,
-                size: 32,
-                color: TaskPalette.brand,
-              ),
-              title: Text(
-                l10n.codCashDone(amount),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: TaskPalette.deep,
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                key: const Key('cod-cash-done'),
+                minTileHeight: 64,
+                leading: const Icon(
+                  Icons.check_circle,
+                  size: 32,
+                  color: TaskPalette.brand,
+                ),
+                title: Text(
+                  l10n.codCashDone(amount),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: TaskPalette.deep,
+                  ),
                 ),
               ),
             ),

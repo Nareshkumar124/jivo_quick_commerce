@@ -51,25 +51,8 @@ class HelpScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        IconWell(
-                          icon: Icons.support_agent,
-                          tint: accountTints[0],
-                          size: 52,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            l10n.helpTitle,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                    // No heading here: the app bar already says "Help",
+                    // and the FAQs must stay near the top on small phones.
                     FilledButton.icon(
                       key: const Key('help-raise-ticket'),
                       style: FilledButton.styleFrom(

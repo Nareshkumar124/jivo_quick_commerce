@@ -697,24 +697,8 @@ class _GoToCustomerStep extends ConsumerWidget {
       title: l10n.taskGoToCustomerTitle,
       content: [
         NavigationPanel(task: task),
-        if (customer != null)
-          _PlaceCard(
-            icon: Icons.person_pin_circle,
-            title: customer.name,
-            lines: [
-              customer.address,
-              if (customer.landmark != null)
-                l10n.taskLandmark(customer.landmark!),
-              for (final chip in customer.chips)
-                switch (chip) {
-                  DeliveryChip.dontRingBell => l10n.taskChipDontRingBell,
-                  DeliveryChip.leaveAtDoor => l10n.taskChipLeaveAtDoor,
-                  DeliveryChip.avoidCalling => l10n.taskChipAvoidCalling,
-                },
-              if (customer.instructions != null)
-                l10n.taskInstructions(customer.instructions!),
-            ],
-          ),
+        // The cash to collect comes before the address card so the notice
+        // and the amount stay on screen above the action bar.
         if (task.isCod) ...[
           CodAmountChangedNotice(task: task),
           Container(
@@ -748,6 +732,24 @@ class _GoToCustomerStep extends ConsumerWidget {
             ),
           ),
         ],
+        if (customer != null)
+          _PlaceCard(
+            icon: Icons.person_pin_circle,
+            title: customer.name,
+            lines: [
+              customer.address,
+              if (customer.landmark != null)
+                l10n.taskLandmark(customer.landmark!),
+              for (final chip in customer.chips)
+                switch (chip) {
+                  DeliveryChip.dontRingBell => l10n.taskChipDontRingBell,
+                  DeliveryChip.leaveAtDoor => l10n.taskChipLeaveAtDoor,
+                  DeliveryChip.avoidCalling => l10n.taskChipAvoidCalling,
+                },
+              if (customer.instructions != null)
+                l10n.taskInstructions(customer.instructions!),
+            ],
+          ),
       ],
       actions: PrimaryActionBar(
         // Navigate and Call in the sticky quick row (RD-07).

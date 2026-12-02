@@ -52,7 +52,12 @@ void main() {
       }
       final position = tester.state<ScrollableState>(scrollable).position;
       if (position.pixels >= position.maxScrollExtent) break;
-      await tester.drag(scrollable, const Offset(0, -150));
+      // Drag in the list's side padding: the centre can land on the OTP
+      // field (now at the top), whose caret handle takes the drag.
+      await tester.dragFrom(
+        tester.getTopLeft(scrollable) + const Offset(6, 40),
+        const Offset(0, -150),
+      );
       await tester.pumpAndSettle();
     }
     return byKey(key).evaluate().isNotEmpty;

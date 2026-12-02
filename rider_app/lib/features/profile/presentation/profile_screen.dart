@@ -204,17 +204,7 @@ class _ProfileBody extends ConsumerWidget {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 10),
-                      AccountPill(
-                        label: _kycText(l10n, profile.status),
-                        icon: profile.status == RiderStatusEnum.ACTIVE
-                            ? Icons.verified
-                            : Icons.hourglass_top,
-                        tint: (
-                          tint: AccountColors.yellow,
-                          ink: AccountColors.onYellow,
-                        ),
-                      ),
+                      // KYC status shows once, in the KYC row below.
                     ],
                   ),
                 ),

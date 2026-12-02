@@ -216,38 +216,42 @@ class _FailedDeliveryScreenState extends ConsumerState<FailedDeliveryScreen> {
                     clipBehavior: Clip.antiAlias,
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     decoration: taskCardDecoration(),
-                    child: RadioGroup<FailReason>(
-                      groupValue: _reason,
-                      onChanged: (value) {
-                        controller.clearError();
-                        setState(() => _reason = value);
-                      },
-                      child: Column(
-                        children: [
-                          // 64 dp rows; the whole row is the target.
-                          for (final r in FailReason.values)
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minHeight: kRiderListRowMin,
-                              ),
-                              child: Center(
-                                child: RadioListTile<FailReason>(
-                                  key: Key('fail-${r.wireValue}'),
-                                  value: r,
-                                  title: Text(
-                                    _reasonText(l10n, r),
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      color: TaskPalette.text,
-                                      fontWeight: _reason == r
-                                          ? FontWeight.w800
-                                          : FontWeight.w500,
+                    // Transparent Material: the row ink shows on the card.
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: RadioGroup<FailReason>(
+                        groupValue: _reason,
+                        onChanged: (value) {
+                          controller.clearError();
+                          setState(() => _reason = value);
+                        },
+                        child: Column(
+                          children: [
+                            // 64 dp rows; the whole row is the target.
+                            for (final r in FailReason.values)
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: kRiderListRowMin,
+                                ),
+                                child: Center(
+                                  child: RadioListTile<FailReason>(
+                                    key: Key('fail-${r.wireValue}'),
+                                    value: r,
+                                    title: Text(
+                                      _reasonText(l10n, r),
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        color: TaskPalette.text,
+                                        fontWeight: _reason == r
+                                            ? FontWeight.w800
+                                            : FontWeight.w500,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

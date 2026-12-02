@@ -521,8 +521,11 @@ void main() {
       await pumpFor(tester, const Duration(milliseconds: 1100));
       expect(find.text('You waited 10 minutes at the address'), findsOneWidget);
 
-      // Redesign 2026-12-02: larger text pushes it below the fold.
-      await tester.ensureVisible(byKey('fail-photo'));
+      // Redesign 2026-12-02: larger text pushes it below the fold; the
+      // fail list scrolls, so scroll to it (it is built but off screen).
+      await tester.ensureVisible(
+        find.byKey(const Key('fail-photo'), skipOffstage: false),
+      );
       await pumpFor(tester, const Duration(milliseconds: 300));
       await tester.tap(byKey('fail-photo'));
       await pumpFor(tester, const Duration(milliseconds: 300));

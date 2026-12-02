@@ -284,22 +284,12 @@ class _OfferScreenState extends ConsumerState<OfferScreen> {
                           child: TaskPill(
                             background: TaskPalette.yellow,
                             foreground: TaskPalette.onYellow,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.delivery_dining,
-                                  size: 22,
-                                  color: TaskPalette.onYellow,
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    offer.storeName,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
+                            // The store name lives once, in the detail
+                            // card below (no duplicate in the header).
+                            child: const Icon(
+                              Icons.delivery_dining,
+                              size: 22,
+                              color: TaskPalette.onYellow,
                             ),
                           ),
                         ),
