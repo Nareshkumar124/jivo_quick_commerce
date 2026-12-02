@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:jivo_core/jivo_core.dart';
 
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../domain/order_history.dart';
@@ -20,7 +21,8 @@ class OrderTimeline extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final success = context.jivoColors.success;
+    final cc = context.customerColors;
+    final success = cc.brandGreen;
 
     return Column(
       key: const Key('order-timeline'),
@@ -37,8 +39,7 @@ class OrderTimeline extends StatelessWidget {
               final bad = ending != null;
               final color = switch (step.state) {
                 TimelineStepState.done => success,
-                TimelineStepState.current =>
-                  bad ? scheme.error : scheme.primary,
+                TimelineStepState.current => bad ? scheme.error : cc.brandGreen,
                 // 3:1 for a meaningful icon (CA-29).
                 TimelineStepState.upcoming => scheme.outline,
               };
@@ -69,16 +70,25 @@ class OrderTimeline extends StatelessWidget {
                                   TimelineStepState.upcoming =>
                                     Icons.radio_button_unchecked,
                                 },
-                                size: 20,
+                                size: 22,
                                 color: color,
                               ),
                               if (i < steps.length - 1)
                                 Expanded(
                                   child: Container(
-                                    width: 2,
-                                    color: step.state == TimelineStepState.done
-                                        ? success
-                                        : scheme.outline,
+                                    width: 3,
+                                    margin: const EdgeInsets.symmetric(
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          step.state == TimelineStepState.done
+                                          ? success
+                                          : cc.mintTint,
+                                      borderRadius: BorderRadius.circular(
+                                        JivoRadii.pill,
+                                      ),
+                                    ),
                                   ),
                                 ),
                             ],
@@ -99,19 +109,19 @@ class OrderTimeline extends StatelessWidget {
                                   style: theme.textTheme.bodyLarge?.copyWith(
                                     fontWeight:
                                         step.state == TimelineStepState.upcoming
-                                        ? FontWeight.w400
-                                        : FontWeight.w600,
+                                        ? FontWeight.w500
+                                        : FontWeight.w700,
                                     color:
                                         step.state == TimelineStepState.upcoming
-                                        ? scheme.onSurfaceVariant
-                                        : null,
+                                        ? cc.inkSecondary
+                                        : cc.ink,
                                   ),
                                 ),
                                 if (at != null)
                                   Text(
                                     formatDateTime(at),
                                     style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                                      color: cc.inkSecondary,
                                     ),
                                   ),
                               ],

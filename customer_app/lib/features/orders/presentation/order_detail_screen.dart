@@ -26,6 +26,7 @@ import '../domain/order.dart';
 import '../domain/order_history.dart';
 import 'cancel_order_sheet.dart';
 import 'order_history_controllers.dart';
+import 'order_look.dart';
 import 'order_texts.dart';
 import 'order_timeline.dart';
 
@@ -53,26 +54,28 @@ class OrderDetailScreen extends ConsumerWidget {
         }
       });
     }
-    return Scaffold(
-      appBar: AppBar(
-        leading: homeBackButton(context),
-        title: Text(switch (detail) {
-          AsyncData(:final value) => l10n.orderTitle(value.number),
-          _ => l10n.myOrders,
-        }),
+    return OrderPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          leading: homeBackButton(context),
+          title: Text(switch (detail) {
+            AsyncData(:final value) => l10n.orderTitle(value.number),
+            _ => l10n.myOrders,
+          }),
+        ),
+        body: switch (detail) {
+          AsyncData(:final value) => RefreshIndicator(
+            onRefresh: () =>
+                ref.read(orderDetailProvider(orderId).notifier).reload(),
+            child: _OrderBody(order: value),
+          ),
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: () => ref.invalidate(orderDetailProvider(orderId)),
+          ),
+          _ => const SkeletonList(rows: 5),
+        },
       ),
-      body: switch (detail) {
-        AsyncData(:final value) => RefreshIndicator(
-          onRefresh: () =>
-              ref.read(orderDetailProvider(orderId).notifier).reload(),
-          child: _OrderBody(order: value),
-        ),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.invalidate(orderDetailProvider(orderId)),
-        ),
-        _ => const SkeletonList(rows: 5),
-      },
     );
   }
 }
@@ -122,98 +125,139 @@ class _OrderBody extends ConsumerWidget {
     final eta = track?.etaAt ?? order.etaAt;
     final coupon = order.couponCode;
 
+    final cc = context.customerColors;
+    const gap = SizedBox(height: JivoSpacing.lg);
+    const sectionGap = SizedBox(height: CustomerShape.sectionGap);
+
     Widget section(String title, List<Widget> children, {Key? key}) => Padding(
       key: key,
-      padding: const EdgeInsets.symmetric(vertical: JivoSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(title, style: theme.textTheme.titleMedium),
-          ),
-          const SizedBox(height: JivoSpacing.sm),
-          ...children,
-        ],
+      padding: const EdgeInsets.only(bottom: JivoSpacing.lg),
+      child: OrderCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OrderSectionTitle(title),
+            const SizedBox(height: JivoSpacing.md),
+            ...children,
+          ],
+        ),
       ),
     );
 
     return ListView(
       key: const Key('order-detail'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(JivoSpacing.gutter),
+      padding: const EdgeInsets.fromLTRB(
+        CustomerShape.screenPadding,
+        JivoSpacing.md,
+        CustomerShape.screenPadding,
+        CustomerShape.screenPadding,
+      ),
       children: [
-        // Status: the chip and the date wrap at large text (CA-24).
-        OrderStatusRow(order: order),
-        const SizedBox(height: JivoSpacing.sm),
-        Text(
-          orderStatusLabel(l10n, order.status),
-          key: const Key('order-status'),
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+        // Status card, like home's live order card.
+        OrderCard(
+          padding: const EdgeInsets.all(CustomerShape.screenPadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Status: the chip and the date wrap at large text (CA-24).
+              OrderStatusRow(order: order),
+              const SizedBox(height: JivoSpacing.md),
+              Text(
+                orderStatusLabel(l10n, order.status),
+                key: const Key('order-status'),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: cc.deepGreen,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              if (order.isActive && eta != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: JivoSpacing.xs),
+                  child: Text(
+                    l10n.orderArrivingBy(formatTime(eta)),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: cc.brandGreen,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: JivoSpacing.xs),
+              Row(
+                children: [
+                  Icon(Icons.storefront_outlined, size: 16, color: cc.inkMuted),
+                  const SizedBox(width: JivoSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      l10n.orderStoreName(order.storeName),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cc.inkSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (order.unsuppliedLines.isNotEmpty) ...[
+                const SizedBox(height: JivoSpacing.lg),
+                UnsuppliedItemsNotice(order: order),
+              ],
+              if (order.status == OrderStatus.paymentPending) ...[
+                const SizedBox(height: JivoSpacing.lg),
+                Text(
+                  l10n.orderAwaitingPayment,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: cc.ink),
+                ),
+                if (order.canRetryPayment) ...[
+                  const SizedBox(height: JivoSpacing.md),
+                  FilledButton(
+                    key: const Key('complete-payment'),
+                    onPressed: () =>
+                        context.push(Routes.paymentFailed(order.id)),
+                    child: Text(l10n.completePayment),
+                  ),
+                ],
+              ],
+              if (canTrack) ...[
+                const SizedBox(height: JivoSpacing.lg),
+                FilledButton.icon(
+                  key: const Key('track-order'),
+                  onPressed: () => context.push(Routes.orderTracking(order.id)),
+                  icon: const Icon(Icons.location_on_outlined),
+                  label: Text(l10n.trackOrder),
+                ),
+              ],
+            ],
           ),
         ),
-        if (order.isActive && eta != null)
-          Text(l10n.orderArrivingBy(formatTime(eta))),
-        Text(
-          l10n.orderStoreName(order.storeName),
-          style: theme.textTheme.bodySmall,
-        ),
-        if (order.unsuppliedLines.isNotEmpty) ...[
-          const SizedBox(height: JivoSpacing.md),
-          UnsuppliedItemsNotice(order: order),
-        ],
-        if (order.status == OrderStatus.paymentPending) ...[
-          const SizedBox(height: JivoSpacing.md),
-          Text(l10n.orderAwaitingPayment),
-          if (order.canRetryPayment) ...[
-            const SizedBox(height: JivoSpacing.sm),
-            FilledButton(
-              key: const Key('complete-payment'),
-              onPressed: () => context.push(Routes.paymentFailed(order.id)),
-              child: Text(l10n.completePayment),
-            ),
-          ],
-        ],
         if (stage != null) ...[
-          const SizedBox(height: JivoSpacing.md),
+          gap,
           DeliveryStageCard(
             stage: stage,
             refundNote: refundNoteFor(l10n, order),
           ),
         ],
-        if (otp != null) ...[
-          const SizedBox(height: JivoSpacing.md),
-          DeliveryOtpCard(otp: otp),
-        ],
-        if (codDue != null) ...[
-          const SizedBox(height: JivoSpacing.md),
-          CodDueCard(amount: codDue),
-        ],
+        if (otp != null) ...[gap, DeliveryOtpCard(otp: otp)],
+        if (codDue != null) ...[gap, CodDueCard(amount: codDue)],
         if (rider != null && order.isActive) ...[
-          const SizedBox(height: JivoSpacing.sm),
+          gap,
           RiderCard(rider: rider, canCall: track?.outForDelivery ?? false),
         ],
         if (order.status == OrderStatus.delivered &&
             ref.watch(ratingAvailableProvider))
           _RateOrderCard(orderId: order.id),
-        if (canTrack) ...[
-          const SizedBox(height: JivoSpacing.md),
-          FilledButton.icon(
-            key: const Key('track-order'),
-            onPressed: () => context.push(Routes.orderTracking(order.id)),
-            icon: const Icon(Icons.delivery_dining),
-            label: Text(l10n.trackOrder),
-          ),
-        ],
+        sectionGap,
         if (order.cancellation case final cancellation?
             when cancellation.message.isNotEmpty)
           section(l10n.orderCancelledTitle, [
-            Text(cancellation.message, key: const Key('cancellation-message')),
+            Text(
+              cancellation.message,
+              key: const Key('cancellation-message'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: cc.ink),
+            ),
           ]),
         if (steps.isNotEmpty)
           section(l10n.orderTimelineTitle, [OrderTimeline(steps: steps)]),
-        const Divider(),
 
         // Items.
         section(l10n.orderItemsTitle, [
@@ -222,41 +266,38 @@ class _OrderBody extends ConsumerWidget {
           for (final line in order.freeLines) FreeLineRow(line: line),
           Text(
             l10n.orderItemCount(order.itemCount),
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(color: cc.inkSecondary),
           ),
         ]),
-        const Divider(),
 
         // Bill: the server's values, as sent.
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: JivoSpacing.md),
-          child: BillDetails(
-            bill: order.bill,
-            coupon: coupon == null
-                ? null
-                : AppliedCoupon(
-                    code: coupon,
-                    title: l10n.couponUsed(coupon),
-                    discount: order.bill.couponDiscount,
-                  ),
+          padding: const EdgeInsets.only(bottom: JivoSpacing.lg),
+          child: OrderCard(
+            child: BillDetails(
+              bill: order.bill,
+              coupon: coupon == null
+                  ? null
+                  : AppliedCoupon(
+                      code: coupon,
+                      title: l10n.couponUsed(coupon),
+                      discount: order.bill.couponDiscount,
+                    ),
+            ),
           ),
         ),
-        const Divider(),
 
         // Payment and refunds.
         section(l10n.orderPaymentTitle, [
           _PaymentInfo(order: order),
         ], key: const Key('order-payment')),
-        const Divider(),
 
         // Address.
-        if (order.address case final address?) ...[
+        if (order.address case final address?)
           section(l10n.orderDeliveryTo, [_AddressInfo(address: address)]),
-          const Divider(),
-        ],
 
         // Actions.
-        const SizedBox(height: JivoSpacing.md),
+        const SizedBox(height: JivoSpacing.sm),
         if (order.invoiceAvailable)
           _ActionButton(
             buttonKey: const Key('download-invoice'),
@@ -496,7 +537,7 @@ class UnsuppliedItemsNotice extends StatelessWidget {
         padding: const EdgeInsets.all(JivoSpacing.md),
         decoration: BoxDecoration(
           color: context.customerColors.warningTint,
-          borderRadius: BorderRadius.circular(JivoRadii.md),
+          borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -565,8 +606,14 @@ class _OrderLineRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox.square(
-              dimension: 48,
+            Container(
+              width: 52,
+              height: 52,
+              padding: const EdgeInsets.all(JivoSpacing.xs),
+              decoration: BoxDecoration(
+                color: context.customerColors.pageBackground,
+                borderRadius: BorderRadius.circular(JivoRadii.md),
+              ),
               child: ProductImage(url: line.imageUrl),
             ),
             const SizedBox(width: JivoSpacing.md),
@@ -574,11 +621,19 @@ class _OrderLineRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(line.productName, style: theme.textTheme.bodyMedium),
+                  Text(
+                    line.productName,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: context.customerColors.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   Text(
                     '${line.variantName} · '
                     '${l10n.orderLineQuantity(line.quantity, displayRupees(line.sellingPrice))}',
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: context.customerColors.inkSecondary,
+                    ),
                   ),
                   if (line.quantityUnavailable > 0)
                     Text(
@@ -594,7 +649,8 @@ class _OrderLineRow extends StatelessWidget {
             Text(
               displayRupees(line.lineTotal),
               style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+                color: context.customerColors.ink,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ],
@@ -633,13 +689,31 @@ class _PaymentInfo extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(method ?? '')),
+            if (method != null) ...[
+              OrderIconWell(
+                icon: order.paymentMethod == PaymentMethod.cod
+                    ? Icons.payments_outlined
+                    : Icons.credit_card,
+                size: 40,
+              ),
+              const SizedBox(width: JivoSpacing.md),
+            ],
+            Expanded(
+              child: Text(
+                method ?? '',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: context.customerColors.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
             if (status != null)
               Text(
                 status,
                 key: const Key('payment-status'),
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  color: context.customerColors.brandGreen,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
           ],
@@ -673,8 +747,8 @@ class _RefundLine extends StatelessWidget {
       key: const Key('refund-line'),
       padding: const EdgeInsets.all(JivoSpacing.md),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(JivoRadii.sm),
+        color: context.customerColors.pageBackground,
+        borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -715,19 +789,43 @@ class _AddressInfo extends StatelessWidget {
           AddressLabel.work => l10n.labelWork,
           AddressLabel.other => l10n.labelOther,
         };
-    return Column(
+    final cc = context.customerColors;
+    final small = theme.textTheme.bodySmall?.copyWith(color: cc.inkSecondary);
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: theme.textTheme.bodyMedium),
-        Text(address.text, style: theme.textTheme.bodySmall),
-        if (address.receiverName.isNotEmpty)
-          Text(
-            [
-              address.receiverName,
-              address.receiverPhone,
-            ].where((s) => s.isNotEmpty).join(' · '),
-            style: theme.textTheme.bodySmall,
+        OrderIconWell(
+          icon: switch (address.label) {
+            AddressLabel.home => Icons.home_outlined,
+            AddressLabel.work => Icons.work_outline,
+            AddressLabel.other => Icons.location_on_outlined,
+          },
+          size: 40,
+        ),
+        const SizedBox(width: JivoSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: cc.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(address.text, style: small),
+              if (address.receiverName.isNotEmpty)
+                Text(
+                  [
+                    address.receiverName,
+                    address.receiverPhone,
+                  ].where((s) => s.isNotEmpty).join(' · '),
+                  style: small,
+                ),
+            ],
           ),
+        ),
       ],
     );
   }
@@ -749,14 +847,26 @@ class _RateOrderCard extends ConsumerWidget {
       AsyncData(value: final given?) => Column(
         key: const Key('order-rated'),
         children: [
-          Text(l10n.ratedOrder(given.orderStars)),
+          Text(
+            l10n.ratedOrder(given.orderStars),
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: context.customerColors.ink,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           StarRatingPicker(value: given.orderStars, onChanged: null),
         ],
       ),
       AsyncData() => Column(
         key: const Key('rate-order-card'),
         children: [
-          Text(l10n.rateOrderQuestion, style: theme.textTheme.titleSmall),
+          Text(
+            l10n.rateOrderQuestion,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: context.customerColors.ink,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
           StarRatingPicker(
             value: 0,
             onChanged: (stars) =>
@@ -767,9 +877,10 @@ class _RateOrderCard extends ConsumerWidget {
       // A rating that fails to load is not worth an error on the order.
       _ => const SizedBox.shrink(),
     };
+    if (body is SizedBox) return body;
     return Padding(
-      padding: const EdgeInsets.only(top: JivoSpacing.md),
-      child: body,
+      padding: const EdgeInsets.only(top: JivoSpacing.lg),
+      child: OrderCard(child: body),
     );
   }
 }
@@ -785,15 +896,18 @@ class _ContactSupportCard extends ConsumerWidget {
     final phone = ref.watch(launchStateProvider).config?.supportPhone;
     return Card(
       key: const Key('contact-support'),
-      margin: EdgeInsets.zero,
+      margin: const EdgeInsets.only(bottom: JivoSpacing.sm),
       child: Padding(
-        padding: const EdgeInsets.all(JivoSpacing.md),
+        padding: const EdgeInsets.all(JivoSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               l10n.cannotCancelTitle,
-              style: Theme.of(context).textTheme.titleSmall,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: context.customerColors.ink,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: JivoSpacing.xs),
             Text(l10n.cannotCancelBody),
@@ -877,7 +991,7 @@ class _ActionButton extends StatelessWidget {
                 style: destructive
                     ? OutlinedButton.styleFrom(
                         foregroundColor: scheme.error,
-                        side: BorderSide(color: scheme.error),
+                        side: BorderSide(color: scheme.error, width: 1.5),
                       )
                     : null,
                 child: child,

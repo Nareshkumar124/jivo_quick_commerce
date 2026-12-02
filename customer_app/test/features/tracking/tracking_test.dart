@@ -97,6 +97,11 @@ void main() {
   testWidgets('the screen: status, ETA, OTP, rider call, sketch', (
     tester,
   ) async {
+    // The home-style cards are taller: a tall phone keeps the whole page
+    // on screen.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final urls = FakeUrlOpener();
     await tester.pumpWidget(
       harness(

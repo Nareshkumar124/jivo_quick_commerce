@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/redirect.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/product_image.dart';
@@ -11,6 +12,7 @@ import '../../../shared/widgets/state_views.dart';
 import '../domain/order_history.dart';
 import '../../tracking/presentation/order_live.dart';
 import 'order_history_controllers.dart';
+import 'order_look.dart';
 import 'order_texts.dart';
 
 /// "My orders" (`03 §2.10`, screen #25): active orders on top, then past
@@ -21,25 +23,27 @@ class OrdersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.myOrders)),
-      body: switch (ref.watch(orderListProvider)) {
-        AsyncData(:final value) when value.items.isEmpty => EmptyView(
-          key: const Key('orders-empty'),
-          message: l10n.ordersEmpty,
-          icon: Icons.receipt_long_outlined,
-          action: FilledButton(
-            onPressed: () => context.go(Routes.home),
-            child: Text(l10n.startShopping),
+    return OrderPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.myOrders)),
+        body: switch (ref.watch(orderListProvider)) {
+          AsyncData(:final value) when value.items.isEmpty => EmptyView(
+            key: const Key('orders-empty'),
+            message: l10n.ordersEmpty,
+            icon: Icons.receipt_long_outlined,
+            action: FilledButton(
+              onPressed: () => context.go(Routes.home),
+              child: Text(l10n.startShopping),
+            ),
           ),
-        ),
-        AsyncData(:final value) => _OrderList(state: value),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.invalidate(orderListProvider),
-        ),
-        _ => const SkeletonList(rows: 5),
-      },
+          AsyncData(:final value) => _OrderList(state: value),
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: () => ref.invalidate(orderListProvider),
+          ),
+          _ => const SkeletonList(rows: 5),
+        },
+      ),
     );
   }
 }
@@ -113,7 +117,7 @@ class _OrderList extends ConsumerWidget {
           child: ListView(
             key: const Key('orders-list'),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: JivoSpacing.xl),
+            padding: const EdgeInsets.only(bottom: CustomerShape.sectionGap),
             children: rows,
           ),
         ),
@@ -130,15 +134,12 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(
-      JivoSpacing.gutter,
-      JivoSpacing.lg,
-      JivoSpacing.gutter,
-      JivoSpacing.sm,
+      CustomerShape.screenPadding,
+      CustomerShape.sectionGap,
+      CustomerShape.screenPadding,
+      JivoSpacing.md,
     ),
-    child: Semantics(
-      header: true,
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-    ),
+    child: OrderSectionTitle(text),
   );
 }
 
@@ -153,83 +154,111 @@ class OrderListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    return Card(
+    final cc = context.customerColors;
+    final muted = theme.textTheme.bodySmall?.copyWith(color: cc.inkSecondary);
+    final radius = BorderRadius.circular(CustomerShape.cardRadius);
+    return Padding(
       key: Key('order-${order.id}'),
-      margin: const EdgeInsets.symmetric(
-        horizontal: JivoSpacing.gutter,
-        vertical: JivoSpacing.xs,
+      padding: const EdgeInsets.symmetric(
+        horizontal: CustomerShape.screenPadding,
+        vertical: JivoSpacing.sm - 2,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => context.push(Routes.order(order.id)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kJivoMinTouchTarget),
-          child: Padding(
-            padding: const EdgeInsets.all(JivoSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: OrderStatusChip(status: order.status),
-                      ),
-                    ),
-                    Text(
-                      displayRupees(order.grandTotal),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right),
-                  ],
-                ),
-                const SizedBox(height: JivoSpacing.sm),
-                if (order.imageUrls.isNotEmpty) ...[
+      child: Material(
+        color: cc.cardSurface,
+        elevation: 4,
+        shadowColor: cc.greenShadow,
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => context.push(Routes.order(order.id)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: CustomerShape.minTap),
+            child: Padding(
+              padding: const EdgeInsets.all(JivoSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Row(
                     children: [
-                      for (final url in order.imageUrls.take(
-                        OrderListItem.maxThumbnails,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.only(right: JivoSpacing.xs),
-                          child: ExcludeSemantics(
-                            child: SizedBox.square(
-                              dimension: 40,
-                              child: ProductImage(url: url),
-                            ),
-                          ),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: OrderStatusChip(status: order.status),
                         ),
-                      if (order.moreLines > 0)
-                        MoreLinesTile(count: order.moreLines),
+                      ),
+                      const SizedBox(width: JivoSpacing.sm),
+                      Text(
+                        displayRupees(order.grandTotal),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: cc.ink,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, color: cc.inkMuted),
                     ],
                   ),
-                  const SizedBox(height: JivoSpacing.sm),
-                ],
-                Text(
-                  l10n.orderNumber(order.number),
-                  style: theme.textTheme.bodyMedium,
-                ),
-                Text(
-                  [
-                    l10n.orderPlacedOn(
-                      formatDateTime(order.placedAt ?? order.createdAt),
+                  const SizedBox(height: JivoSpacing.md),
+                  if (order.imageUrls.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        for (final url in order.imageUrls.take(
+                          OrderListItem.maxThumbnails,
+                        ))
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: JivoSpacing.sm,
+                            ),
+                            child: ExcludeSemantics(
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: cc.pageBackground,
+                                  borderRadius: BorderRadius.circular(
+                                    JivoRadii.md,
+                                  ),
+                                ),
+                                child: ProductImage(url: url),
+                              ),
+                            ),
+                          ),
+                        if (order.moreLines > 0)
+                          MoreLinesTile(count: order.moreLines),
+                      ],
                     ),
-                    l10n.orderItemCount(order.itemCount),
-                  ].join(' · '),
-                  style: muted,
-                ),
-                if (order.isActive && order.etaAt != null)
+                    const SizedBox(height: JivoSpacing.md),
+                  ],
                   Text(
-                    l10n.orderArrivingBy(formatTime(order.etaAt!)),
+                    l10n.orderNumber(order.number),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: cc.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      l10n.orderPlacedOn(
+                        formatDateTime(order.placedAt ?? order.createdAt),
+                      ),
+                      l10n.orderItemCount(order.itemCount),
+                    ].join(' · '),
                     style: muted,
                   ),
-              ],
+                  if (order.isActive && order.etaAt != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        l10n.orderArrivingBy(formatTime(order.etaAt!)),
+                        style: muted?.copyWith(
+                          color: cc.brandGreen,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -260,15 +289,16 @@ class MoreLinesTile extends StatelessWidget {
         alignment: Alignment.center,
         padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(JivoRadii.sm),
+          color: context.customerColors.mintTint,
+          borderRadius: BorderRadius.circular(JivoRadii.md),
         ),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
             l10n.orderMoreProductsTile(count),
             style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
+              color: context.customerColors.brandGreen,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ),

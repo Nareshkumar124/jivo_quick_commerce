@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/redirect.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../orders/presentation/order_look.dart';
 import '../domain/order_rating.dart';
 import 'rating_controllers.dart';
 
@@ -67,6 +69,7 @@ class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     final form = ref.watch(ratingFormProvider(widget.orderId));
     final controller = ref.read(ratingFormProvider(widget.orderId).notifier);
     final tags = form.offeredTags;
@@ -74,8 +77,16 @@ class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
 
     Widget header(String text) => Semantics(
       header: true,
-      child: Text(text, style: theme.textTheme.titleMedium),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: cc.ink,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
     );
+    const sectionGap = SizedBox(height: JivoSpacing.lg);
 
     // Opened from a notification or the inbox on an order already rated:
     // show the rating instead of a form the server would refuse.
@@ -85,140 +96,221 @@ class _RateOrderScreenState extends ConsumerState<RateOrderScreen> {
     // flashing before the rated view, P7-TC-37). A failed read shows the
     // form: the server refuses a second rating anyway.
     if (existingState.isLoading && !existingState.hasValue) {
-      return Scaffold(
-        appBar: AppBar(title: Text(l10n.rateOrderTitle)),
-        body: const Center(
-          child: CircularProgressIndicator(key: Key('rate-order-loading')),
+      return OrderPageTheme(
+        child: Scaffold(
+          appBar: AppBar(title: Text(l10n.rateOrderTitle)),
+          body: const Center(
+            child: CircularProgressIndicator(key: Key('rate-order-loading')),
+          ),
         ),
       );
     }
     if (existing != null && !form.submitting) {
-      return Scaffold(
-        appBar: AppBar(title: Text(l10n.rateOrderTitle)),
-        body: ListView(
-          key: const Key('rate-order-done'),
-          padding: const EdgeInsets.all(JivoSpacing.gutter),
-          children: [
-            header(l10n.ratedOrder(existing.orderStars)),
-            const SizedBox(height: JivoSpacing.sm),
-            StarRatingPicker(value: existing.orderStars, onChanged: null),
-            if (existing.riderStars case final riderStars?) ...[
-              const SizedBox(height: JivoSpacing.md),
-              header(l10n.ratedRider(riderStars)),
-              const SizedBox(height: JivoSpacing.sm),
-              StarRatingPicker(
-                key: const Key('rated-rider-stars'),
-                value: riderStars,
-                onChanged: null,
+      return OrderPageTheme(
+        child: Scaffold(
+          appBar: AppBar(title: Text(l10n.rateOrderTitle)),
+          body: ListView(
+            key: const Key('rate-order-done'),
+            padding: const EdgeInsets.fromLTRB(
+              CustomerShape.screenPadding,
+              JivoSpacing.md,
+              CustomerShape.screenPadding,
+              CustomerShape.sectionGap,
+            ),
+            children: [
+              OrderCard(
+                padding: const EdgeInsets.all(CustomerShape.screenPadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(
+                      child: OrderIconWell(icon: Icons.check_circle_outline),
+                    ),
+                    const SizedBox(height: JivoSpacing.md),
+                    header(l10n.ratedOrder(existing.orderStars)),
+                    const SizedBox(height: JivoSpacing.sm),
+                    StarRatingPicker(
+                      value: existing.orderStars,
+                      onChanged: null,
+                    ),
+                    if (existing.riderStars case final riderStars?) ...[
+                      const SizedBox(height: JivoSpacing.lg),
+                      header(l10n.ratedRider(riderStars)),
+                      const SizedBox(height: JivoSpacing.sm),
+                      StarRatingPicker(
+                        key: const Key('rated-rider-stars'),
+                        value: riderStars,
+                        onChanged: null,
+                      ),
+                    ],
+                    if (existing.tags.isNotEmpty) ...[
+                      const SizedBox(height: JivoSpacing.lg),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: JivoSpacing.sm,
+                        runSpacing: JivoSpacing.sm,
+                        children: [
+                          for (final tag in RatingTag.values)
+                            if (existing.tags.contains(tag))
+                              Chip(label: Text(ratingTagLabel(l10n, tag))),
+                        ],
+                      ),
+                    ],
+                    if (existing.comment.isNotEmpty) ...[
+                      const SizedBox(height: JivoSpacing.lg),
+                      Text(
+                        existing.comment,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: cc.ink,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ],
-            if (existing.tags.isNotEmpty) ...[
-              const SizedBox(height: JivoSpacing.md),
-              Wrap(
-                spacing: JivoSpacing.sm,
-                runSpacing: JivoSpacing.sm,
-                children: [
-                  for (final tag in RatingTag.values)
-                    if (existing.tags.contains(tag))
-                      Chip(label: Text(ratingTagLabel(l10n, tag))),
-                ],
-              ),
-            ],
-            if (existing.comment.isNotEmpty) ...[
-              const SizedBox(height: JivoSpacing.md),
-              Text(existing.comment, style: theme.textTheme.bodyMedium),
-            ],
-          ],
+          ),
         ),
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.rateOrderTitle)),
-      body: ListView(
-        key: const Key('rate-order'),
-        padding: const EdgeInsets.all(JivoSpacing.gutter),
-        children: [
-          header(l10n.rateOrderQuestion),
-          const SizedBox(height: JivoSpacing.sm),
-          StarRatingPicker(
-            key: const Key('order-stars'),
-            value: form.orderStars,
-            onChanged: form.submitting ? null : controller.setOrderStars,
+    return OrderPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.rateOrderTitle)),
+        body: ListView(
+          key: const Key('rate-order'),
+          padding: const EdgeInsets.fromLTRB(
+            CustomerShape.screenPadding,
+            JivoSpacing.md,
+            CustomerShape.screenPadding,
+            CustomerShape.sectionGap,
           ),
-          if (tags.isNotEmpty) ...[
-            const SizedBox(height: JivoSpacing.lg),
-            header(
-              form.orderStars >= 4
-                  ? l10n.rateTagsPositive
-                  : l10n.rateTagsNegative,
-            ),
-            const SizedBox(height: JivoSpacing.sm),
-            Wrap(
-              spacing: JivoSpacing.sm,
-              runSpacing: JivoSpacing.sm,
-              children: [
-                for (final tag in tags)
-                  FilterChip(
-                    key: Key('tag-${tag.wireValue}'),
-                    label: Text(ratingTagLabel(l10n, tag)),
-                    selected: form.tags.contains(tag),
-                    onSelected: form.submitting
-                        ? null
-                        : (_) => controller.toggleTag(tag),
+          children: [
+            OrderCard(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(
+                    child: OrderIconWell(icon: Icons.shopping_bag_outlined),
                   ),
-              ],
-            ),
-          ],
-          const SizedBox(height: JivoSpacing.xl),
-          header(l10n.rateRiderQuestion),
-          Text(l10n.rateRiderOptional, style: theme.textTheme.bodySmall),
-          const SizedBox(height: JivoSpacing.sm),
-          StarRatingPicker(
-            key: const Key('rider-stars'),
-            value: form.riderStars ?? 0,
-            onChanged: form.submitting ? null : controller.setRiderStars,
-          ),
-          const SizedBox(height: JivoSpacing.xl),
-          TextField(
-            key: const Key('rating-comment'),
-            controller: _comment,
-            enabled: !form.submitting,
-            minLines: 3,
-            maxLines: 6,
-            maxLength: ratingCommentMaxLength,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              labelText: l10n.rateCommentLabel,
-              hintText: l10n.rateCommentHint,
-              alignLabelWithHint: true,
-            ),
-          ),
-          if (error != null) ...[
-            const SizedBox(height: JivoSpacing.sm),
-            Text(
-              describeErrorWithDetails(context, error),
-              key: const Key('rating-error'),
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ],
-          const SizedBox(height: JivoSpacing.lg),
-          if (form.orderStars == 0)
-            Padding(
-              padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
-              child: Text(
-                l10n.rateChooseStars,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
+                  const SizedBox(height: JivoSpacing.md),
+                  header(l10n.rateOrderQuestion),
+                  const SizedBox(height: JivoSpacing.sm),
+                  StarRatingPicker(
+                    key: const Key('order-stars'),
+                    value: form.orderStars,
+                    onChanged: form.submitting
+                        ? null
+                        : controller.setOrderStars,
+                  ),
+                  if (tags.isNotEmpty) ...[
+                    const SizedBox(height: JivoSpacing.lg),
+                    header(
+                      form.orderStars >= 4
+                          ? l10n.rateTagsPositive
+                          : l10n.rateTagsNegative,
+                    ),
+                    const SizedBox(height: JivoSpacing.md),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: JivoSpacing.sm,
+                      runSpacing: JivoSpacing.sm,
+                      children: [
+                        for (final tag in tags)
+                          FilterChip(
+                            key: Key('tag-${tag.wireValue}'),
+                            label: Text(ratingTagLabel(l10n, tag)),
+                            selected: form.tags.contains(tag),
+                            onSelected: form.submitting
+                                ? null
+                                : (_) => controller.toggleTag(tag),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ),
-          BusyButton(
-            key: const Key('submit-rating'),
-            label: l10n.rateSubmit,
-            busy: form.submitting,
-            onPressed: form.canSubmit ? _submit : null,
-          ),
-        ],
+            sectionGap,
+            OrderCard(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(
+                    child: OrderIconWell(icon: Icons.delivery_dining),
+                  ),
+                  const SizedBox(height: JivoSpacing.md),
+                  header(l10n.rateRiderQuestion),
+                  Text(
+                    l10n.rateRiderOptional,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cc.inkSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: JivoSpacing.sm),
+                  StarRatingPicker(
+                    key: const Key('rider-stars'),
+                    value: form.riderStars ?? 0,
+                    onChanged: form.submitting
+                        ? null
+                        : controller.setRiderStars,
+                  ),
+                ],
+              ),
+            ),
+            sectionGap,
+            OrderCard(
+              child: TextField(
+                key: const Key('rating-comment'),
+                controller: _comment,
+                enabled: !form.submitting,
+                minLines: 3,
+                maxLines: 6,
+                maxLength: ratingCommentMaxLength,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: l10n.rateCommentLabel,
+                  hintText: l10n.rateCommentHint,
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(
+                      CustomerShape.buttonRadius,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: JivoSpacing.sm),
+              Text(
+                describeErrorWithDetails(context, error),
+                key: const Key('rating-error'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ],
+            const SizedBox(height: JivoSpacing.lg),
+            if (form.orderStars == 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
+                child: Text(
+                  l10n.rateChooseStars,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cc.inkSecondary,
+                  ),
+                ),
+              ),
+            BusyButton(
+              key: const Key('submit-rating'),
+              label: l10n.rateSubmit,
+              busy: form.submitting,
+              onPressed: form.canSubmit ? _submit : null,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -240,7 +332,7 @@ class StarRatingPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final color = context.jivoColors.warning;
+    final color = context.customerColors.yellow;
     final onChanged = this.onChanged;
     if (onChanged == null) {
       // Read-only (CA-34): one screen-reader stop, "Rated 4 out of 5", not

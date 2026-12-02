@@ -263,6 +263,11 @@ void main() {
 
   testWidgets('out for delivery: the detail shows the delivery OTP and the '
       'rider with a call button (P5)', (tester) async {
+    // The home-style cards are taller: a tall phone keeps the whole page
+    // on screen.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final a = app(tracking: true, trackStep: 2);
     await openOrders(tester, a);
     await openOrder(tester, idOf(OrderStatus.packing));

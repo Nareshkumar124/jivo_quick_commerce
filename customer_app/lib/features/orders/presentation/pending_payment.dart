@@ -5,6 +5,7 @@ import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/redirect.dart';
 import '../../../app/repositories.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../domain/order.dart';
 import 'active_order_card.dart';
@@ -84,43 +85,76 @@ class _PendingPaymentBannerState extends ConsumerState<PendingPaymentBanner> {
     final order = ref.watch(pendingPaymentProvider);
     if (order == null) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cc = context.customerColors;
+    final radius = BorderRadius.circular(CustomerShape.cardRadius);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        JivoSpacing.gutter,
+        CustomerShape.screenPadding,
         0,
-        JivoSpacing.gutter,
+        CustomerShape.screenPadding,
         JivoSpacing.md,
       ),
       child: Material(
         key: const Key('pending-payment-banner'),
         color: scheme.errorContainer,
-        borderRadius: BorderRadius.circular(JivoRadii.md),
+        borderRadius: radius,
         child: InkWell(
-          borderRadius: BorderRadius.circular(JivoRadii.md),
+          borderRadius: radius,
           onTap: () => _open(order),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: kJivoMinTouchTarget),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: JivoSpacing.lg,
-                vertical: JivoSpacing.sm,
-              ),
+              padding: const EdgeInsets.all(JivoSpacing.md),
               child: Row(
                 children: [
-                  Icon(Icons.payment, color: scheme.onErrorContainer),
+                  ExcludeSemantics(
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: cc.cardSurface,
+                        borderRadius: BorderRadius.circular(
+                          CustomerShape.buttonRadius,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.payment,
+                        size: 22,
+                        color: scheme.onErrorContainer,
+                      ),
+                    ),
+                  ),
                   const SizedBox(width: JivoSpacing.md),
                   Expanded(
                     child: Text(
                       l10n.pendingPaymentBanner(order.number),
-                      style: TextStyle(color: scheme.onErrorContainer),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onErrorContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  Text(
-                    l10n.pendingPaymentAction,
-                    style: TextStyle(
-                      color: scheme.onErrorContainer,
-                      fontWeight: FontWeight.w700,
+                  const SizedBox(width: JivoSpacing.sm),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: cc.yellow,
+                      borderRadius: BorderRadius.circular(JivoRadii.pill),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: JivoSpacing.sm,
+                      ),
+                      child: Text(
+                        l10n.pendingPaymentAction,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: cc.onYellow,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
                 ],
