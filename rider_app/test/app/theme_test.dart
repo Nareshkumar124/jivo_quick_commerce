@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jivo_core/jivo_core.dart';
-import 'package:rider_app/app/brand.dart';
 import 'package:rider_app/app/theme.dart';
 
 double _contrast(Color a, Color b) {
@@ -16,8 +15,8 @@ void main() {
   final theme = buildRiderTheme();
   final s = theme.colorScheme;
 
-  test('primary is the logo green', () {
-    expect(s.primary, kJivoBrandGreen);
+  test('primary is the redesign brand green', () {
+    expect(s.primary, RiderColors.light.brandGreen);
   });
 
   test('primary text pairs pass AA (4.5:1)', () {

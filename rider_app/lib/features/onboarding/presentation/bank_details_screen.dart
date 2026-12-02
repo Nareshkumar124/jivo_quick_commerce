@@ -7,6 +7,7 @@ import '../../../app/routes.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/primary_action_bar.dart';
 import '../../../shared/widgets/sensitive_number_field.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../domain/masking.dart';
 import '../domain/onboarding_forms.dart';
 import '../domain/rider_profile.dart';
@@ -99,125 +100,145 @@ class _BankDetailsScreenState extends ConsumerState<BankDetailsScreen> {
     final saved = profile?.bankAccount;
     final firstTime = profile?.stage == OnboardingStage.needsBankAccount;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.bankTitle)),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              key: const Key('bank-form'),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: [
-                if (firstTime) ...[
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.bankTitle)),
+        body: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                key: const Key('bank-form'),
+                padding: const EdgeInsets.fromLTRB(
+                  EntryMetrics.padding,
+                  EntryMetrics.padding,
+                  EntryMetrics.padding,
+                  EntryMetrics.sectionGap,
+                ),
+                children: [
+                  if (firstTime) ...[
+                    EntryStepPill(l10n.onboardingStepOf(3, 3)),
+                    const SizedBox(height: 12),
+                  ],
                   Text(
-                    l10n.onboardingStepOf(3, 3),
-                    style: theme.textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 4),
-                ],
-                Text(l10n.bankIntro, style: theme.textTheme.bodyLarge),
-                if (saved != null) ...[
-                  const SizedBox(height: 16),
-                  Card(
-                    key: const Key('bank-saved'),
-                    child: ListTile(
-                      leading: const Icon(Icons.account_balance, size: 32),
-                      title: Text(
-                        l10n.bankSaved(saved.accountNumberMasked, saved.ifsc),
-                      ),
-                      subtitle: Text(l10n.bankReplaceHint),
+                    l10n.bankIntro,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: EntryColors.inkSecondary,
                     ),
                   ),
+                  if (saved != null) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      key: const Key('bank-saved'),
+                      color: EntryColors.mint,
+                      elevation: 0,
+                      margin: EdgeInsets.zero,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        leading: const Icon(
+                          Icons.account_balance,
+                          size: 32,
+                          color: EntryColors.brandGreen,
+                        ),
+                        title: Text(
+                          l10n.bankSaved(saved.accountNumberMasked, saved.ifsc),
+                        ),
+                        subtitle: Text(l10n.bankReplaceHint),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: EntryMetrics.sectionGap),
+                  TextField(
+                    key: const Key('bank-holder'),
+                    controller: _holder,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      labelText: l10n.bankHolderName,
+                      helperText: l10n.bankHolderHelp,
+                      helperMaxLines: 3,
+                      errorText: _error(l10n, BankField.holderName),
+                    ),
+                    onChanged: (_) => _clear(BankField.holderName),
+                  ),
+                  const SizedBox(height: 16),
+                  SensitiveNumberField(
+                    fieldKey: const Key('bank-account'),
+                    controller: _account,
+                    label: l10n.bankAccountNumber,
+                    masked: Masking.accountNumber,
+                    maskedHelper: l10n.numberMaskedHelper,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(18),
+                    ],
+                    errorText: _error(l10n, BankField.accountNumber),
+                    onChanged: (_) => _clear(BankField.accountNumber),
+                  ),
+                  const SizedBox(height: 16),
+                  SensitiveNumberField(
+                    fieldKey: const Key('bank-account-confirm'),
+                    controller: _confirm,
+                    label: l10n.bankConfirmAccountNumber,
+                    masked: Masking.accountNumber,
+                    maskedHelper: l10n.numberMaskedHelper,
+                    allowPaste: false,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(18),
+                    ],
+                    errorText: _error(l10n, BankField.confirmAccountNumber),
+                    onChanged: (_) => _clear(BankField.confirmAccountNumber),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const Key('bank-ifsc'),
+                    controller: _ifsc,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [
+                      const UpperCaseTextFormatter(),
+                      FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
+                      LengthLimitingTextInputFormatter(11),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: l10n.bankIfsc,
+                      hintText: l10n.bankIfscHint,
+                      errorText: _error(l10n, BankField.ifsc),
+                    ),
+                    onChanged: (_) => _clear(BankField.ifsc),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const Key('bank-upi'),
+                    controller: _upi,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      labelText: l10n.bankUpi,
+                      hintText: l10n.bankUpiHint,
+                      errorText: _error(l10n, BankField.upiId),
+                    ),
+                    onChanged: (_) => _clear(BankField.upiId),
+                  ),
                 ],
-                const SizedBox(height: 16),
-                TextField(
-                  key: const Key('bank-holder'),
-                  controller: _holder,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    labelText: l10n.bankHolderName,
-                    helperText: l10n.bankHolderHelp,
-                    helperMaxLines: 3,
-                    errorText: _error(l10n, BankField.holderName),
-                  ),
-                  onChanged: (_) => _clear(BankField.holderName),
-                ),
-                const SizedBox(height: 16),
-                SensitiveNumberField(
-                  fieldKey: const Key('bank-account'),
-                  controller: _account,
-                  label: l10n.bankAccountNumber,
-                  masked: Masking.accountNumber,
-                  maskedHelper: l10n.numberMaskedHelper,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(18),
-                  ],
-                  errorText: _error(l10n, BankField.accountNumber),
-                  onChanged: (_) => _clear(BankField.accountNumber),
-                ),
-                const SizedBox(height: 16),
-                SensitiveNumberField(
-                  fieldKey: const Key('bank-account-confirm'),
-                  controller: _confirm,
-                  label: l10n.bankConfirmAccountNumber,
-                  masked: Masking.accountNumber,
-                  maskedHelper: l10n.numberMaskedHelper,
-                  allowPaste: false,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(18),
-                  ],
-                  errorText: _error(l10n, BankField.confirmAccountNumber),
-                  onChanged: (_) => _clear(BankField.confirmAccountNumber),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  key: const Key('bank-ifsc'),
-                  controller: _ifsc,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  textCapitalization: TextCapitalization.characters,
-                  inputFormatters: [
-                    const UpperCaseTextFormatter(),
-                    FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')),
-                    LengthLimitingTextInputFormatter(11),
-                  ],
-                  decoration: InputDecoration(
-                    labelText: l10n.bankIfsc,
-                    hintText: l10n.bankIfscHint,
-                    errorText: _error(l10n, BankField.ifsc),
-                  ),
-                  onChanged: (_) => _clear(BankField.ifsc),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  key: const Key('bank-upi'),
-                  controller: _upi,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    labelText: l10n.bankUpi,
-                    hintText: l10n.bankUpiHint,
-                    errorText: _error(l10n, BankField.upiId),
-                  ),
-                  onChanged: (_) => _clear(BankField.upiId),
-                ),
-              ],
+              ),
             ),
-          ),
-          PrimaryActionBar(
-            buttonKey: const Key('bank-save'),
-            label: l10n.bankSave,
-            busy: state.submitting,
-            onPressed: _save,
-            errorKey: const Key('bank-error'),
-            error: state.error == null
-                ? null
-                : onboardingErrorText(context, state.error!),
-          ),
-        ],
+            PrimaryActionBar(
+              buttonKey: const Key('bank-save'),
+              label: l10n.bankSave,
+              busy: state.submitting,
+              onPressed: _save,
+              errorKey: const Key('bank-error'),
+              error: state.error == null
+                  ? null
+                  : onboardingErrorText(context, state.error!),
+            ),
+          ],
+        ),
       ),
     );
   }

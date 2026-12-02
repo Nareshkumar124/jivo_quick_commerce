@@ -80,5 +80,23 @@ class FakeAppConfigRepository implements AppConfigRepository {
       'max_batch': 50,
     },
     'feature_flags': <String, bool>{},
+    // Customer Home texts (schema 2026-12-02, `home` is required); null
+    // means the customer app's own text. The rider app ignores them.
+    'home': <String, Object?>{
+      for (final key in const [
+        'headline',
+        'search_hint',
+        'refer_eyebrow',
+        'refer_title',
+        'refer_subtitle',
+        'refer_button',
+        'your_usual_label',
+        'all_products_title',
+        'trust_delivery',
+        'trust_tracking',
+        'trust_cod',
+      ])
+        key: null,
+    },
   };
 }

@@ -7,6 +7,7 @@ import '../../../app/routes.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/primary_action_bar.dart';
 import '../../../shared/widgets/sensitive_number_field.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../domain/image_picking.dart';
 import '../domain/kyc_document.dart';
 import '../domain/masking.dart';
@@ -178,23 +179,48 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen> {
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(EntryMetrics.padding),
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: ColoredBox(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    child: CapturePreview(bytes: state.image!.bytes),
+                EntryCard(
+                  padding: const EdgeInsets.all(12),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(
+                      EntryMetrics.buttonRadius,
+                    ),
+                    child: ColoredBox(
+                      color: EntryColors.page,
+                      child: CapturePreview(bytes: state.image!.bytes),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.captureReady,
-                  key: const Key('capture-ready'),
-                  style: theme.textTheme.bodyMedium,
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle,
+                      size: 20,
+                      color: EntryColors.brandGreen,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        l10n.captureReady,
+                        key: const Key('capture-ready'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: EntryColors.brandGreen,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
-                Text(l10n.captureCheck, style: theme.textTheme.bodyLarge),
+                Text(
+                  l10n.captureCheck,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: EntryColors.ink,
+                  ),
+                ),
                 if (_type.hasNumber) ...[
                   const SizedBox(height: 16),
                   Builder(
@@ -231,7 +257,8 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen> {
           if (uploading)
             LinearProgressIndicator(
               key: const Key('capture-upload-progress'),
-              minHeight: 4,
+              minHeight: 6,
+              backgroundColor: EntryColors.mint,
               value: (state.uploadPercent ?? 0) / 100,
             ),
           PrimaryActionBar(
@@ -260,9 +287,11 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen> {
       ),
     };
 
-    return Scaffold(
-      appBar: AppBar(title: Text(documentName(l10n, _type))),
-      body: body,
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(documentName(l10n, _type))),
+        body: body,
+      ),
     );
   }
 }
@@ -294,18 +323,37 @@ class _ChooseSource extends StatelessWidget {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(EntryMetrics.padding),
             children: [
-              Icon(
-                type.isSelfie ? Icons.face : Icons.document_scanner_outlined,
-                size: 96,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                type.isSelfie ? l10n.captureHintPhoto : l10n.captureHintCard,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium,
+              EntryCard(
+                padding: const EdgeInsets.all(EntryMetrics.sectionGap),
+                child: Column(
+                  children: [
+                    EntryIconBadge(
+                      icon: type.isSelfie
+                          ? Icons.face
+                          : Icons.document_scanner_outlined,
+                      size: 128,
+                      background: type.isSelfie
+                          ? EntryColors.mint
+                          : EntryColors.aqua,
+                      foreground: type.isSelfie
+                          ? EntryColors.brandGreen
+                          : EntryColors.teal,
+                    ),
+                    const SizedBox(height: EntryMetrics.sectionGap),
+                    Text(
+                      type.isSelfie
+                          ? l10n.captureHintPhoto
+                          : l10n.captureHintCard,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: EntryColors.ink,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

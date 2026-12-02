@@ -15,7 +15,6 @@ import '../../../shared/errors/rider_error_codes.dart';
 import '../../../shared/widgets/offline_banner.dart';
 import '../../../shared/widgets/primary_action_bar.dart';
 import '../../../shared/widgets/sensitive_number_field.dart';
-import '../../launch/presentation/blocking_message.dart';
 import '../../launch/presentation/launch_controller.dart';
 import '../data/fake_task_backend.dart';
 import '../domain/rider_task.dart';
@@ -27,6 +26,7 @@ import 'navigation_panel.dart';
 import 'task_flow_controller.dart';
 import 'task_map_section.dart';
 import 'task_providers.dart';
+import 'task_style.dart';
 import 'task_text.dart';
 
 /// The current task, one step per screen (04 §2.5–§2.6, screens 10–14). The
@@ -44,6 +44,7 @@ class TaskScreen extends ConsumerWidget {
     if (state.notice == TaskNotice.unassigned) {
       return _EndScreen(
         icon: Icons.swap_horiz,
+        tone: TaskEndTone.warning,
         title: l10n.taskUnassignedTitle,
         body: l10n.taskUnassignedBody,
         onDone: controller.finish,
@@ -65,6 +66,7 @@ class TaskScreen extends ConsumerWidget {
       ),
       TaskStatus.delivered => _EndScreen(
         icon: Icons.check_circle,
+        tone: TaskEndTone.success,
         title: l10n.taskDeliveredTitle,
         // Earned (`earnings.total`) once DELIVERED; else the estimate.
         body: switch (task.earningsTotal ?? task.payout) {
@@ -82,6 +84,7 @@ class TaskScreen extends ConsumerWidget {
       ),
       TaskStatus.cancelled => _EndScreen(
         icon: Icons.cancel_outlined,
+        tone: TaskEndTone.danger,
         title: l10n.taskCancelledTitle,
         body: l10n.taskCancelledBody,
         onDone: controller.finish,
@@ -132,49 +135,67 @@ class TaskStepScaffold extends ConsumerWidget {
       child: ListView(
         key: const Key('task-list'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(
+          TaskSpace.pad,
+          16,
+          TaskSpace.pad,
+          TaskSpace.section,
+        ),
         children: [
-          Text(
-            l10n.taskOrderNumber(task.orderNumber),
-            key: const Key('task-order-number'),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TaskPill(
+              background: TaskPalette.mint,
+              foreground: TaskPalette.deep,
+              child: Text(
+                l10n.taskOrderNumber(task.orderNumber),
+                key: const Key('task-order-number'),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           ...content,
           const _DevTaskTools(),
         ],
       ),
     );
+    final bar = TaskActionSheet(
+      child: PrimaryActionRetry(retrying: offline, child: actions),
+    );
     return PopScope(
       canPop: false,
-      child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title: Text(title, key: const Key('task-title')),
-          actions: [
-            IconButton(
-              key: const Key('task-refresh'),
-              tooltip: l10n.taskRefresh,
-              onPressed: controller.load,
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            if (offline)
-              OfflineBanner(
-                key: const Key('task-offline-banner'),
-                message: l10n.taskOfflineBanner,
+      child: TaskThemed(
+        child: Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            toolbarHeight: 64,
+            title: Text(title, key: const Key('task-title')),
+            actions: [
+              IconButton(
+                key: const Key('task-refresh'),
+                tooltip: l10n.taskRefresh,
+                onPressed: controller.load,
+                icon: const Icon(Icons.refresh),
               ),
-            Expanded(child: list),
-            if (bottomInBody)
-              PrimaryActionRetry(retrying: offline, child: actions),
-          ],
+            ],
+          ),
+          body: Column(
+            children: [
+              if (offline)
+                OfflineBanner(
+                  key: const Key('task-offline-banner'),
+                  message: l10n.taskOfflineBanner,
+                ),
+              Expanded(child: list),
+              if (bottomInBody) bar,
+            ],
+          ),
+          bottomNavigationBar: bottomInBody ? null : bar,
         ),
-        bottomNavigationBar: bottomInBody
-            ? null
-            : PrimaryActionRetry(retrying: offline, child: actions),
       ),
     );
   }
@@ -385,9 +406,15 @@ class _PickupStepState extends ConsumerState<_PickupStep> {
       bottomInBody: true,
       content: [
         StoreStatusBanner(progress: task.storeProgress),
-        const SizedBox(height: 16),
-        Text(l10n.pickupCodeHelp, style: theme.textTheme.bodyLarge),
-        const SizedBox(height: 8),
+        const SizedBox(height: TaskSpace.section),
+        Text(
+          l10n.pickupCodeHelp,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: TaskPalette.text,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 12),
         if (fieldMessage != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -413,9 +440,10 @@ class _PickupStepState extends ConsumerState<_PickupStep> {
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 32,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
               fontFamily: 'monospace',
               letterSpacing: 8,
+              color: TaskPalette.text,
             ),
             inputFormatters: [
               const UpperCaseTextFormatter(),
@@ -440,45 +468,97 @@ class _PickupStepState extends ConsumerState<_PickupStep> {
           section: 'pickup',
         ),
         const SizedBox(height: 16),
-        Text(
-          l10n.pickupCheckBag(task.items.length),
-          style: theme.textTheme.titleMedium,
-        ),
-        for (final item in task.items)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 56,
-                  child: Text(
-                    '${item.quantity} ×',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
+        Container(
+          padding: const EdgeInsets.fromLTRB(
+            TaskSpace.pad,
+            16,
+            TaskSpace.pad,
+            8,
+          ),
+          decoration: taskCardDecoration(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const TaskIconBadge(
+                    icon: Icons.shopping_bag_outlined,
+                    size: 40,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l10n.pickupCheckBag(task.items.length),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: TaskPalette.text,
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: Column(
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (final (index, item) in task.items.indexed) ...[
+                if (index > 0)
+                  const Divider(height: 1, color: Color(0xFFE3EAE4)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.name, style: const TextStyle(fontSize: 18)),
-                      if (item.unit != null)
-                        Text(
-                          item.unit!,
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: colors.textSecondary,
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 56),
+                        margin: const EdgeInsetsDirectional.only(end: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: TaskPalette.mint,
+                          borderRadius: BorderRadius.circular(
+                            TaskRadius.button,
                           ),
                         ),
+                        child: Text(
+                          '${item.quantity} ×',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: TaskPalette.deep,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                color: TaskPalette.text,
+                              ),
+                            ),
+                            if (item.unit != null)
+                              Text(
+                                item.unit!,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ],
-            ),
+            ],
           ),
+        ),
       ],
       actions: actions,
     );
@@ -505,20 +585,29 @@ class _PickupLocked extends ConsumerWidget {
       content: [
         Container(
           key: const Key('pickup-locked'),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.errorContainer,
-            borderRadius: BorderRadius.circular(12),
+          padding: const EdgeInsets.all(TaskSpace.pad),
+          decoration: taskCardDecoration(
+            color: TaskPalette.peach,
+            shadow: false,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.lock_outline, size: 28),
-              const SizedBox(width: 12),
+              const TaskIconBadge(
+                icon: Icons.lock_outline,
+                size: 44,
+                background: TaskPalette.card,
+                foreground: TaskPalette.dangerText,
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Text(
                   l10n.pickupCodeLocked,
-                  style: const TextStyle(fontSize: 18),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: TaskPalette.text,
+                  ),
                 ),
               ),
             ],
@@ -555,11 +644,27 @@ class _GoToCustomerStep extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final reason = await showModalBottomSheet<String>(
       context: context,
+      backgroundColor: TaskPalette.card,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(TaskRadius.card),
+        ),
+      ),
       builder: (sheet) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(title: Text(l10n.arrivedOverrideTitle)),
+            ListTile(
+              title: Text(
+                l10n.arrivedOverrideTitle,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: TaskPalette.text,
+                ),
+              ),
+            ),
             for (final (key, text) in [
               ('PIN_WRONG', l10n.arrivedOverridePinWrong),
               ('GATE_OR_LOBBY', l10n.arrivedOverrideGate),
@@ -592,6 +697,41 @@ class _GoToCustomerStep extends ConsumerWidget {
       title: l10n.taskGoToCustomerTitle,
       content: [
         NavigationPanel(task: task),
+        // The cash to collect comes before the address card so the notice
+        // and the amount stay on screen above the action bar.
+        if (task.isCod) ...[
+          CodAmountChangedNotice(task: task),
+          Container(
+            key: const Key('cod-banner'),
+            margin: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.all(16),
+            decoration: taskCodDecoration(),
+            child: Row(
+              children: [
+                const TaskIconBadge(
+                  icon: Icons.payments,
+                  size: 44,
+                  background: TaskPalette.card,
+                  foreground: TaskPalette.onYellow,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    switch (codAmountText(task)) {
+                      final amount? => l10n.taskCollectCash(amount),
+                      null => l10n.codAmountMissing,
+                    },
+                    style: const TextStyle(
+                      fontSize: 22,
+                      color: TaskPalette.onYellow,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (customer != null)
           _PlaceCard(
             icon: Icons.person_pin_circle,
@@ -610,26 +750,6 @@ class _GoToCustomerStep extends ConsumerWidget {
                 l10n.taskInstructions(customer.instructions!),
             ],
           ),
-        if (task.isCod) ...[
-          CodAmountChangedNotice(task: task),
-          Container(
-            key: const Key('cod-banner'),
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.all(16),
-            decoration: riderCodDecoration(context),
-            child: Text(
-              switch (codAmountText(task)) {
-                final amount? => l10n.taskCollectCash(amount),
-                null => l10n.codAmountMissing,
-              },
-              style: TextStyle(
-                fontSize: 22,
-                color: RiderColors.of(context).codText,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
       ],
       actions: PrimaryActionBar(
         // Navigate and Call in the sticky quick row (RD-07).
@@ -693,23 +813,31 @@ class _ReturnStep extends ConsumerWidget {
       content: [
         Container(
           key: const Key('return-notice'),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: RiderColors.of(context).neutralContainer,
-            borderRadius: BorderRadius.circular(12),
+          padding: const EdgeInsets.all(TaskSpace.pad),
+          decoration: taskCardDecoration(
+            color: TaskPalette.peach,
+            shadow: false,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.assignment_return, size: 28),
-              const SizedBox(width: 12),
+              const TaskIconBadge(
+                icon: Icons.assignment_return,
+                size: 44,
+                background: TaskPalette.card,
+                foreground: TaskPalette.dangerText,
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       l10n.taskReturnBody,
-                      style: const TextStyle(fontSize: 18),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        color: TaskPalette.text,
+                      ),
                     ),
                     // Just at the door with a COD amount (fail-and-return.md
                     // §2): say so plainly.
@@ -720,7 +848,8 @@ class _ReturnStep extends ConsumerWidget {
                         key: const Key('return-no-cash'),
                         style: const TextStyle(
                           fontSize: 18,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
+                          color: TaskPalette.dangerText,
                         ),
                       ),
                     ],
@@ -746,7 +875,10 @@ class _ReturnStep extends ConsumerWidget {
         Text(
           l10n.taskReturnWaiting,
           key: const Key('return-waiting'),
-          style: const TextStyle(fontSize: 16),
+          style: const TextStyle(
+            fontSize: 16,
+            color: TaskPalette.textSecondary,
+          ),
         ),
       ],
       actions: PrimaryActionBar(
@@ -783,33 +915,32 @@ class _UnconfirmedScreen extends ConsumerWidget {
     final phone = ref.watch(launchControllerProvider).config?.support.phone;
     return PopScope(
       canPop: false,
-      child: Scaffold(
-        body: BlockingMessage(
-          icon: Icons.help_outline,
-          title: l10n.taskUnconfirmedTitle,
-          body: l10n.taskUnconfirmedBody,
-          actions: [
-            FilledButton(
-              key: const Key('task-check'),
-              onPressed: state.refreshing ? null : controller.load,
-              child: Text(l10n.taskCheckStatus),
+      child: TaskEndView(
+        icon: Icons.help_outline,
+        tone: TaskEndTone.warning,
+        title: l10n.taskUnconfirmedTitle,
+        body: l10n.taskUnconfirmedBody,
+        actions: [
+          FilledButton(
+            key: const Key('task-check'),
+            onPressed: state.refreshing ? null : controller.load,
+            child: Text(l10n.taskCheckStatus),
+          ),
+          if (phone != null && phone.trim().isNotEmpty)
+            OutlinedButton.icon(
+              key: const Key('call-support'),
+              onPressed: () => ref
+                  .read(urlOpenerProvider)
+                  .open(Uri(scheme: 'tel', path: phone)),
+              icon: const Icon(Icons.call),
+              label: Text(l10n.callSupport),
             ),
-            if (phone != null && phone.trim().isNotEmpty)
-              OutlinedButton.icon(
-                key: const Key('call-support'),
-                onPressed: () => ref
-                    .read(urlOpenerProvider)
-                    .open(Uri(scheme: 'tel', path: phone)),
-                icon: const Icon(Icons.call),
-                label: Text(l10n.callSupport),
-              ),
-            TextButton(
-              key: const Key('task-done'),
-              onPressed: controller.finish,
-              child: Text(l10n.taskBackToOrders),
-            ),
-          ],
-        ),
+          TextButton(
+            key: const Key('task-done'),
+            onPressed: controller.finish,
+            child: Text(l10n.taskBackToOrders),
+          ),
+        ],
       ),
     );
   }
@@ -822,6 +953,7 @@ class _EndScreen extends StatelessWidget {
     required this.body,
     required this.onDone,
     this.doneLabel,
+    this.tone = TaskEndTone.neutral,
   });
 
   final IconData icon;
@@ -829,23 +961,23 @@ class _EndScreen extends StatelessWidget {
   final String body;
   final VoidCallback onDone;
   final String? doneLabel;
+  final TaskEndTone tone;
 
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: false,
-    child: Scaffold(
-      body: BlockingMessage(
-        icon: icon,
-        title: title,
-        body: body,
-        actions: [
-          FilledButton(
-            key: const Key('task-done'),
-            onPressed: onDone,
-            child: Text(doneLabel ?? AppLocalizations.of(context).done),
-          ),
-        ],
-      ),
+    child: TaskEndView(
+      icon: icon,
+      title: title,
+      body: body,
+      tone: tone,
+      actions: [
+        FilledButton(
+          key: const Key('task-done'),
+          onPressed: onDone,
+          child: Text(doneLabel ?? AppLocalizations.of(context).done),
+        ),
+      ],
     ),
   );
 }
@@ -865,36 +997,43 @@ class _PlaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = RiderColors.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 28, color: colors.textPrimary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                    ),
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(TaskSpace.pad),
+      decoration: taskCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              TaskIconBadge(icon: icon),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: TaskPalette.text,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (final line in lines)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(line, style: const TextStyle(fontSize: 18)),
               ),
-          ],
-        ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final line in lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                line,
+                style: const TextStyle(
+                  fontSize: 18,
+                  color: TaskPalette.text,
+                  height: 1.3,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -925,7 +1064,10 @@ class CantDeliverLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextButton.icon(
     key: const Key('task-cant-deliver'),
-    style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+    style: TextButton.styleFrom(
+      minimumSize: const Size.fromHeight(48),
+      foregroundColor: TaskPalette.dangerText,
+    ),
     onPressed: onPressed,
     icon: const Icon(Icons.report),
     label: Text(AppLocalizations.of(context).taskCantDeliver),
@@ -942,30 +1084,41 @@ class StoreStatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colors = RiderColors.of(context);
     final ready = progress != StoreOrderProgress.packing;
-    final (bg, fg) = ready
-        ? (colors.onlineBg, colors.onlineFg)
-        : (colors.neutralContainer, colors.textPrimary);
+    final (bg, fg, badgeBg, badgeFg) = ready
+        ? (
+            TaskPalette.brand,
+            Colors.white,
+            TaskPalette.yellow,
+            TaskPalette.onYellow,
+          )
+        : (
+            TaskPalette.cream,
+            TaskPalette.onYellow,
+            TaskPalette.card,
+            TaskPalette.onYellow,
+          );
     return Semantics(
       liveRegion: true,
       child: Container(
         key: const Key('task-store-progress'),
         margin: const EdgeInsets.only(top: 8),
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.all(16),
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(TaskRadius.card),
+          boxShadow: ready ? taskShadow : null,
         ),
         child: Row(
           children: [
-            Icon(
-              ready ? Icons.inventory_2 : Icons.hourglass_top,
-              size: 28,
-              color: fg,
+            TaskIconBadge(
+              icon: ready ? Icons.inventory_2 : Icons.hourglass_top,
+              size: 44,
+              background: badgeBg,
+              foreground: badgeFg,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
               child: Text(
                 ready ? l10n.taskOrderReady : l10n.taskOrderPacking,

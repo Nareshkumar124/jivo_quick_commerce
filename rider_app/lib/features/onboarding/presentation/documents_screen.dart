@@ -6,6 +6,7 @@ import 'package:jivo_core/jivo_core.dart';
 import '../../../app/routes.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../../../shared/widgets/primary_action_bar.dart';
 import '../../launch/presentation/blocking_message.dart';
 import '../domain/kyc_document.dart';
@@ -100,20 +101,24 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
           profile.rejectedDocuments.isEmpty;
       body = ListView(
         key: const Key('documents-list'),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(
+          EntryMetrics.padding,
+          EntryMetrics.padding,
+          EntryMetrics.padding,
+          EntryMetrics.sectionGap,
+        ),
         children: [
           if (firstTime) ...[
-            Text(
-              l10n.onboardingStepOf(2, 3),
-              style: theme.textTheme.labelLarge,
-            ),
-            const SizedBox(height: 4),
+            EntryStepPill(l10n.onboardingStepOf(2, 3)),
+            const SizedBox(height: 12),
           ],
           Text(
             widget.fromProfile
                 ? l10n.documentsProfileIntro
                 : l10n.documentsIntro,
-            style: theme.textTheme.bodyLarge,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: EntryColors.inkSecondary,
+            ),
           ),
           if (widget.fromProfile && !profile.documentsComplete) ...[
             const SizedBox(height: 12),
@@ -148,10 +153,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.documentsTitle)),
-      body: body,
-      bottomNavigationBar: widget.fromProfile ? null : bottom,
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.documentsTitle)),
+        body: body,
+        bottomNavigationBar: widget.fromProfile ? null : bottom,
+      ),
     );
   }
 }
@@ -195,11 +202,21 @@ class _DocumentTile extends StatelessWidget {
     final statusLabel = documentStatusLabel(l10n, status);
     final name = documentName(l10n, type);
 
+    final (tint, ink) = switch (type) {
+      KycDocumentType.photo => (EntryColors.mint, EntryColors.brandGreen),
+      KycDocumentType.aadhaarFront ||
+      KycDocumentType.aadhaarBack => (EntryColors.aqua, EntryColors.teal),
+      KycDocumentType.pan => (EntryColors.cream, EntryColors.onYellow),
+      KycDocumentType.drivingLicence => (EntryColors.blue, EntryColors.ink),
+      KycDocumentType.vehicleRc => (EntryColors.peach, EntryColors.ink),
+    };
+
     return Card(
       key: Key('doc-${type.wireValue}'),
+      margin: const EdgeInsets.only(bottom: 12),
       shape: status == DocumentReviewStatus.rejected
           ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(EntryMetrics.cardRadius),
               side: BorderSide(color: scheme.error, width: 2),
             )
           : null,
@@ -208,7 +225,7 @@ class _DocumentTile extends StatelessWidget {
         label: '$name, $statusLabel',
         excludeSemantics: true,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(EntryMetrics.cardRadius),
           onTap: canOpen ? onOpen : null,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 80),
@@ -216,13 +233,24 @@ class _DocumentTile extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(_icon(type), size: 36, color: scheme.primary),
+                  EntryIconBadge(
+                    icon: _icon(type),
+                    size: 52,
+                    background: tint,
+                    foreground: ink,
+                  ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(name, style: theme.textTheme.titleMedium),
+                        Text(
+                          name,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: EntryColors.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,10 +307,10 @@ class _AttentionBanner extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       key: const Key('documents-attention'),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: scheme.errorContainer,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(EntryMetrics.buttonRadius),
       ),
       child: Row(
         children: [

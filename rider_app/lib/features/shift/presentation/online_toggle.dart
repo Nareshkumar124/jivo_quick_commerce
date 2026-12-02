@@ -18,6 +18,7 @@ import '../../task/domain/task_rules.dart';
 import '../../task/domain/task_status.dart';
 import '../../task/presentation/task_flow_controller.dart';
 import '../../task/presentation/task_providers.dart';
+import '../../../shared/widgets/rider_ui.dart';
 import '../domain/today_summary.dart';
 import 'connection_providers.dart';
 import 'home_providers.dart';
@@ -73,11 +74,8 @@ class ShiftStatusCard extends ConsumerWidget {
     if (!state.synced) {
       return Container(
         key: const Key('shift-card-loading'),
-        height: 72,
-        decoration: BoxDecoration(
-          color: colors.neutralContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
+        height: 96,
+        decoration: colors.heroDecoration(),
       );
     }
 
@@ -92,75 +90,108 @@ class ShiftStatusCard extends ConsumerWidget {
         state.isOnline && ref.watch(riderConnectionLostProvider);
     final store = summary?.homeStoreName;
 
+    // Redesign: a deep-green hero card; the attention states keep the cream
+    // COD look so their meaning stays (RD-05).
     final BoxDecoration decoration;
     final Widget leading;
     final String title;
     final String body;
+    var onDark = true;
     if (autoOffline) {
-      decoration = colors.codDecoration();
-      leading = Icon(Icons.location_off, color: colors.codBorder, size: 24);
+      onDark = false;
+      decoration = colors.codDecoration(radius: RiderShape.cardRadius);
+      leading = RiderIconWell(
+        icon: Icons.location_off,
+        background: colors.cream,
+        foreground: colors.codBorder,
+      );
       title = l10n.shiftAutoOfflineTitle;
       body = byOps ? l10n.shiftEndedByOpsBody : l10n.shiftAutoOfflineBody;
     } else if (noConnection) {
-      decoration = colors.codDecoration();
-      leading = Icon(Icons.wifi_off, color: colors.codBorder, size: 24);
+      onDark = false;
+      decoration = colors.codDecoration(radius: RiderShape.cardRadius);
+      leading = RiderIconWell(
+        icon: Icons.wifi_off,
+        background: colors.cream,
+        foreground: colors.codBorder,
+      );
       title = l10n.shiftOnlineNoInternetTitle;
       body = l10n.shiftOnlineNoInternetBody;
     } else if (prepaidOnly) {
-      decoration = colors.codDecoration();
-      leading = _Dot(color: colors.codBorder, filled: true);
+      onDark = false;
+      decoration = colors.codDecoration(radius: RiderShape.cardRadius);
+      leading = RiderIconWell(
+        icon: Icons.two_wheeler,
+        background: colors.cream,
+        foreground: colors.codBorder,
+      );
       title = l10n.shiftOnlinePrepaidTitle;
       body = l10n.shiftOnlinePrepaidBody;
     } else if (online) {
-      decoration = BoxDecoration(
-        color: colors.surface,
-        border: Border.all(
-          color: colors.onlineBg,
-          width: RiderColors.borderWidth,
-        ),
-        borderRadius: BorderRadius.circular(12),
+      decoration = colors.heroDecoration();
+      leading = RiderIconWell(
+        icon: Icons.two_wheeler,
+        background: colors.mint,
+        foreground: colors.brandGreen,
       );
-      leading = _Dot(color: colors.onlineBg, filled: true);
       title = l10n.shiftOnlineTitle;
       body = store == null
           ? l10n.shiftOnlineBody
           : l10n.shiftOnlineBodyStore(store);
     } else {
-      decoration = BoxDecoration(
-        color: colors.neutralContainer,
-        borderRadius: BorderRadius.circular(12),
+      decoration = colors.heroDecoration();
+      leading = RiderIconWell(
+        icon: Icons.power_settings_new,
+        background: Colors.white.withValues(alpha: 0.14),
+        foreground: Colors.white,
       );
-      leading = _Dot(color: colors.textSecondary, filled: false);
       title = l10n.shiftOfflineTitle;
       body = l10n.shiftOfflineBody;
     }
+    final titleColor = onDark ? Colors.white : colors.textPrimary;
+    final bodyColor = onDark ? colors.onDeepMuted : colors.textPrimary;
 
     return Container(
       key: const Key('shift-card'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(RiderShape.screenPadding),
       decoration: decoration,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: ExcludeSemantics(child: leading),
-          ),
-          const SizedBox(width: 12),
+          leading,
+          const SizedBox(width: 14),
           Expanded(
             child: Semantics(
               liveRegion: true,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    key: const Key('shift-status'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: colors.textPrimary,
-                    ),
+                  Row(
+                    children: [
+                      if (onDark) ...[
+                        ExcludeSemantics(
+                          child: _Dot(
+                            color: online
+                                ? const Color(0xFF6EE7A0)
+                                : colors.onDeepMuted,
+                            filled: online,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: Text(
+                          title,
+                          key: const Key('shift-status'),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: titleColor,
+                            fontSize: 20,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     body,
                     key: const Key('shift-status-body'),
@@ -171,8 +202,9 @@ class ShiftStatusCard extends ConsumerWidget {
                     overflow: autoOffline || noConnection
                         ? null
                         : TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: colors.textPrimary,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: bodyColor,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -202,7 +234,6 @@ class _Dot extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: 12,
     height: 12,
-    margin: const EdgeInsets.only(top: 4),
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       color: filled ? color : null,
@@ -414,31 +445,31 @@ class _GuardCardState extends ConsumerState<GuardCard> {
 
     return Semantics(
       liveRegion: true,
-      // A non-uniform border can't take a radius, so the card is clipped.
       child: Padding(
-        padding: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(top: 12),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(RiderShape.cardRadius),
           child: Container(
             key: const Key('shift-problem'),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              border: Border(
-                left: BorderSide(color: colors.danger, width: 2),
-                top: BorderSide(color: colors.neutralContainer),
-                right: BorderSide(color: colors.neutralContainer),
-                bottom: BorderSide(color: colors.neutralContainer),
+            decoration: colors.cardDecoration().copyWith(
+              border: Border.all(
+                color: colors.danger,
+                width: RiderColors.borderWidth,
               ),
             ),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(RiderShape.screenPadding),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, color: colors.danger, size: 24),
-                    const SizedBox(width: 12),
+                    RiderIconWell(
+                      icon: icon,
+                      background: colors.peach,
+                      foreground: colors.danger,
+                    ),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -519,9 +550,15 @@ class OnlineControl extends ConsumerWidget {
     final colors = RiderColors.of(context);
     final state = ref.watch(shiftControllerProvider);
     const minimumSize = Size.fromHeight(kRiderOnlineControlHeight);
-    const label = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    const label = TextStyle(
+      fontFamily: riderFontFamily,
+      fontSize: 22,
+      fontWeight: FontWeight.w800,
+    );
+    // Redesign: the control sits on the deep-green bottom bar. "Go online"
+    // is the yellow key action; "Go offline" a white outline on the green.
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(RiderShape.buttonRadius),
     );
 
     Widget spinner(Color color) => SizedBox.square(
@@ -534,8 +571,8 @@ class OnlineControl extends ConsumerWidget {
         key: const Key('shift-toggle-loading'),
         height: kRiderOnlineControlHeight,
         decoration: BoxDecoration(
-          color: colors.neutralContainer,
-          borderRadius: BorderRadius.circular(12),
+          color: Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(RiderShape.buttonRadius),
         ),
       );
     }
@@ -549,16 +586,17 @@ class OnlineControl extends ConsumerWidget {
           minimumSize: minimumSize,
           textStyle: label,
           shape: shape,
-          backgroundColor: colors.surface,
-          foregroundColor: colors.textPrimary,
-          side: BorderSide(
-            color: colors.textPrimary,
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          disabledForegroundColor: colors.onDeepMuted,
+          side: const BorderSide(
+            color: Colors.white,
             width: RiderColors.borderWidth,
           ),
         ),
         onPressed: busy ? null : () => goOfflineFromHome(ref),
         icon: busy
-            ? spinner(colors.textPrimary)
+            ? spinner(Colors.white)
             : const Icon(Icons.power_off, size: 28),
         label: Text(busy ? l10n.shiftGoingOffline : l10n.shiftGoOffline),
       );
@@ -573,16 +611,17 @@ class OnlineControl extends ConsumerWidget {
         minimumSize: minimumSize,
         textStyle: label,
         shape: shape,
-        backgroundColor: colors.onlineBg,
-        foregroundColor: colors.onlineFg,
-        disabledBackgroundColor: colors.onlineBg.withValues(
-          alpha: busy ? 1 : 0.38,
-        ),
-        disabledForegroundColor: colors.onlineFg,
+        backgroundColor: colors.yellow,
+        foregroundColor: colors.onYellow,
+        // Busy keeps the yellow; blocked is a dim white-on-green slab.
+        disabledBackgroundColor: busy
+            ? colors.yellow
+            : Colors.white.withValues(alpha: 0.16),
+        disabledForegroundColor: busy ? colors.onYellow : colors.onDeepMuted,
       ),
       onPressed: busy || blocked ? null : () => goOnlineFromHome(ref, l10n),
       icon: busy
-          ? spinner(colors.onlineFg)
+          ? spinner(colors.onYellow)
           : const Icon(Icons.power_settings_new, size: 28),
       label: Text(busy ? l10n.shiftGoingOnline : l10n.shiftGoOnline),
     );
@@ -627,16 +666,18 @@ class CurrentTaskCard extends ConsumerWidget {
       child: Container(
         key: const Key('current-task-card'),
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.textPrimary, width: 1),
-        ),
+        decoration: colors.cardDecoration(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
+                RiderIconWell(
+                  icon: Icons.two_wheeler,
+                  background: colors.mint,
+                  foreground: colors.brandGreen,
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     l10n.taskOrderNumber(task.orderNumber),
@@ -648,38 +689,41 @@ class CurrentTaskCard extends ConsumerWidget {
                 Container(
                   key: const Key('current-task-payment'),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+                    horizontal: 12,
+                    vertical: 6,
                   ),
                   decoration: cod
-                      ? colors.codDecoration(radius: 8)
+                      ? colors.codDecoration(radius: 999)
                       : BoxDecoration(
-                          color: colors.neutralContainer,
-                          borderRadius: BorderRadius.circular(8),
+                          color: colors.mint,
+                          borderRadius: BorderRadius.circular(999),
                         ),
                   child: Text(
                     chip,
                     style: TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: colors.textPrimary,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 8),
             Text(
               stepLine,
               key: const Key('current-task-step'),
-              style: theme.textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             FilledButton.icon(
               key: const Key('current-task-continue'),
               style: FilledButton.styleFrom(
-                backgroundColor: colors.onlineBg,
-                foregroundColor: colors.onlineFg,
+                backgroundColor: colors.yellow,
+                foregroundColor: colors.onYellow,
               ),
               onPressed: () => context.go(Routes.task),
               icon: const Icon(Icons.arrow_forward),
@@ -708,14 +752,21 @@ class TodaySummaryTiles extends ConsumerWidget {
     final summary = async.value;
 
     String? money(String? amount) => formatRupeeAmount(amount);
+    final colors = RiderColors.of(context);
     final tiles = [
       _TileData(
         key: 'today-delivered',
+        icon: Icons.check_circle,
+        tint: colors.mint,
+        ink: colors.mintInk,
         label: l10n.todayDelivered,
         value: summary?.deliveredCount?.toString(),
       ),
       _TileData(
         key: 'today-earned',
+        icon: Icons.currency_rupee,
+        tint: colors.cream,
+        ink: colors.creamInk,
         label: l10n.todayEarned,
         value: money(summary?.earnedToday),
         route: Routes.earnings,
@@ -723,6 +774,9 @@ class TodaySummaryTiles extends ConsumerWidget {
       ),
       _TileData(
         key: 'today-online',
+        icon: Icons.schedule,
+        tint: colors.aqua,
+        ink: colors.aquaInk,
         label: l10n.todayOnline,
         value: summary?.onlineSeconds == null
             ? null
@@ -730,6 +784,9 @@ class TodaySummaryTiles extends ConsumerWidget {
       ),
       _TileData(
         key: 'today-cash',
+        icon: Icons.payments,
+        tint: colors.peach,
+        ink: colors.peachInk,
         label: l10n.todayCash,
         value: money(summary?.cashInHand),
         route: Routes.cash,
@@ -764,23 +821,16 @@ class TodaySummaryTiles extends ConsumerWidget {
       key: const Key('today-summary'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.todayTitle,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            if (failed)
-              TextButton(
-                key: const Key('today-retry'),
-                onPressed: () => ref.invalidate(todaySummaryProvider),
-                child: Text(l10n.retry),
-              ),
-          ],
+        RiderSectionTitle(
+          l10n.todayTitle,
+          trailing: failed
+              ? TextButton(
+                  key: const Key('today-retry'),
+                  onPressed: () => ref.invalidate(todaySummaryProvider),
+                  child: Text(l10n.retry),
+                )
+              : null,
         ),
-        const SizedBox(height: 4),
         grid,
       ],
     );
@@ -790,6 +840,9 @@ class TodaySummaryTiles extends ConsumerWidget {
 class _TileData {
   const _TileData({
     required this.key,
+    required this.icon,
+    required this.tint,
+    required this.ink,
     required this.label,
     required this.value,
     this.route,
@@ -797,6 +850,9 @@ class _TileData {
   });
 
   final String key;
+  final IconData icon;
+  final Color tint;
+  final Color ink;
   final String label;
   final String? value;
   final String? route;
@@ -818,25 +874,33 @@ class _Tile extends StatelessWidget {
     final semanticValue = loading ? '' : (value ?? l10n.todayNotAvailable);
     final route = data.route;
     final content = Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          RiderIconWell(
+            icon: data.icon,
+            background: data.tint,
+            foreground: data.ink,
+            size: 40,
+            iconSize: 22,
+          ),
+          const SizedBox(height: 10),
           Text(
             data.label,
             style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
               color: colors.textSecondary,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             shown,
             key: Key('${data.key}-value'),
             style: TextStyle(
               fontSize: 24,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
               color: colors.textPrimary,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -845,7 +909,7 @@ class _Tile extends StatelessWidget {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(5),
       child: Semantics(
         label: data.semanticsOpens == null
             ? '${data.label} $semanticValue'
@@ -854,10 +918,12 @@ class _Tile extends StatelessWidget {
         excludeSemantics: true,
         child: Material(
           key: Key(data.key),
-          color: colors.neutralContainer,
-          borderRadius: BorderRadius.circular(12),
+          color: colors.card,
+          elevation: 2,
+          shadowColor: colors.greenShadow,
+          borderRadius: BorderRadius.circular(RiderShape.cardRadius),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(RiderShape.cardRadius),
             onTap: route == null ? null : () => context.push(route),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 88),

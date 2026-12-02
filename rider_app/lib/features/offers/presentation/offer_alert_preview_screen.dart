@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../task/presentation/task_style.dart';
 import 'offer_alert_providers.dart';
 
 /// Dev-only stand-in for the P5 offer screen. Opened by the test offer alert
@@ -31,7 +32,7 @@ class OfferAlertPreviewScreen extends ConsumerWidget {
         if (didPop) ref.read(offerAlertNotificationsProvider).dismiss();
       },
       child: Scaffold(
-        backgroundColor: theme.colorScheme.primaryContainer,
+        backgroundColor: TaskPalette.deep,
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -39,25 +40,41 @@ class OfferAlertPreviewScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Spacer(),
-                Icon(
-                  Icons.delivery_dining,
-                  size: 96,
-                  color: theme.colorScheme.onPrimaryContainer,
+                const Center(
+                  child: TaskIconBadge(
+                    icon: Icons.delivery_dining,
+                    size: 128,
+                    background: TaskPalette.yellow,
+                    foreground: TaskPalette.onYellow,
+                  ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: TaskSpace.section),
                 Text(
                   l10n.offerPreviewTitle,
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineMedium,
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Text(
                   l10n.offerPreviewBody,
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: TaskPalette.onDeepMuted,
+                  ),
                 ),
                 const Spacer(),
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: TaskPalette.yellow,
+                    foregroundColor: TaskPalette.onYellow,
+                    minimumSize: const Size.fromHeight(64),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(TaskRadius.button),
+                    ),
+                  ),
                   onPressed: dismiss,
                   child: Text(l10n.offerPreviewDismiss),
                 ),

@@ -9,6 +9,7 @@ import '../../../shared/widgets/jivo_wordmark.dart';
 import '../../auth/domain/rider_account.dart';
 import '../../auth/presentation/rider_account_controller.dart';
 import 'blocking_message.dart';
+import 'entry_style.dart';
 import 'launch_controller.dart';
 
 /// Splash (04 §4 screen 1): loads `config/app`, then, for a restored session,
@@ -54,18 +55,22 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       // UX audit RA-02: only a network failure or timeout says "No
       // internet"; a server error must not send the rider to check data.
       final offline = isConnectivityError(error);
-      return Scaffold(
-        body: BlockingMessage(
-          icon: offline ? Icons.wifi_off : Icons.cloud_off,
-          title: offline ? l10n.splashErrorNoInternet : l10n.splashErrorServer,
-          body: apiErrorMessage(JivoCoreLocalizations.of(context), error),
-          actions: [
-            FilledButton(
-              key: const Key('splash-retry'),
-              onPressed: _start,
-              child: Text(l10n.retry),
-            ),
-          ],
+      return EntryTheme(
+        child: Scaffold(
+          body: BlockingMessage(
+            icon: offline ? Icons.wifi_off : Icons.cloud_off,
+            title: offline
+                ? l10n.splashErrorNoInternet
+                : l10n.splashErrorServer,
+            body: apiErrorMessage(JivoCoreLocalizations.of(context), error),
+            actions: [
+              FilledButton(
+                key: const Key('splash-retry'),
+                onPressed: _start,
+                child: Text(l10n.retry),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -88,14 +93,19 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
               l10n.appTitle,
               style: theme.textTheme.headlineMedium?.copyWith(
                 color: Colors.white,
+                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 32),
-            const CircularProgressIndicator(color: Colors.white),
+            const CircularProgressIndicator(color: EntryColors.yellow),
             const SizedBox(height: 16),
             Text(
               l10n.splashLoading,
-              style: const TextStyle(color: Colors.white),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),

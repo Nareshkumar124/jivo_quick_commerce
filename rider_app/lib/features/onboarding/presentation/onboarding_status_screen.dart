@@ -19,6 +19,7 @@ import '../../auth/presentation/logout_button.dart';
 import '../../legal/presentation/account_menu_button.dart';
 import '../../auth/presentation/rider_account_controller.dart';
 import '../../launch/presentation/blocking_message.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../../launch/presentation/launch_controller.dart';
 import '../data/fake_rider_onboarding_backend.dart';
 import '../domain/rider_profile.dart';
@@ -44,6 +45,10 @@ class OnboardingStatusScreen extends ConsumerWidget {
         ? account.riderStatus
         : RiderStatusEnum.unknownDefaultOpenApi;
     if (!canEditApplication(status)) return const RiderStatusScreen();
+    return EntryTheme(child: _withResume(context, ref));
+  }
+
+  Widget _withResume(BuildContext context, WidgetRef ref) {
     // RA-06: a review may finish while the rider is away. Only while this
     // is the top screen, so a resume never races an upload on a sub-screen.
     return ResumeListener(
@@ -94,7 +99,10 @@ class _ApplicationStatus extends ConsumerWidget {
           children: [
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
-            Text(l10n.onboardingLoading),
+            Text(
+              l10n.onboardingLoading,
+              style: const TextStyle(color: EntryColors.inkSecondary),
+            ),
           ],
         ),
       );
@@ -214,7 +222,9 @@ class _ProfileStatus extends ConsumerWidget {
                 when reason.trim().isNotEmpty)
               Card(
                 key: const Key('status-rejection-reason'),
-                color: theme.colorScheme.errorContainer,
+                color: EntryColors.peach,
+                elevation: 0,
+                margin: const EdgeInsets.only(bottom: 12),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -222,7 +232,10 @@ class _ProfileStatus extends ConsumerWidget {
                     children: [
                       Text(
                         l10n.statusRejectedReasonLabel,
-                        style: theme.textTheme.labelLarge,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: EntryColors.ink,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(reason, style: theme.textTheme.bodyLarge),
@@ -329,21 +342,48 @@ class _StatusLayout extends StatelessWidget {
     final theme = Theme.of(context);
     final list = ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+      padding: const EdgeInsets.fromLTRB(
+        EntryMetrics.padding,
+        EntryMetrics.padding,
+        EntryMetrics.padding,
+        EntryMetrics.padding,
+      ),
       children: [
-        Icon(icon, size: 72, color: iconColor ?? theme.colorScheme.primary),
-        const SizedBox(height: 16),
-        Text(
-          title,
-          key: const Key('status-title'),
-          textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          body,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyLarge,
+        DecoratedBox(
+          decoration: entryCardDecoration(color: EntryColors.deepGreen),
+          child: Padding(
+            padding: const EdgeInsets.all(EntryMetrics.sectionGap),
+            child: Column(
+              children: [
+                EntryIconBadge(
+                  icon: icon,
+                  size: 88,
+                  background: iconColor == null
+                      ? EntryColors.yellow
+                      : EntryColors.peach,
+                  foreground: iconColor ?? EntryColors.onYellow,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  title,
+                  key: const Key('status-title'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  body,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: EntryColors.onDeepSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 24),
         ...content,
@@ -372,6 +412,7 @@ class _Checklist extends StatelessWidget {
     final rejected = profile.rejectedDocuments.length;
     final bank = profile.bankAccount;
     return Card(
+      margin: EdgeInsets.zero,
       child: Column(
         children: [
           _ChecklistRow(
@@ -434,14 +475,24 @@ class _ChecklistRow extends StatelessWidget {
             ? Icons.error_outline
             : Icons.radio_button_unchecked,
         color: done
-            ? scheme.primary
+            ? EntryColors.brandGreen
             : problem
             ? scheme.error
-            : scheme.outline,
+            : EntryColors.inkMuted,
         size: 32,
       ),
-      title: Text(title),
-      subtitle: Text(subtitle),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: EntryColors.ink,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(color: EntryColors.inkSecondary),
+      ),
     );
   }
 }

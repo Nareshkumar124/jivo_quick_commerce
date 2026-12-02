@@ -11,6 +11,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/dev_tools_button.dart';
 import '../../../shared/widgets/offline_banner.dart';
+import '../../../shared/widgets/rider_ui.dart';
 import '../../auth/domain/rider_account.dart';
 import '../../auth/presentation/logout_button.dart';
 import '../../auth/presentation/rider_account_controller.dart';
@@ -50,7 +51,9 @@ class HomeScreen extends ConsumerWidget {
           : l10n.homeBuildLabel(env.flavor.name),
       key: const Key('home-flavor'),
       textAlign: TextAlign.center,
-      style: theme.textTheme.bodySmall,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: RiderColors.of(context).textMuted,
+      ),
     );
 
     if (!work) {
@@ -62,22 +65,30 @@ class HomeScreen extends ConsumerWidget {
         body: SafeArea(
           child: ListView(
             key: const Key('home-list'),
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(RiderShape.screenPadding),
             children: [
               buildLabel,
               const SizedBox(height: 12),
-              Icon(
-                Icons.delivery_dining,
-                size: 96,
-                color: theme.colorScheme.primary,
+              RiderCard(
+                child: Column(
+                  children: [
+                    RiderIconWell(
+                      icon: Icons.delivery_dining,
+                      background: RiderColors.of(context).mint,
+                      foreground: RiderColors.of(context).brandGreen,
+                      size: 112,
+                      iconSize: 72,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      l10n.homePlaceholderBody,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 24),
-              Text(
-                l10n.homePlaceholderBody,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge,
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: RiderShape.sectionGap),
               const _RecordsMenu(),
               const _SupportMenu(),
               const DevToolsButton(),
@@ -141,7 +152,12 @@ class HomeScreen extends ConsumerWidget {
                 child: SingleChildScrollView(
                   key: const Key('home-list'),
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(
+                    RiderShape.screenPadding,
+                    16,
+                    RiderShape.screenPadding,
+                    RiderShape.sectionGap,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -149,9 +165,9 @@ class HomeScreen extends ConsumerWidget {
                       const HomeAreaMap(),
                       const GuardCard(),
                       const CashLimitBanner(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: RiderShape.sectionGap),
                       const TodaySummaryTiles(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: RiderShape.sectionGap),
                       const _RecordsMenu(),
                       const _DevOfferButtons(),
                       const DevToolsButton(),
@@ -165,13 +181,19 @@ class HomeScreen extends ConsumerWidget {
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
+      // Redesign: the deep-green bottom action bar.
+      bottomNavigationBar: RiderBottomActionBar(
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.4,
           ),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: const EdgeInsets.fromLTRB(
+              RiderShape.screenPadding,
+              16,
+              RiderShape.screenPadding,
+              16,
+            ),
             child: hasTask ? const CurrentTaskCard() : const OnlineControl(),
           ),
         ),
@@ -233,22 +255,19 @@ class _SupportMenu extends ConsumerWidget {
     }
     final l10n = AppLocalizations.of(context);
     Widget item(String key, IconData icon, String label, String route) =>
-        ListTile(
-          key: Key(key),
-          minTileHeight: kRiderListRowMin,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-          leading: Icon(icon, size: 28),
-          title: Text(label, style: Theme.of(context).textTheme.titleMedium),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push(route),
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        item('home-help', Icons.support_agent, l10n.helpTitle, Routes.help),
-        item('home-rating', Icons.star, l10n.ratingTitle, Routes.rating),
-        const SizedBox(height: 8),
-      ],
+        _menuItem(context, key, icon, label, route);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: RiderCard(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            item('home-help', Icons.support_agent, l10n.helpTitle, Routes.help),
+            item('home-rating', Icons.star, l10n.ratingTitle, Routes.rating),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -262,36 +281,71 @@ class _RecordsMenu extends ConsumerWidget {
     if (!ref.watch(riderWorkActiveProvider)) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     Widget item(String key, IconData icon, String label, String route) =>
-        ListTile(
-          key: Key(key),
-          minTileHeight: kRiderListRowMin,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-          leading: Icon(icon, size: 28),
-          title: Text(label, style: Theme.of(context).textTheme.titleMedium),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.push(route),
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        item(
-          'home-earnings',
-          Icons.account_balance_wallet,
-          l10n.earningsTitle,
-          Routes.earnings,
+        _menuItem(context, key, icon, label, route);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: RiderCard(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            item(
+              'home-earnings',
+              Icons.account_balance_wallet,
+              l10n.earningsTitle,
+              Routes.earnings,
+            ),
+            item('home-cash', Icons.payments, l10n.cashTitle, Routes.cash),
+            item(
+              'home-history',
+              Icons.history,
+              l10n.historyTitle,
+              Routes.history,
+            ),
+            item(
+              'home-payouts',
+              Icons.receipt_long,
+              l10n.payoutsTitle,
+              Routes.payouts,
+            ),
+            item(
+              'home-profile',
+              Icons.person,
+              l10n.profileTitle,
+              Routes.profile,
+            ),
+            item('home-help', Icons.support_agent, l10n.helpTitle, Routes.help),
+          ],
         ),
-        item('home-cash', Icons.payments, l10n.cashTitle, Routes.cash),
-        item('home-history', Icons.history, l10n.historyTitle, Routes.history),
-        item(
-          'home-payouts',
-          Icons.receipt_long,
-          l10n.payoutsTitle,
-          Routes.payouts,
-        ),
-        item('home-profile', Icons.person, l10n.profileTitle, Routes.profile),
-        item('home-help', Icons.support_agent, l10n.helpTitle, Routes.help),
-        const SizedBox(height: 8),
-      ],
+      ),
     );
   }
+}
+
+/// A home menu row: a tinted icon well, the label and a chevron (64 dp).
+Widget _menuItem(
+  BuildContext context,
+  String key,
+  IconData icon,
+  String label,
+  String route,
+) {
+  final colors = RiderColors.of(context);
+  return ListTile(
+    key: Key(key),
+    minTileHeight: kRiderListRowMin,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    leading: RiderIconWell(
+      icon: icon,
+      background: colors.mint,
+      foreground: colors.mintInk,
+    ),
+    title: Text(
+      label,
+      style: Theme.of(context).textTheme.titleMedium
+          ?.copyWith(fontWeight: FontWeight.w700),
+    ),
+    trailing: Icon(Icons.chevron_right, color: colors.textSecondary),
+    onTap: () => context.push(route),
+  );
 }

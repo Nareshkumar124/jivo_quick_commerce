@@ -12,6 +12,7 @@ import '../../../app/routes.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/error_line.dart';
 import '../../../shared/widgets/jivo_wordmark.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../../launch/presentation/launch_controller.dart';
 
 import 'package:jivo_core/helpers.dart';
@@ -127,39 +128,43 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
     final mode = _mode(methods);
     final isEmail = mode == LoginMethod.email;
 
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // The title sits above the scrolling part: with the keyboard
-                // open the field scrolls into view without pushing the title
-                // under the status bar (device test 2026-11-17). The logo
-                // scrolls, and is left out when the keyboard leaves little
-                // room.
-                Text(
-                  l10n.loginTitle,
-                  key: const Key('login-title'),
-                  style: theme.textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 8),
-                Expanded(
+    return EntryTheme(
+      child: Scaffold(
+        body: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The title sits above the scrolling part: with the keyboard
+              // open the field scrolls into view without pushing the title
+              // under the status bar (device test 2026-11-17). The logo is
+              // left out when the keyboard leaves little room.
+              EntryHero(
+                safeTop: true,
+                title: l10n.loginTitle,
+                titleKey: const Key('login-title'),
+                leading:
+                    constraints.maxHeight >= _compactHeight &&
+                        MediaQuery.textScalerOf(context).scale(10) / 10 <= 1.5
+                    ? const JivoWordmark(
+                        key: Key('login-logo'),
+                        height: 56,
+                        color: Colors.white,
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
                   child: ListView(
                     key: const Key('login-list'),
+                    padding: const EdgeInsets.fromLTRB(
+                      EntryMetrics.padding,
+                      EntryMetrics.sectionGap,
+                      EntryMetrics.padding,
+                      EntryMetrics.padding,
+                    ),
                     children: [
-                      if (constraints.maxHeight >= _compactHeight) ...[
-                        const SizedBox(height: 8),
-                        const Center(
-                          child: JivoWordmark(
-                            key: Key('login-logo'),
-                            height: 64,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
                       if (methods.length > 1) ...[
                         SegmentedButton<LoginMethod>(
                           key: const Key('login-method-toggle'),
@@ -201,24 +206,24 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
                       ],
                       Text(
                         isEmail ? l10n.loginEmailSubtitle : l10n.loginSubtitle,
-                        style: theme.textTheme.bodyLarge,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: EntryColors.inkSecondary,
+                        ),
                       ),
                       if (expired) ...[
                         const SizedBox(height: 16),
-                        Card(
-                          color: theme.colorScheme.secondaryContainer,
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: wrongApp
-                                ? Text(
-                                    l10n.wrongAppError,
-                                    key: const Key('login-wrong-app'),
-                                  )
-                                : Text(
-                                    l10n.loginSessionExpired,
-                                    key: const Key('login-session-expired'),
-                                  ),
-                          ),
+                        EntryCard(
+                          color: EntryColors.cream,
+                          padding: const EdgeInsets.all(16),
+                          child: wrongApp
+                              ? Text(
+                                  l10n.wrongAppError,
+                                  key: const Key('login-wrong-app'),
+                                )
+                              : Text(
+                                  l10n.loginSessionExpired,
+                                  key: const Key('login-session-expired'),
+                                ),
                         ),
                       ],
                       const SizedBox(height: 24),
@@ -297,44 +302,49 @@ class _PhoneLoginScreenState extends ConsumerState<PhoneLoginScreen> {
                     ],
                   ),
                 ),
-                // The consent and the button never take more than half the
-                // screen; at 200 % text they scroll, button kept last (RA-03).
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: constraints.maxHeight * 0.4,
-                  ),
-                  child: SingleChildScrollView(
-                    reverse: true,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (policies != null)
-                          _ConsentText(
-                            terms: Uri.tryParse(policies.terms),
-                            privacy: Uri.tryParse(policies.privacy),
+              ),
+              // The consent and the button never take more than 40 % of the
+              // screen; at 200 % text they scroll, button kept last (RA-03).
+              EntryActionBar(
+                child: SafeArea(
+                  top: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: constraints.maxHeight * 0.4,
+                    ),
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (policies != null)
+                            _ConsentText(
+                              terms: Uri.tryParse(policies.terms),
+                              privacy: Uri.tryParse(policies.privacy),
+                            ),
+                          const SizedBox(height: 8),
+                          FilledButton(
+                            key: const Key('login-get-otp'),
+                            onPressed: state.submitting
+                                ? null
+                                : () => _submitFor(mode),
+                            child: state.submitting
+                                ? const SizedBox.square(
+                                    dimension: 24,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 3,
+                                    ),
+                                  )
+                                : Text(l10n.loginGetOtp),
                           ),
-                        const SizedBox(height: 8),
-                        FilledButton(
-                          key: const Key('login-get-otp'),
-                          onPressed: state.submitting
-                              ? null
-                              : () => _submitFor(mode),
-                          child: state.submitting
-                              ? const SizedBox.square(
-                                  dimension: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 3,
-                                  ),
-                                )
-                              : Text(l10n.loginGetOtp),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
