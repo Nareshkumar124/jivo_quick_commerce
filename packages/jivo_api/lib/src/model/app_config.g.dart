@@ -29,6 +29,8 @@ abstract class _$AppConfigCWProxy {
 
   AppConfig featureFlags(Map<String, bool> featureFlags);
 
+  AppConfig home(HomeTexts home);
+
   /// This function **does support** nullification of nullable fields. All `null` values passed to `non-nullable` fields will be ignored. You can also use `AppConfig(...).copyWith.fieldName(...)` to override fields one at a time with nullification support.
   ///
   /// Usage
@@ -47,6 +49,7 @@ abstract class _$AppConfigCWProxy {
     OtpSettings otp,
     RiderLocationSettings riderLocation,
     Map<String, bool> featureFlags,
+    HomeTexts home,
   });
 }
 
@@ -96,6 +99,9 @@ class _$AppConfigCWProxyImpl implements _$AppConfigCWProxy {
       this(featureFlags: featureFlags);
 
   @override
+  AppConfig home(HomeTexts home) => this(home: home);
+
+  @override
   /// This function **does support** nullification of nullable fields. All `null` values passed to `non-nullable` fields will be ignored. You can also use `AppConfig(...).copyWith.fieldName(...)` to override fields one at a time with nullification support.
   ///
   /// Usage
@@ -114,6 +120,7 @@ class _$AppConfigCWProxyImpl implements _$AppConfigCWProxy {
     Object? otp = const $CopyWithPlaceholder(),
     Object? riderLocation = const $CopyWithPlaceholder(),
     Object? featureFlags = const $CopyWithPlaceholder(),
+    Object? home = const $CopyWithPlaceholder(),
   }) {
     return AppConfig(
       minSupportedVersion: minSupportedVersion == const $CopyWithPlaceholder()
@@ -160,6 +167,10 @@ class _$AppConfigCWProxyImpl implements _$AppConfigCWProxy {
           ? _value.featureFlags
           // ignore: cast_nullable_to_non_nullable
           : featureFlags as Map<String, bool>,
+      home: home == const $CopyWithPlaceholder()
+          ? _value.home
+          // ignore: cast_nullable_to_non_nullable
+          : home as HomeTexts,
     );
   }
 }
@@ -192,6 +203,7 @@ AppConfig _$AppConfigFromJson(Map<String, dynamic> json) => $checkedCreate(
         'otp',
         'rider_location',
         'feature_flags',
+        'home',
       ],
     );
     final val = AppConfig(
@@ -227,6 +239,10 @@ AppConfig _$AppConfigFromJson(Map<String, dynamic> json) => $checkedCreate(
         'feature_flags',
         (v) => Map<String, bool>.from(v as Map),
       ),
+      home: $checkedConvert(
+        'home',
+        (v) => HomeTexts.fromJson(v as Map<String, dynamic>),
+      ),
     );
     return val;
   },
@@ -254,4 +270,5 @@ Map<String, dynamic> _$AppConfigToJson(AppConfig instance) => <String, dynamic>{
   'otp': instance.otp.toJson(),
   'rider_location': instance.riderLocation.toJson(),
   'feature_flags': instance.featureFlags,
+  'home': instance.home.toJson(),
 };

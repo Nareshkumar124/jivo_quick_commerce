@@ -1,3 +1,4 @@
+import 'package:customer_app/app/app_shell.dart';
 import 'package:customer_app/app/bootstrap.dart';
 import 'package:customer_app/app/redirect.dart';
 import 'package:customer_app/features/home/presentation/home_screen.dart';
@@ -30,8 +31,16 @@ void main() {
     final app = TestApp(tokens: signedInTokens);
     await app.pump(tester);
 
-    expect(find.text('Delivery in 14 mins'), findsOneWidget);
+    // The headline carries the store's real ETA.
+    expect(find.text('Pure water at your door in 14 mins'), findsOneWidget);
     expect(find.text('Home · Flat 4B, MG Road, New Delhi'), findsOneWidget);
+    expect(find.byKey(const Key('home-quick-actions')), findsOneWidget);
+    // "Your usual" is the first previously bought product.
+    expect(find.byKey(const Key('home-your-usual')), findsOneWidget);
+    expect(find.byKey(const Key('home-refer-banner')), findsOneWidget);
+    expect(find.byKey(const Key('home-trust-strip')), findsOneWidget);
+    // No order in progress: no live order card.
+    expect(find.byKey(const Key('home-live-order')), findsNothing);
     // Only water is sold now (user, 2026-11-25).
     expect(find.text('Search water'), findsOneWidget);
     expect(find.text('Deliver to'), findsOneWidget);
@@ -52,15 +61,16 @@ void main() {
     expect(find.text('See all'), findsWidgets);
     expect(find.byKey(const Key('store-closed-banner')), findsNothing);
     expect(find.byKey(const Key('cart-bar')), findsNothing);
-    // The bottom tabs. The Categories tab is hidden (user, 2026-11-25).
+    // The bottom tabs. Categories is hidden (user, 2026-11-25) and Order
+    // again left the bar (user, 2026-12-02).
     Finder inBar(String label) => find.descendant(
-      of: find.byType(NavigationBar),
+      of: find.byType(CustomerTabBar),
       matching: find.text(label),
     );
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
-    for (final tab in ['Home', 'Order again', 'Account']) {
+    for (final tab in ['Home', 'Account']) {
       expect(inBar(tab), findsOneWidget);
     }
+    expect(inBar('Order again'), findsNothing);
     expect(inBar('Categories'), findsNothing);
   });
 
@@ -78,7 +88,14 @@ void main() {
     expect(find.byKey(const Key('cart-bar')), findsOneWidget);
     // The item total is the (fake) server's, not a sum in the app.
     final total = (await app.cart.load()).itemTotal!;
-    expect(find.text('1 item · ${formatRupees(total)}'), findsOneWidget);
+    expect(find.text('1 item'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('cart-bar')),
+        matching: find.text(formatRupees(total)),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('View cart'), findsOneWidget);
   });
 
@@ -218,7 +235,7 @@ void main() {
     await tester.tap(find.byKey(const Key('qty-update'))); // prefilled 1
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('qty-102')), findsOneWidget);
-    expect(find.textContaining('1 item · ₹'), findsOneWidget);
+    expect(find.text('1 item'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('gallery-0')));
     await tester.pumpAndSettle();
@@ -238,21 +255,58 @@ void main() {
     final app = TestApp(tokens: signedInTokens);
     await app.pump(tester);
 
-    await tester.tap(find.text('See all').first);
+    final rail = find.ancestor(
+      of: find.text('Bestsellers'),
+      matching: find.byType(Row),
+    );
+    await tester.tap(
+      find.descendant(of: rail.first, matching: find.text('See all')),
+    );
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppBar, 'Bestsellers'), findsOneWidget);
     expect(find.text('Jivo Wheatgrass Powder'), findsOneWidget);
   });
 
-  testWidgets('the order again tab lists previously bought items', (
+  testWidgets(
+    'the bar has no Order again; the Home quick action opens it with a back '
+    'button and lists previously bought items',
+    (tester) async {
+      tallView(tester);
+      final app = TestApp(tokens: signedInTokens);
+      await app.pump(tester);
+      expect(
+        find.descendant(
+          of: find.byType(CustomerTabBar),
+          matching: find.text('Order again'),
+        ),
+        findsNothing,
+      );
+      final action = find.byKey(const ValueKey('home-action-order-again'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Order again'), findsOneWidget);
+      expect(find.text('Jivo Desi Ghee'), findsOneWidget);
+      // Pushed over Home: no tab bar, a back button that returns Home.
+      expect(find.byType(CustomerTabBar), findsNothing);
+      expect(find.byType(BackButton), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomerTabBar), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Order again'), findsNothing);
+    },
+  );
+
+  testWidgets('the old /order-again link still opens Order again', (
     tester,
   ) async {
     tallView(tester);
     final app = TestApp(tokens: signedInTokens);
     await app.pump(tester);
-    await tester.tap(find.text('Order again'));
+    routerOf(tester).go(Routes.legacyOrderAgain);
     await tester.pumpAndSettle();
-    expect(find.text('Jivo Desi Ghee'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Order again'), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
   });
 
   testWidgets('the categories screen shows the tree', (tester) async {

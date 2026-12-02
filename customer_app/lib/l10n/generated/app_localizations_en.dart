@@ -3068,4 +3068,90 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get receiverPhoneRequired =>
       'Enter a mobile number so the delivery partner can reach you.';
+
+  @override
+  String get homeHeadlineLead => 'Pure water at your door';
+
+  @override
+  String homeHeadlineEta(int minutes) {
+    return 'in $minutes mins';
+  }
+
+  @override
+  String get homeArrivingByLabel => 'Arriving by';
+
+  @override
+  String get homeStepPacked => 'Packed';
+
+  @override
+  String homeOrderProgressSemantics(String step) {
+    return 'Progress: $step';
+  }
+
+  @override
+  String get homeQuickRefer => 'Refer';
+
+  @override
+  String get homeQuickHelp => 'Help';
+
+  @override
+  String get homeYourUsual => 'Your usual';
+
+  @override
+  String homePerCartonPrice(String price) {
+    return '$price per carton';
+  }
+
+  @override
+  String get homeReorder => 'Reorder';
+
+  @override
+  String homeReorderSemantics(String name) {
+    return 'Reorder $name: add one carton to the cart';
+  }
+
+  @override
+  String get homeReorderAdded => 'Added to cart';
+
+  @override
+  String get homeReferEyebrow => 'Refer a friend';
+
+  @override
+  String homeReferHeadline(String reward) {
+    return 'You both get $reward';
+  }
+
+  @override
+  String get homeReferBody => 'When your friend\'s first order is delivered';
+
+  @override
+  String get homeReferCta => 'Invite now';
+
+  @override
+  String get homeFilterAll => 'All';
+
+  @override
+  String homeFilterSemantics(String size) {
+    return 'Show $size products';
+  }
+
+  @override
+  String homeTrustDeliveryMinutes(int minutes) {
+    return '$minutes-min delivery';
+  }
+
+  @override
+  String get homeTrustDelivery => 'Quick delivery';
+
+  @override
+  String get homeTrustTracking => 'Live order tracking';
+
+  @override
+  String get homeTrustCod => 'Cash on delivery';
+
+  @override
+  String get homeProductsFilteredEmpty => 'No products in this size right now.';
+
+  @override
+  String get homeSeeAllProducts => 'See all products';
 }

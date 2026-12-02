@@ -12,6 +12,7 @@ import '../../../shared/widgets/state_views.dart';
 import '../../location/presentation/delivery_controller.dart';
 import '../domain/cart.dart';
 import 'cart_controller.dart';
+import 'cart_flow_theme.dart';
 import 'cart_texts.dart';
 import 'widgets/bill_details.dart';
 import 'widgets/cart_line_tile.dart';
@@ -114,9 +115,9 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       );
     }
 
-    // Home redesign look: light app bar, white cards, green actions.
+    // Home v3 look: mint page, white cards, deep-green action bar.
     return Theme(
-      data: lightPageTheme(Theme.of(context)),
+      data: cartFlowTheme(Theme.of(context)),
       child: Scaffold(
         appBar: AppBar(title: Text(l10n.cartTitle)),
         body: body,
@@ -157,11 +158,16 @@ class _CartContent extends StatelessWidget {
     final freeNudge = freeOfferNudge(l10n, snapshot);
     final freeNotice = freeOffer?.notice?.trim();
     final loadError = cart.loadError;
-    const gap = SizedBox(height: JivoSpacing.lg);
+    const gap = SizedBox(height: CustomerShape.sectionGap);
 
     return ListView(
       key: const Key('cart-content'),
-      padding: const EdgeInsets.all(JivoSpacing.gutter),
+      padding: const EdgeInsets.fromLTRB(
+        CustomerShape.screenPadding,
+        JivoSpacing.sm,
+        CustomerShape.screenPadding,
+        CustomerShape.screenPadding,
+      ),
       children: [
         // The free-carton offer first: the cart's most eye-catching card.
         if (freeOffer != null &&
@@ -225,8 +231,8 @@ class _CartContent extends StatelessWidget {
           margin: EdgeInsets.zero,
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: JivoSpacing.md,
-              vertical: JivoSpacing.xs,
+              horizontal: JivoSpacing.lg,
+              vertical: JivoSpacing.sm,
             ),
             child: Column(
               children: [
@@ -290,6 +296,7 @@ class _CouponRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     final busy = ref.watch(cartProvider.select((c) => c.updating));
     final applied = coupon;
     if (applied == null) {
@@ -298,11 +305,22 @@ class _CouponRow extends ConsumerWidget {
         child: ListTile(
           key: const Key('apply-coupon'),
           minTileHeight: kJivoMinTouchTarget,
-          leading: Icon(
-            Icons.local_offer_outlined,
-            color: theme.colorScheme.primary,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: JivoSpacing.lg,
+            vertical: JivoSpacing.xs,
           ),
-          title: Text(l10n.applyCoupon),
+          leading: CartIconWell(
+            icon: Icons.local_offer_outlined,
+            background: cc.creamTint,
+            color: cc.amberInk,
+          ),
+          title: Text(
+            l10n.applyCoupon,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: cc.ink,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => showCouponSheet(context),
         ),
@@ -316,7 +334,14 @@ class _CouponRow extends ConsumerWidget {
         margin: EdgeInsets.zero,
         child: ListTile(
           minTileHeight: kJivoMinTouchTarget,
-          leading: Icon(Icons.card_giftcard, color: context.jivoColors.success),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: JivoSpacing.lg,
+            vertical: JivoSpacing.xs,
+          ),
+          leading: CartIconWell(
+            icon: Icons.card_giftcard,
+            color: context.jivoColors.success,
+          ),
           title: Text(l10n.couponFreeCartonApplied),
           subtitle: Text(
             l10n.couponFreeCartonInOrder(applied.freeQuantity ?? 1),
@@ -335,8 +360,15 @@ class _CouponRow extends ConsumerWidget {
       margin: EdgeInsets.zero,
       child: ListTile(
         minTileHeight: kJivoMinTouchTarget,
-        leading: Icon(
-          applies ? Icons.check_circle : Icons.error_outline,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: JivoSpacing.lg,
+          vertical: JivoSpacing.xs,
+        ),
+        leading: CartIconWell(
+          icon: applies ? Icons.check_circle : Icons.error_outline,
+          background: applies
+              ? cc.mintTint
+              : theme.colorScheme.error.withValues(alpha: 0.1),
           color: applies ? context.jivoColors.success : theme.colorScheme.error,
         ),
         title: Text(
@@ -378,7 +410,7 @@ class CartPricesChangedNotice extends StatelessWidget {
         padding: const EdgeInsets.all(JivoSpacing.md),
         decoration: BoxDecoration(
           color: context.customerColors.warningTint,
-          borderRadius: BorderRadius.circular(JivoRadii.md),
+          borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -424,11 +456,16 @@ class _Notice extends StatelessWidget {
       padding: const EdgeInsets.all(JivoSpacing.md),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(JivoRadii.sm),
+        borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
       ),
       child: Row(
         children: [
-          Icon(icon, color: color),
+          CartIconWell(
+            icon: icon,
+            size: 36,
+            background: color.withValues(alpha: 0.14),
+            color: color,
+          ),
           const SizedBox(width: JivoSpacing.sm),
           Expanded(
             child: Text(
@@ -466,6 +503,7 @@ class _CheckoutBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     // Checkout is the server's call (`Cart.checkout`); its first blocker
     // says why not.
     final blocked = snapshot.checkout.canPlaceOrder
@@ -478,12 +516,20 @@ class _CheckoutBar extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(l10n.billToPay, style: theme.textTheme.labelMedium),
+          Text(
+            l10n.billToPay,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: cc.mintTint,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           Text(
             total ?? '—',
             key: const Key('checkout-bar-total'),
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           // CA-20: the total is being re-priced by the server.
@@ -494,7 +540,7 @@ class _CheckoutBar extends ConsumerWidget {
                 l10n.cartUpdating,
                 key: const Key('checkout-bar-updating'),
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: cc.mintTint,
                 ),
               ),
             ),
@@ -511,34 +557,26 @@ class _CheckoutBar extends ConsumerWidget {
     );
     final stacked = stackCheckoutBar(context);
 
-    // A white bar under a hairline (home redesign), no heavy shadow.
-    return Material(
-      color: theme.colorScheme.surfaceContainerLowest,
-      shape: Border(top: BorderSide(color: context.customerColors.hairline)),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(JivoSpacing.gutter),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (blocked != null) CheckoutBlockerText(blocked),
-              if (stacked) ...[
+    // Home v3: the deep-green bar with the yellow main action.
+    return CartDeepActionBar(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (blocked != null) CheckoutBlockerText(blocked),
+          if (stacked) ...[
+            totalBlock,
+            const SizedBox(height: JivoSpacing.sm),
+            button,
+          ] else
+            Row(
+              children: [
                 totalBlock,
-                const SizedBox(height: JivoSpacing.sm),
-                button,
-              ] else
-                Row(
-                  children: [
-                    totalBlock,
-                    const SizedBox(width: JivoSpacing.lg),
-                    Expanded(child: button),
-                  ],
-                ),
-            ],
-          ),
-        ),
+                const SizedBox(width: JivoSpacing.lg),
+                Expanded(child: button),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -553,7 +591,10 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     margin: EdgeInsets.zero,
-    child: Padding(padding: const EdgeInsets.all(JivoSpacing.lg), child: child),
+    child: Padding(
+      padding: const EdgeInsets.all(CustomerShape.screenPadding),
+      child: child,
+    ),
   );
 }
 
@@ -564,7 +605,7 @@ class _CartSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => SkeletonSemantics(
     child: ListView(
       physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(JivoSpacing.gutter),
+      padding: const EdgeInsets.all(CustomerShape.screenPadding),
       children: [
         const SkeletonBox(height: 72, width: double.infinity),
         const SizedBox(height: JivoSpacing.lg),

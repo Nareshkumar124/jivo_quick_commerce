@@ -7,6 +7,7 @@ import '../../../app/launch_state.dart';
 import '../../../app/providers.dart';
 import '../../../app/redirect.dart';
 import '../../../app/repositories.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../domain/order_track.dart';
@@ -225,7 +226,7 @@ class TrackFreshnessLine extends ConsumerWidget {
       padding: const EdgeInsets.all(JivoSpacing.sm),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(JivoRadii.sm),
+        borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
       ),
       child: Row(
         children: [
@@ -304,13 +305,17 @@ class TrackProgressTimeline extends StatelessWidget {
       key: const Key('track-progress'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10n.trackingProgressTitle,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.trackingProgressTitle,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: context.customerColors.ink,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
-        const SizedBox(height: JivoSpacing.sm),
+        const SizedBox(height: JivoSpacing.md),
         for (final (i, step) in steps.indexed)
           _StepRow(
             state: step,
@@ -344,10 +349,12 @@ class _StepRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final cc = context.customerColors;
+    final green = cc.brandGreen;
     final done = state.done;
     final label = trackStepLabel(l10n, state);
     final at = state.at;
-    final dotColor = done ? scheme.primary : scheme.outlineVariant;
+    final dotColor = done ? green : scheme.outlineVariant;
     final semantics = current
         ? l10n.trackStepCurrentSemantics(label)
         : done
@@ -370,7 +377,7 @@ class _StepRow extends StatelessWidget {
                     height: 6,
                     color: first
                         ? Colors.transparent
-                        : (done ? scheme.primary : scheme.outlineVariant),
+                        : (done ? green : cc.mintTint),
                   ),
                   Container(
                     key: done ? Key('track-step-${state.key}-done') : null,
@@ -382,7 +389,7 @@ class _StepRow extends StatelessWidget {
                       border: Border.all(color: dotColor, width: 2),
                     ),
                     child: done
-                        ? Icon(Icons.check, size: 12, color: scheme.onPrimary)
+                        ? const Icon(Icons.check, size: 12, color: Colors.white)
                         : null,
                   ),
                   Expanded(
@@ -390,7 +397,7 @@ class _StepRow extends StatelessWidget {
                       width: 2,
                       color: last
                           ? Colors.transparent
-                          : (nextDone ? scheme.primary : scheme.outlineVariant),
+                          : (nextDone ? green : cc.mintTint),
                     ),
                   ),
                 ],
@@ -407,17 +414,19 @@ class _StepRow extends StatelessWidget {
                     Text(
                       label,
                       style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: current ? FontWeight.w800 : null,
-                        color: done
-                            ? scheme.onSurface
-                            : scheme.onSurfaceVariant,
+                        fontWeight: current
+                            ? FontWeight.w800
+                            : (done ? FontWeight.w600 : FontWeight.w500),
+                        color: current
+                            ? green
+                            : (done ? cc.ink : cc.inkSecondary),
                       ),
                     ),
                     if (done && at != null)
                       Text(
                         formatTime(at),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                          color: cc.inkSecondary,
                         ),
                       ),
                   ],
@@ -470,7 +479,6 @@ class TrackHelpButton extends ConsumerWidget {
     if (action == null) return const SizedBox.shrink();
     return OutlinedButton.icon(
       key: const Key('tracking-help'),
-      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
       onPressed: action.onTap,
       icon: Icon(action.ticket ? Icons.support_agent : Icons.call_outlined),
       label: Text(action.ticket ? l10n.trackingHelp : l10n.callSupport),

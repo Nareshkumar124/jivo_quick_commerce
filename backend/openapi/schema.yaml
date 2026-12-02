@@ -8659,6 +8659,18 @@ paths:
                       idle_sample_seconds: 30
                       max_batch: 50
                     feature_flags: {}
+                    home:
+                      headline: null
+                      search_hint: null
+                      refer_eyebrow: null
+                      refer_title: null
+                      refer_subtitle: null
+                      refer_button: null
+                      your_usual_label: null
+                      all_products_title: null
+                      trust_delivery: null
+                      trust_tracking: null
+                      trust_cod: null
                 Maintenance:
                   value:
                     min_supported_version: 1.0.0
@@ -8685,6 +8697,56 @@ paths:
                       idle_sample_seconds: 30
                       max_batch: 50
                     feature_flags: {}
+                    home:
+                      headline: null
+                      search_hint: null
+                      refer_eyebrow: null
+                      refer_title: null
+                      refer_subtitle: null
+                      refer_button: null
+                      your_usual_label: null
+                      all_products_title: null
+                      trust_delivery: null
+                      trust_tracking: null
+                      trust_cod: null
+                CustomHomeTexts:
+                  value:
+                    min_supported_version: 1.0.0
+                    latest_version: 1.2.0
+                    store_url: https://play.google.com/store/apps/details?id=in.jivo.quick
+                    maintenance: false
+                    maintenance_message: ''
+                    support:
+                      phone: '+911800123456'
+                      email: support@jivo.in
+                    policy_urls:
+                      terms: https://jivo.in/terms
+                      privacy: https://jivo.in/privacy
+                      refund: https://jivo.in/refund-policy
+                    terms_version: '2026-11-01'
+                    otp:
+                      length: 6
+                      resend_after_seconds: 30
+                    rider_location:
+                      active_interval_seconds: 10
+                      idle_interval_seconds: 30
+                      active_sample_seconds: 5
+                      idle_sample_seconds: 30
+                      max_batch: 50
+                    feature_flags: {}
+                    home:
+                      headline: Fresh Jivo water at your door
+                      search_hint: null
+                      refer_eyebrow: null
+                      refer_title: null
+                      refer_subtitle: null
+                      refer_button: null
+                      your_usual_label: null
+                      all_products_title: null
+                      trust_delivery: null
+                      trust_tracking: null
+                      trust_cod: Pay cash or UPI on delivery
+                  summary: Custom Home texts
                 NoAppHeaders:
                   value:
                     min_supported_version: null
@@ -8710,6 +8772,18 @@ paths:
                       idle_sample_seconds: 30
                       max_batch: 50
                     feature_flags: {}
+                    home:
+                      headline: null
+                      search_hint: null
+                      refer_eyebrow: null
+                      refer_title: null
+                      refer_subtitle: null
+                      refer_button: null
+                      your_usual_label: null
+                      all_products_title: null
+                      trust_delivery: null
+                      trust_tracking: null
+                      trust_cod: null
                   summary: No app headers
           description: Configuration.
   /api/v1/faqs/:
@@ -27060,8 +27134,14 @@ components:
             type: boolean
           description: Named on/off switches. Keys are added per phase; ignore unknown
             keys.
+        home:
+          allOf:
+          - $ref: '#/components/schemas/HomeTexts'
+          description: Customer app Home texts; null values mean use the app's own
+            text.
       required:
       - feature_flags
+      - home
       - latest_version
       - maintenance
       - maintenance_message
@@ -29090,6 +29170,91 @@ components:
       - categories
       - collections
       - store
+    HomeTexts:
+      type: object
+      description: |-
+        Customer app Home screen texts edited in the admin (2026-12-02). Every key is always
+        present; `null` means "show the app's built-in, translated text". Plain text, no HTML.
+      properties:
+        headline:
+          type: string
+          nullable: true
+          description: 'Header headline (app default "Pure water at your door"). The
+            app still adds "in N mins" from the store ETA after it. Null: use the
+            app text.'
+          maxLength: 60
+        search_hint:
+          type: string
+          nullable: true
+          description: 'Search bar placeholder (app default "Search water"). Null:
+            use the app text.'
+          maxLength: 40
+        refer_eyebrow:
+          type: string
+          nullable: true
+          description: 'Referral banner small label (app default "Refer a friend").
+            Null: use the app text.'
+          maxLength: 30
+        refer_title:
+          type: string
+          nullable: true
+          description: 'Referral banner headline. Replaces the app text "You both
+            get <reward>" when set. Null: use the app text.'
+          maxLength: 60
+        refer_subtitle:
+          type: string
+          nullable: true
+          description: 'Referral banner line under the headline (app default "When
+            your friend''s first order is delivered"). Null: use the app text.'
+          maxLength: 80
+        refer_button:
+          type: string
+          nullable: true
+          description: 'Referral banner button (app default "Invite now"). Null: use
+            the app text.'
+          maxLength: 20
+        your_usual_label:
+          type: string
+          nullable: true
+          description: 'Label of the last-ordered card (app default "Your usual").
+            Null: use the app text.'
+          maxLength: 30
+        all_products_title:
+          type: string
+          nullable: true
+          description: 'Title of the all-products section (app default "All products").
+            Null: use the app text.'
+          maxLength: 40
+        trust_delivery:
+          type: string
+          nullable: true
+          description: 'Trust strip, first item. Replaces the app text "<N>-min delivery"
+            / "Quick delivery" when set. Null: use the app text.'
+          maxLength: 30
+        trust_tracking:
+          type: string
+          nullable: true
+          description: 'Trust strip, second item (app default "Live order tracking").
+            Null: use the app text.'
+          maxLength: 30
+        trust_cod:
+          type: string
+          nullable: true
+          description: 'Trust strip, third item (app default "Cash on delivery").
+            Null: use the app text.'
+          maxLength: 30
+      required:
+      - all_products_title
+      - headline
+      - refer_button
+      - refer_eyebrow
+      - refer_subtitle
+      - refer_title
+      - search_hint
+      - trust_cod
+      - trust_delivery
+      - trust_tracking
+      - your_usual_label
     ImageSet:
       type: object
       description: |-

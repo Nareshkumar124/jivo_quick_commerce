@@ -29,27 +29,27 @@ class ComingSoonBanner extends StatelessWidget {
         : serverText;
     final theme = Theme.of(context);
     final colors = context.customerColors;
-    final onGreen = theme.colorScheme.onPrimary;
+    const onGreen = Colors.white;
 
     return DecoratedBox(
       key: const Key('coming-soon-banner'),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: colors.headerGradient,
+          colors: [colors.deepGreen, colors.brandGreen],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(JivoRadii.lg),
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
         boxShadow: [
           BoxShadow(
-            color: colors.softShadow,
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: colors.greenShadow,
+            blurRadius: 18,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(JivoRadii.lg),
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
         child: Stack(
           // Full width: the card, not its text, sets the size.
           alignment: Alignment.center,
@@ -77,17 +77,17 @@ class ComingSoonBanner extends StatelessWidget {
                       width: 80,
                       height: 80,
                       decoration: BoxDecoration(
-                        color: colors.gold,
+                        color: colors.yellow,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: onGreen.withValues(alpha: 0.6),
-                          width: 3,
+                          color: onGreen.withValues(alpha: 0.25),
+                          width: 4,
                         ),
                       ),
                       child: Icon(
                         Icons.delivery_dining,
                         size: 44,
-                        color: colors.onGold,
+                        color: colors.onYellow,
                       ),
                     ),
                   ),

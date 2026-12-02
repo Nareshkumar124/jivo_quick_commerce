@@ -10,6 +10,7 @@ import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../cart/presentation/cart_controller.dart';
+import '../../cart/presentation/cart_flow_theme.dart';
 import '../../cart/presentation/cart_texts.dart';
 import 'rewards_providers.dart';
 
@@ -38,9 +39,15 @@ Future<bool> showFreeSizeSheet(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
+    backgroundColor: context.customerColors.pageBackground,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(CustomerShape.cardRadius),
+      ),
+    ),
     useSafeArea: true,
     builder: (context) => Theme(
-      data: lightPageTheme(Theme.of(context)),
+      data: cartFlowTheme(Theme.of(context)),
       child: FreeSizeSheet(code: code, quantity: quantity),
     ),
   );

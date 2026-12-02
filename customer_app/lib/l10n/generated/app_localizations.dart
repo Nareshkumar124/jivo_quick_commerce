@@ -4795,6 +4795,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a mobile number so the delivery partner can reach you.'**
   String get receiverPhoneRequired;
+
+  /// Home v3 header headline. Followed by homeHeadlineEta when the ETA is known.
+  ///
+  /// In en, this message translates to:
+  /// **'Pure water at your door'**
+  String get homeHeadlineLead;
+
+  /// Home v3 header headline, highlighted part: the store's real ETA.
+  ///
+  /// In en, this message translates to:
+  /// **'in {minutes} mins'**
+  String homeHeadlineEta(int minutes);
+
+  /// Home live order card: small label above the arrival time.
+  ///
+  /// In en, this message translates to:
+  /// **'Arriving by'**
+  String get homeArrivingByLabel;
+
+  /// Home live order card progress step 2.
+  ///
+  /// In en, this message translates to:
+  /// **'Packed'**
+  String get homeStepPacked;
+
+  /// Home live order card: screen-reader text for the progress bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress: {step}'**
+  String homeOrderProgressSemantics(String step);
+
+  /// Home quick action: opens Refer & earn.
+  ///
+  /// In en, this message translates to:
+  /// **'Refer'**
+  String get homeQuickRefer;
+
+  /// Home quick action: opens Help & support.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get homeQuickHelp;
+
+  /// Home: label of the card with the customer's last-ordered product (shown in capitals).
+  ///
+  /// In en, this message translates to:
+  /// **'Your usual'**
+  String get homeYourUsual;
+
+  /// Home Your usual card: the server's carton price.
+  ///
+  /// In en, this message translates to:
+  /// **'{price} per carton'**
+  String homePerCartonPrice(String price);
+
+  /// Home Your usual card: adds one carton of the product to the cart.
+  ///
+  /// In en, this message translates to:
+  /// **'Reorder'**
+  String get homeReorder;
+
+  /// Screen-reader label of the Reorder button.
+  ///
+  /// In en, this message translates to:
+  /// **'Reorder {name}: add one carton to the cart'**
+  String homeReorderSemantics(String name);
+
+  /// Snackbar after Reorder added the product.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to cart'**
+  String get homeReorderAdded;
+
+  /// Home referral banner: small label (shown in capitals).
+  ///
+  /// In en, this message translates to:
+  /// **'Refer a friend'**
+  String get homeReferEyebrow;
+
+  /// Home referral banner headline. reward = e.g. 1 free carton or ₹90 off.
+  ///
+  /// In en, this message translates to:
+  /// **'You both get {reward}'**
+  String homeReferHeadline(String reward);
+
+  /// Home referral banner: when the reward is given.
+  ///
+  /// In en, this message translates to:
+  /// **'When your friend\'s first order is delivered'**
+  String get homeReferBody;
+
+  /// Home referral banner button: opens Refer & earn.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite now'**
+  String get homeReferCta;
+
+  /// Home all-products filter chip: every pack size.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get homeFilterAll;
+
+  /// Screen-reader label of a pack-size filter chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {size} products'**
+  String homeFilterSemantics(String size);
+
+  /// Home trust strip: the store's ETA.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}-min delivery'**
+  String homeTrustDeliveryMinutes(int minutes);
+
+  /// Home trust strip when the ETA is not known.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick delivery'**
+  String get homeTrustDelivery;
+
+  /// Home trust strip.
+  ///
+  /// In en, this message translates to:
+  /// **'Live order tracking'**
+  String get homeTrustTracking;
+
+  /// Home trust strip.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash on delivery'**
+  String get homeTrustCod;
+
+  /// Home all products: the chosen size filter has no products.
+  ///
+  /// In en, this message translates to:
+  /// **'No products in this size right now.'**
+  String get homeProductsFilteredEmpty;
+
+  /// Home: button under the short all-products grid; opens the full product list.
+  ///
+  /// In en, this message translates to:
+  /// **'See all products'**
+  String get homeSeeAllProducts;
 }
 
 class _AppLocalizationsDelegate

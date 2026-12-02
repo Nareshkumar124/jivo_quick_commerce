@@ -22,6 +22,7 @@ import '../../referral/presentation/referral_screen.dart'
 import '../../auth/domain/auth_models.dart';
 import '../domain/user_profile.dart';
 import 'profile_controllers.dart';
+import 'account_style.dart';
 import 'profile_form.dart';
 
 /// Account (`03 §2.11`): profile, addresses, legal, version, logout, delete.
@@ -59,134 +60,179 @@ class AccountScreen extends ConsumerWidget {
     final inAppPages = ref.watch(cmsAvailableProvider);
     final showAbout = ref.watch(appEnvProvider).flavor != Flavor.prod;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.accountTitle)),
-      body: switch (user) {
-        AsyncData(:final value) => ListView(
-          padding: const EdgeInsets.fromLTRB(
-            JivoSpacing.gutter,
-            JivoSpacing.md,
-            JivoSpacing.gutter,
-            JivoSpacing.xl,
-          ),
-          children: [
-            _ProfileHeader(user: value),
-            const SizedBox(height: JivoSpacing.md),
-            Row(
-              children: [
-                Expanded(
-                  child: _QuickTile(
-                    key: const Key('account-orders'),
-                    icon: Icons.receipt_long_outlined,
-                    label: l10n.myOrders,
-                    onTap: () => context.push(Routes.orders),
-                  ),
-                ),
-                const SizedBox(width: JivoSpacing.md),
-                Expanded(
-                  child: _QuickTile(
-                    key: const Key('account-my-coupons'),
-                    icon: Icons.card_giftcard_outlined,
-                    label: l10n.rewardsTitle,
-                    onTap: () => context.push(Routes.myCoupons),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: JivoSpacing.md),
-            Row(
-              children: [
-                Expanded(
-                  // Help & support (was a second "Refer a friend" entry; the
-                  // invite strip below is the only way to the referral page).
-                  child: _QuickTile(
-                    key: const Key('account-help'),
-                    icon: Icons.support_agent,
-                    label: l10n.helpTitle,
-                    onTap: () => context.push(Routes.help),
-                  ),
-                ),
-                const SizedBox(width: JivoSpacing.md),
-                Expanded(
-                  child: _QuickTile(
-                    key: const Key('account-addresses'),
-                    icon: Icons.location_on_outlined,
-                    label: l10n.addresses,
-                    onTap: () => context.push(Routes.addresses),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: JivoSpacing.md),
-            const _ReferralStrip(),
-            const SizedBox(height: JivoSpacing.md),
-            _Group(
-              children: [
-                _Row(
-                  key: const Key('account-notifications'),
-                  icon: Icons.notifications_none,
-                  label: l10n.notificationsTitle,
-                  trailing: const InboxUnreadBadge(),
-                  onTap: () => context.push(Routes.notifications),
-                ),
-                // The launch policy pages (Play Store, 2026-11-28). About
-                // has no page on the production server, so only dev and
-                // staging list it.
-                if (inAppPages)
-                  for (final (label, slug, icon) in [
-                    if (showAbout)
-                      (l10n.aboutJivo, CmsSlugs.about, Icons.info_outline),
-                    ..._policyRows(l10n),
-                  ])
-                    _Row(
-                      key: Key('legal-$slug'),
-                      icon: icon,
-                      label: label,
-                      onTap: () => context.push(Routes.page(slug)),
-                    )
-                else if (policies != null)
-                  for (final (label, slug, icon) in _policyRows(l10n))
-                    if (policies.forSlug(slug) case final url?)
-                      _Row(
-                        icon: icon,
-                        label: label,
-                        trailing: const Icon(Icons.open_in_new, size: 18),
-                        onTap: () => opener.open(url),
+    final cc = context.customerColors;
+    const pad = CustomerShape.screenPadding;
+    final tints = accountTints(cc);
+    var rowIndex = 0;
+    AccountTint nextTint() => tints[rowIndex++ % tints.length];
+
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(l10n.accountTitle),
+          backgroundColor: cc.deepGreen,
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          titleTextStyle: Theme.of(context).appBarTheme.titleTextStyle
+              ?.copyWith(color: Colors.white),
+          systemOverlayStyle: customerSystemUiStyle,
+        ),
+        body: switch (user) {
+          AsyncData(:final value) => ListView(
+            padding: const EdgeInsets.only(bottom: JivoSpacing.xl),
+            children: [
+              _ProfileHeader(user: value),
+              const SizedBox(height: CustomerShape.sectionGap),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: pad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _QuickTile(
+                            key: const Key('account-orders'),
+                            icon: Icons.receipt_long_outlined,
+                            tint: cc.blueTint,
+                            color: cc.blueInk,
+                            label: l10n.myOrders,
+                            onTap: () => context.push(Routes.orders),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _QuickTile(
+                            key: const Key('account-my-coupons'),
+                            icon: Icons.card_giftcard_outlined,
+                            tint: cc.creamTint,
+                            color: cc.amberInk,
+                            label: l10n.rewardsTitle,
+                            onTap: () => context.push(Routes.myCoupons),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          // Help & support (was a second "Refer a friend"
+                          // entry; the invite strip below is the only way to
+                          // the referral page).
+                          child: _QuickTile(
+                            key: const Key('account-help'),
+                            icon: Icons.support_agent,
+                            tint: cc.peachTint,
+                            color: cc.peachInk,
+                            label: l10n.helpTitle,
+                            onTap: () => context.push(Routes.help),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _QuickTile(
+                            key: const Key('account-addresses'),
+                            icon: Icons.location_on_outlined,
+                            tint: cc.mintTint,
+                            color: cc.brandGreen,
+                            label: l10n.addresses,
+                            onTap: () => context.push(Routes.addresses),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: CustomerShape.sectionGap),
+                    const _ReferralStrip(),
+                    const SizedBox(height: CustomerShape.sectionGap),
+                    _Group(
+                      children: [
+                        _Row(
+                          key: const Key('account-notifications'),
+                          icon: Icons.notifications_none,
+                          tint: nextTint(),
+                          label: l10n.notificationsTitle,
+                          trailing: const InboxUnreadBadge(),
+                          onTap: () => context.push(Routes.notifications),
+                        ),
+                        // The launch policy pages (Play Store, 2026-11-28).
+                        // About has no page on the production server, so
+                        // only dev and staging list it.
+                        if (inAppPages)
+                          for (final (label, slug, icon) in [
+                            if (showAbout)
+                              (
+                                l10n.aboutJivo,
+                                CmsSlugs.about,
+                                Icons.info_outline,
+                              ),
+                            ..._policyRows(l10n),
+                          ])
+                            _Row(
+                              key: Key('legal-$slug'),
+                              icon: icon,
+                              tint: nextTint(),
+                              label: label,
+                              onTap: () => context.push(Routes.page(slug)),
+                            )
+                        else if (policies != null)
+                          for (final (label, slug, icon) in _policyRows(l10n))
+                            if (policies.forSlug(slug) case final url?)
+                              _Row(
+                                icon: icon,
+                                tint: nextTint(),
+                                label: label,
+                                trailing: Icon(
+                                  Icons.open_in_new,
+                                  size: 18,
+                                  color: cc.inkSecondary,
+                                ),
+                                onTap: () => opener.open(url),
+                              ),
+                      ],
+                    ),
+                    const SizedBox(height: CustomerShape.sectionGap),
+                    _Group(
+                      children: [
+                        _Row(
+                          key: const Key('account-logout'),
+                          icon: Icons.logout,
+                          tint: (tint: cc.mintTint, ink: cc.brandGreen),
+                          label: l10n.logout,
+                          onTap: () => _logout(context, ref),
+                        ),
+                        _Row(
+                          icon: Icons.delete_outline,
+                          tint: (
+                            tint: Theme.of(context).colorScheme.errorContainer,
+                            ink: Theme.of(context).colorScheme.error,
+                          ),
+                          label: l10n.deleteAccount,
+                          danger: true,
+                          onTap: () => context.push(Routes.deleteAccount),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: CustomerShape.sectionGap),
+                    Center(
+                      child: Text(
+                        l10n.appVersion(version),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: cc.inkMuted),
                       ),
-              ],
-            ),
-            const SizedBox(height: JivoSpacing.md),
-            _Group(
-              children: [
-                _Row(
-                  key: const Key('account-logout'),
-                  icon: Icons.logout,
-                  label: l10n.logout,
-                  onTap: () => _logout(context, ref),
+                    ),
+                  ],
                 ),
-                _Row(
-                  icon: Icons.delete_outline,
-                  label: l10n.deleteAccount,
-                  danger: true,
-                  onTap: () => context.push(Routes.deleteAccount),
-                ),
-              ],
-            ),
-            const SizedBox(height: JivoSpacing.lg),
-            Center(
-              child: Text(
-                l10n.appVersion(version),
-                style: Theme.of(context).textTheme.bodySmall,
               ),
-            ),
-          ],
-        ),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.read(currentUserProvider.notifier).reload(),
-        ),
-        _ => const SkeletonList(rows: 4),
-      },
+            ],
+          ),
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: () => ref.read(currentUserProvider.notifier).reload(),
+          ),
+          _ => const SkeletonList(rows: 4),
+        },
+      ),
     );
   }
 }
@@ -231,43 +277,55 @@ class _ProfileHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colors = context.customerColors;
+    final cc = context.customerColors;
     final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
     final name = user.name;
     final hasPhone = user.hasPhone && user.phone.isNotEmpty;
     final email = user.email;
+    const onDeep = Colors.white;
+    final onDeepMuted = Colors.white.withValues(alpha: 0.82);
     Widget chip(Key key, IconData icon, String label, VoidCallback onPressed) =>
         ActionChip(
           key: key,
-          avatar: Icon(icon, size: 16, color: scheme.primary),
+          avatar: Icon(icon, size: 16, color: cc.onYellow),
           label: Text(label),
-          labelStyle: TextStyle(color: scheme.onPrimaryContainer),
-          backgroundColor: colors.softTint,
+          labelStyle: TextStyle(
+            color: cc.onYellow,
+            fontWeight: FontWeight.w700,
+            fontFamily: customerFontFamily,
+          ),
+          backgroundColor: cc.yellow,
           side: BorderSide.none,
+          shape: const StadiumBorder(),
           materialTapTargetSize: MaterialTapTargetSize.padded,
           onPressed: onPressed,
         );
-    final muted = text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
-    // Home redesign: a white card (was the green gradient band).
+    final muted = text.bodyMedium?.copyWith(color: onDeepMuted);
+    // Home v3: the profile sits in a deep-green header area.
     return Container(
-      padding: const EdgeInsets.all(JivoSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        CustomerShape.screenPadding,
+        JivoSpacing.sm,
+        CustomerShape.screenPadding,
+        CustomerShape.sectionGap,
+      ),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(JivoRadii.lg),
-        border: Border.all(color: colors.hairline),
+        color: cc.deepGreen,
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(CustomerShape.cardRadius + 6),
+        ),
       ),
       child: Row(
         children: [
           ExcludeSemantics(
             child: CircleAvatar(
-              radius: 30,
-              backgroundColor: colors.softTint,
+              radius: 32,
+              backgroundColor: cc.yellow,
               child: Text(
                 _initials(name),
                 style: text.titleLarge?.copyWith(
-                  color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
+                  color: cc.onYellow,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -281,10 +339,12 @@ class _ProfileHeader extends StatelessWidget {
                   name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: text.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  style: text.titleLarge?.copyWith(
+                    color: onDeep,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   hasPhone ? _maskPhone(user.phone) : l10n.accountNoPhone,
                   key: const Key('account-phone'),
@@ -307,7 +367,7 @@ class _ProfileHeader extends StatelessWidget {
                         Icon(
                           Icons.verified,
                           size: 16,
-                          color: scheme.primary,
+                          color: cc.yellow,
                           semanticLabel: l10n.accountEmailVerified,
                         ),
                       ],
@@ -355,112 +415,102 @@ class _ProfileHeader extends StatelessWidget {
   }
 }
 
+/// A white card with a tinted icon well (Home's quick actions).
 class _QuickTile extends StatelessWidget {
   const _QuickTile({
     required this.icon,
+    required this.tint,
+    required this.color,
     required this.label,
     required this.onTap,
     super.key,
   });
 
   final IconData icon;
+  final Color tint;
+  final Color color;
   final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.customerColors;
-    return Material(
-      color: colors.softTint,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 72),
-          child: Padding(
-            padding: const EdgeInsets.all(JivoSpacing.md),
-            child: Row(
-              children: [
-                Icon(icon, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: JivoSpacing.sm),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-              ],
+    final cc = context.customerColors;
+    return AccountCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          children: [
+            IconWell(icon: icon, tint: tint, color: color, size: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: cc.ink),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Mint strip that opens Refer & earn. The amount comes from the referral
-/// data; without it the text is generic.
+/// Yellow card that opens Refer & earn (Home's refer accent). The amount
+/// comes from the referral data; without it the text is generic.
 class _ReferralStrip extends ConsumerWidget {
   const _ReferralStrip();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final colors = context.customerColors;
+    final cc = context.customerColors;
     final info = ref.watch(currentReferralProvider).value;
     // "1 free carton" or "₹90" (ADR 0002): never a ₹ amount for a carton.
     final active =
         info != null &&
         info.isEnabled &&
         referralRewardLabel(l10n, info) != null;
-    final green = Theme.of(context).colorScheme.primary;
-    final ink = Theme.of(context).colorScheme.onPrimaryContainer;
-    return Material(
+    final ink = cc.onYellow;
+    return AccountCard(
       key: const Key('account-referral'),
-      // Home redesign: pale mint with a green edge (was gold).
-      color: colors.softTint,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35),
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => context.push(Routes.referral),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.all(JivoSpacing.md),
-            child: Row(
-              children: [
-                Icon(Icons.card_giftcard, color: green),
-                const SizedBox(width: JivoSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        active
-                            ? referralHeadlineText(l10n, info)
-                            : l10n.referralStripGeneric,
-                        style: Theme.of(context).textTheme.titleSmall
-                            ?.copyWith(color: ink, fontWeight: FontWeight.w700),
-                      ),
-                      if (active && info.canApplyCode)
-                        Text(
-                          l10n.referralEntryHaveCode,
-                          key: const Key('referral-have-code'),
-                          style: TextStyle(color: ink),
-                        ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right, color: green),
-              ],
+      color: cc.yellow,
+      onTap: () => context.push(Routes.referral),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          children: [
+            IconWell(
+              icon: Icons.card_giftcard,
+              tint: Colors.white.withValues(alpha: 0.6),
+              color: ink,
+              size: 44,
             ),
-          ),
+            const SizedBox(width: JivoSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    active
+                        ? referralHeadlineText(l10n, info)
+                        : l10n.referralStripGeneric,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(color: ink, fontWeight: FontWeight.w800),
+                  ),
+                  if (active && info.canApplyCode)
+                    Text(
+                      l10n.referralEntryHaveCode,
+                      key: const Key('referral-have-code'),
+                      style: TextStyle(color: ink),
+                    ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, color: ink),
+          ],
         ),
       ),
     );
@@ -473,29 +523,32 @@ class _Group extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    color: Colors.white,
-    elevation: 0,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: Colors.black.withValues(alpha: 0.06)),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const Divider(height: 1, indent: 64),
-          children[i],
+  Widget build(BuildContext context) {
+    final cc = context.customerColors;
+    return AccountCard(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 72,
+                endIndent: 16,
+                color: cc.pageBackground,
+              ),
+            children[i],
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _Row extends StatelessWidget {
   const _Row({
     required this.icon,
+    required this.tint,
     required this.label,
     required this.onTap,
     this.trailing,
@@ -504,6 +557,7 @@ class _Row extends StatelessWidget {
   });
 
   final IconData icon;
+  final AccountTint tint;
   final String label;
   final VoidCallback onTap;
   final Widget? trailing;
@@ -511,18 +565,20 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tint = danger
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.primary;
+    final cc = context.customerColors;
+    final error = Theme.of(context).colorScheme.error;
     return ListTile(
       minTileHeight: 56,
-      leading: CircleAvatar(
-        radius: 18,
-        backgroundColor: tint.withValues(alpha: 0.12),
-        child: Icon(icon, size: 20, color: tint),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      leading: IconWell(icon: icon, tint: tint.tint, color: tint.ink),
+      title: Text(
+        label,
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+          color: danger ? error : cc.ink,
+          fontWeight: FontWeight.w600,
+        ),
       ),
-      title: Text(label, style: danger ? TextStyle(color: tint) : null),
-      trailing: trailing ?? const Icon(Icons.chevron_right),
+      trailing: trailing ?? Icon(Icons.chevron_right, color: cc.inkSecondary),
       onTap: onTap,
     );
   }
@@ -536,44 +592,49 @@ class EditProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final user = ref.watch(currentUserProvider);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.editProfile)),
-      body: switch (user) {
-        AsyncData(:final value) => SingleChildScrollView(
-          padding: const EdgeInsets.all(JivoSpacing.gutter),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (value.hasPhone && value.phone.isNotEmpty) ...[
-                TextFormField(
-                  initialValue: value.phone,
-                  enabled: false,
-                  decoration: InputDecoration(
-                    labelText: l10n.phoneLabel,
-                    helperText: l10n.phoneNotEditable,
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.editProfile)),
+        body: switch (user) {
+          AsyncData(:final value) => SingleChildScrollView(
+            padding: const EdgeInsets.all(CustomerShape.screenPadding),
+            child: AccountCard(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (value.hasPhone && value.phone.isNotEmpty) ...[
+                    TextFormField(
+                      initialValue: value.phone,
+                      enabled: false,
+                      decoration: InputDecoration(
+                        labelText: l10n.phoneLabel,
+                        helperText: l10n.phoneNotEditable,
+                      ),
+                    ),
+                    const SizedBox(height: JivoSpacing.lg),
+                  ],
+                  ProfileForm(
+                    buttonLabel: l10n.save,
+                    initialName: value.name,
+                    initialEmail: value.email,
+                    emailLocked: value.emailLocked,
+                    onSaved: () {
+                      showMessage(context, l10n.profileSaved);
+                      context.pop();
+                    },
                   ),
-                ),
-                const SizedBox(height: JivoSpacing.lg),
-              ],
-              ProfileForm(
-                buttonLabel: l10n.save,
-                initialName: value.name,
-                initialEmail: value.email,
-                emailLocked: value.emailLocked,
-                onSaved: () {
-                  showMessage(context, l10n.profileSaved);
-                  context.pop();
-                },
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.read(currentUserProvider.notifier).reload(),
-        ),
-        _ => const SkeletonList(rows: 2),
-      },
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: () => ref.read(currentUserProvider.notifier).reload(),
+          ),
+          _ => const SkeletonList(rows: 2),
+        },
+      ),
     );
   }
 }
@@ -649,92 +710,96 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final byEmail = (user?.email?.isNotEmpty ?? false) && user!.emailVerified;
     final destination = byEmail ? user.email! : phone;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.deleteAccountTitle)),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(JivoSpacing.gutter),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.deleteAccountExplainer),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                key: const Key('delete-account-policy'),
-                onPressed: () =>
-                    openPolicyPage(context, ref, CmsSlugs.deleteAccount),
-                child: Text(l10n.deleteAccountPolicyLink),
-              ),
-            ),
-            const SizedBox(height: JivoSpacing.sm),
-            TextField(
-              controller: _reason,
-              maxLines: 3,
-              maxLength: 500,
-              enabled: state.step == DeleteStep.explain,
-              decoration: InputDecoration(labelText: l10n.deleteReasonLabel),
-            ),
-            const SizedBox(height: JivoSpacing.lg),
-            if (state.step == DeleteStep.explain) ...[
-              if (state.error != null)
-                Text(
-                  _errorText(l10n, state.error)!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.deleteAccountTitle)),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(CustomerShape.screenPadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l10n.deleteAccountExplainer),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const Key('delete-account-policy'),
+                  onPressed: () =>
+                      openPolicyPage(context, ref, CmsSlugs.deleteAccount),
+                  child: Text(l10n.deleteAccountPolicyLink),
                 ),
-              const SizedBox(height: JivoSpacing.md),
-              BusyButton(
-                label: l10n.sendOtpToConfirm,
-                busy: state.busy,
-                onPressed: destination.isEmpty
-                    ? null
-                    : () => ref
-                          .read(deleteAccountProvider.notifier)
-                          .sendOtp(
-                            destination,
-                            method: byEmail
-                                ? LoginMethod.email
-                                : LoginMethod.phone,
-                          ),
               ),
-            ] else ...[
-              Text(l10n.deleteOtpSentTo(destination)),
-              const SizedBox(height: JivoSpacing.md),
+              const SizedBox(height: JivoSpacing.sm),
               TextField(
-                key: DeleteAccountScreen.otpFieldKey,
-                controller: _otp,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(
-                    state.challenge?.otpLength ?? 6,
-                  ),
-                ],
-                decoration: InputDecoration(
-                  labelText: l10n.otpLabel,
-                  errorText: _errorText(l10n, state.error),
-                  errorMaxLines: 3,
-                ),
+                controller: _reason,
+                maxLines: 3,
+                maxLength: 500,
+                enabled: state.step == DeleteStep.explain,
+                decoration: InputDecoration(labelText: l10n.deleteReasonLabel),
               ),
-              const SizedBox(height: JivoSpacing.xl),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.error,
-                    foregroundColor: Theme.of(context).colorScheme.onError,
+              const SizedBox(height: JivoSpacing.lg),
+              if (state.step == DeleteStep.explain) ...[
+                if (state.error != null)
+                  Text(
+                    _errorText(l10n, state.error)!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
-                  onPressed: state.busy ? null : _confirm,
-                  child: state.busy
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(l10n.deleteMyAccount),
+                const SizedBox(height: JivoSpacing.md),
+                BusyButton(
+                  label: l10n.sendOtpToConfirm,
+                  busy: state.busy,
+                  onPressed: destination.isEmpty
+                      ? null
+                      : () => ref
+                            .read(deleteAccountProvider.notifier)
+                            .sendOtp(
+                              destination,
+                              method: byEmail
+                                  ? LoginMethod.email
+                                  : LoginMethod.phone,
+                            ),
                 ),
-              ),
+              ] else ...[
+                Text(l10n.deleteOtpSentTo(destination)),
+                const SizedBox(height: JivoSpacing.md),
+                TextField(
+                  key: DeleteAccountScreen.otpFieldKey,
+                  controller: _otp,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(
+                      state.challenge?.otpLength ?? 6,
+                    ),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: l10n.otpLabel,
+                    errorText: _errorText(l10n, state.error),
+                    errorMaxLines: 3,
+                  ),
+                ),
+                const SizedBox(height: JivoSpacing.xl),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
+                    ),
+                    onPressed: state.busy ? null : _confirm,
+                    child: state.busy
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(l10n.deleteMyAccount),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

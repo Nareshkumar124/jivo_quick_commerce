@@ -15,6 +15,7 @@ class LaunchConfig {
     this.resendAfterSeconds = 30,
     this.supportPhone,
     this.supportEmail,
+    this.home = const HomeCopy(),
   });
 
   final String? minSupportedVersion;
@@ -34,6 +35,83 @@ class LaunchConfig {
 
   /// `support.email`: Help's "Email us" row opens it (`03 §2.11`).
   final String? supportEmail;
+
+  /// `home`: the Home texts set in the admin; each null field means the
+  /// app's own (l10n) text.
+  final HomeCopy home;
+}
+
+/// The Home texts from `config/app` (`home`). Every field is optional: null
+/// (or blank from the server) means "use the app's own text". A missing
+/// `home` (an older server) is all nulls.
+@immutable
+class HomeCopy {
+  const HomeCopy({
+    this.headline,
+    this.searchHint,
+    this.referEyebrow,
+    this.referTitle,
+    this.referSubtitle,
+    this.referButton,
+    this.yourUsualLabel,
+    this.allProductsTitle,
+    this.trustDelivery,
+    this.trustTracking,
+    this.trustCod,
+  });
+
+  /// Header headline; the app still adds "in N mins" from the store ETA.
+  final String? headline;
+  final String? searchHint;
+  final String? referEyebrow;
+
+  /// Replaces "You both get {reward}" when set.
+  final String? referTitle;
+  final String? referSubtitle;
+  final String? referButton;
+  final String? yourUsualLabel;
+  final String? allProductsTitle;
+
+  /// Replaces both "{N}-min delivery" and "Quick delivery" when set.
+  final String? trustDelivery;
+  final String? trustTracking;
+  final String? trustCod;
+
+  /// Trimmed [value], or null when it is null or blank.
+  static String? clean(String? value) {
+    final text = value?.trim();
+    return text == null || text.isEmpty ? null : text;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is HomeCopy &&
+      other.headline == headline &&
+      other.searchHint == searchHint &&
+      other.referEyebrow == referEyebrow &&
+      other.referTitle == referTitle &&
+      other.referSubtitle == referSubtitle &&
+      other.referButton == referButton &&
+      other.yourUsualLabel == yourUsualLabel &&
+      other.allProductsTitle == allProductsTitle &&
+      other.trustDelivery == trustDelivery &&
+      other.trustTracking == trustTracking &&
+      other.trustCod == trustCod;
+
+  @override
+  int get hashCode => Object.hash(
+    headline,
+    searchHint,
+    referEyebrow,
+    referTitle,
+    referSubtitle,
+    referButton,
+    yourUsualLabel,
+    allProductsTitle,
+    trustDelivery,
+    trustTracking,
+    trustCod,
+  );
 }
 
 @immutable

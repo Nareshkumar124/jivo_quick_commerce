@@ -195,3 +195,44 @@ def test_login_fields_read_only_without_super_admin_role():
     model_admin = site._registry[AppConfig]
     readonly = model_admin.get_readonly_fields(request, AppConfig.load())
     assert {"customer_login_methods", "rider_login_methods"} <= set(readonly)
+
+
+# --------------------------------------------------------------------------- Customer Home texts
+# 2026-12-02: optional Home screen words; blank = the app's built-in text.
+
+
+def test_home_texts_fieldset_renders_in_home_order(client):
+    from apps.cms.admin import HOME_TEXT_FIELDS
+
+    _url, page, _data = _change_page(client, staff_in_role(roles.SUPER_ADMIN))
+    html = page.content.decode()
+    assert "Customer Home texts" in html
+    assert "built-in text. Changes show in the app the next time Home loads" in html
+    positions = [html.index(f'name="{field}"') for field in HOME_TEXT_FIELDS]
+    assert positions == sorted(positions)
+
+
+def test_super_admin_saves_a_home_text_and_blank_is_allowed(client):
+    url, _page, data = _change_page(client, staff_in_role(roles.SUPER_ADMIN))
+    data["home_headline"] = "Fresh water, fast"
+    data["home_search_hint"] = ""
+    response = client.post(url, data)
+    assert response.status_code == 302, response.context["adminform"].form.errors
+    config = AppConfig.load()
+    assert config.home_headline == "Fresh water, fast"
+    assert config.home_search_hint == ""
+
+    data["home_headline"] = ""
+    assert client.post(url, data).status_code == 302
+    config.refresh_from_db()
+    assert config.home_headline == ""
+
+
+@pytest.mark.parametrize("role", [role for role in ROLES if role != roles.SUPER_ADMIN])
+def test_other_roles_cannot_change_home_texts(client, role):
+    config = AppConfig.load()
+    client.force_login(staff_in_role(role))
+    url = reverse("admin:cms_appconfig_change", args=[config.pk])
+    assert client.post(url, {"home_headline": "Hacked"}).status_code == 403
+    config.refresh_from_db()
+    assert config.home_headline == ""

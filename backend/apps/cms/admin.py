@@ -15,6 +15,21 @@ from apps.core.net import client_ip
 # `cms.services.set_login_methods`, which audits the change.
 LOGIN_METHOD_FIELDS = {"customer": "customer_login_methods", "rider": "rider_login_methods"}
 
+# Customer Home texts (2026-12-02), in Home screen order. Blank = the app's built-in text.
+HOME_TEXT_FIELDS = (
+    "home_headline",
+    "home_search_hint",
+    "home_your_usual_label",
+    "home_refer_eyebrow",
+    "home_refer_title",
+    "home_refer_subtitle",
+    "home_refer_button",
+    "home_all_products_title",
+    "home_trust_delivery",
+    "home_trust_tracking",
+    "home_trust_cod",
+)
+
 
 def can_set_login_methods(user) -> bool:
     """05 §3 "App config, global settings": Super Admin only (and superusers)."""
@@ -91,6 +106,17 @@ class AppConfigAdmin(ModelAdmin):
                 "description": (
                     "How people sign in to each app: phone OTP, email OTP or both. "
                     "Phone needs SMS, which is not live yet; use Email."
+                ),
+            },
+        ),
+        (
+            "Customer Home texts",
+            {
+                "fields": HOME_TEXT_FIELDS,
+                "description": (
+                    "Words on the customer app's Home screen, top to bottom. Leave a box blank "
+                    "to use the app's built-in text. Changes show in the app the next time "
+                    "Home loads; no app update is needed."
                 ),
             },
         ),

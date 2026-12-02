@@ -55,6 +55,8 @@ class AddStepper extends ConsumerWidget {
       initial: quantity == 0 ? variant.minQty : quantity,
       max: variant.maxSelectable,
       min: variant.minQty,
+      variant: variant,
+      productName: productName,
     );
     if (typed == null || !context.mounted) return;
     await _run(
@@ -312,7 +314,6 @@ class AddButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SizedBox(
       width: double.infinity,
       child: FilledButton(
@@ -321,14 +322,14 @@ class AddButton extends StatelessWidget {
         // gold), the same everywhere ADD appears.
         style: FilledButton.styleFrom(
           backgroundColor: context.customerColors.softTint,
-          foregroundColor: theme.colorScheme.primary,
+          foregroundColor: context.customerColors.brandGreen,
           disabledBackgroundColor: context.customerColors.softTint,
-          disabledForegroundColor: theme.colorScheme.primary,
-          side: BorderSide(color: theme.colorScheme.primary),
+          disabledForegroundColor: context.customerColors.brandGreen,
+          side: BorderSide(color: context.customerColors.brandGreen),
           minimumSize: const Size(64, kJivoMinTouchTarget),
           padding: EdgeInsets.zero,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(JivoRadii.md),
+            borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
           ),
         ),
         child: busy
@@ -340,7 +341,7 @@ class AddButton extends StatelessWidget {
                   dimension: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: theme.colorScheme.primary,
+                    color: context.customerColors.brandGreen,
                   ),
                 ),
               )
@@ -406,8 +407,9 @@ class QuantityBox extends StatelessWidget {
       onTap: tap,
       excludeSemantics: true,
       child: Material(
-        color: theme.colorScheme.primary,
-        borderRadius: BorderRadius.circular(JivoRadii.md),
+        // Home v3: brand green, button radius 14.
+        color: context.customerColors.brandGreen,
+        borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('qty-edit-$id'),

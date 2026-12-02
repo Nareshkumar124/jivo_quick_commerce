@@ -44,6 +44,45 @@ class RiderLocationSettingsSerializer(serializers.Serializer):
     )
 
 
+def _home_text(help_text: str, max_length: int) -> serializers.CharField:
+    return serializers.CharField(
+        allow_null=True, max_length=max_length, help_text=f"{help_text} Null: use the app text."
+    )
+
+
+class HomeTextsSerializer(serializers.Serializer):
+    """Customer app Home screen texts edited in the admin (2026-12-02). Every key is always
+    present; `null` means "show the app's built-in, translated text". Plain text, no HTML."""
+
+    headline = _home_text(
+        'Header headline (app default "Pure water at your door"). The app still adds '
+        '"in N mins" from the store ETA after it.',
+        60,
+    )
+    search_hint = _home_text('Search bar placeholder (app default "Search water").', 40)
+    refer_eyebrow = _home_text('Referral banner small label (app default "Refer a friend").', 30)
+    refer_title = _home_text(
+        'Referral banner headline. Replaces the app text "You both get <reward>" when set.', 60
+    )
+    refer_subtitle = _home_text(
+        "Referral banner line under the headline (app default \"When your friend's first order "
+        'is delivered").',
+        80,
+    )
+    refer_button = _home_text('Referral banner button (app default "Invite now").', 20)
+    your_usual_label = _home_text('Label of the last-ordered card (app default "Your usual").', 30)
+    all_products_title = _home_text(
+        'Title of the all-products section (app default "All products").', 40
+    )
+    trust_delivery = _home_text(
+        'Trust strip, first item. Replaces the app text "<N>-min delivery" / "Quick delivery" '
+        "when set.",
+        30,
+    )
+    trust_tracking = _home_text('Trust strip, second item (app default "Live order tracking").', 30)
+    trust_cod = _home_text('Trust strip, third item (app default "Cash on delivery").', 30)
+
+
 class AppConfigSerializer(serializers.Serializer):
     min_supported_version = serializers.CharField(
         allow_null=True,
@@ -72,6 +111,9 @@ class AppConfigSerializer(serializers.Serializer):
     feature_flags = serializers.DictField(
         child=serializers.BooleanField(),
         help_text="Named on/off switches. Keys are added per phase; ignore unknown keys.",
+    )
+    home = HomeTextsSerializer(
+        help_text="Customer app Home texts; null values mean use the app's own text."
     )
 
 

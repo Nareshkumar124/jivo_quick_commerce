@@ -5,8 +5,10 @@ import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/redirect.dart';
 import '../../../app/repositories.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../launch/presentation/entry_style.dart';
 import 'coming_soon_banner.dart';
 import 'location_flow.dart';
 
@@ -58,63 +60,105 @@ class _NotServiceableScreenState extends ConsumerState<NotServiceableScreen> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final location = widget.args?.location;
-    return Scaffold(
-      appBar: AppBar(),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(JivoSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ComingSoonBanner(message: widget.args?.serviceability?.message),
-              if (location != null) ...[
+    final cc = context.customerColors;
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(CustomerShape.screenPadding),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ComingSoonBanner(message: widget.args?.serviceability?.message),
+                if (location != null) ...[
+                  const SizedBox(height: JivoSpacing.lg),
+                  DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: cc.cardSurface,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: JivoSpacing.lg,
+                        vertical: JivoSpacing.sm,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.location_on_outlined,
+                              size: 18,
+                              color: cc.brandGreen,
+                            ),
+                          ),
+                          const SizedBox(width: JivoSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              location.subtitle ??
+                                  '${location.title} · ${formatCoordinate(location.point.lat)}, '
+                                      '${formatCoordinate(location.point.lng)}',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: cc.inkSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: JivoSpacing.lg),
                 Text(
-                  location.subtitle ??
-                      '${location.title} · ${formatCoordinate(location.point.lat)}, '
-                          '${formatCoordinate(location.point.lng)}',
+                  l10n.notServiceableBody,
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
+                  style: entryBodyStyle(context),
+                ),
+                const SizedBox(height: CustomerShape.sectionGap),
+                if (_done)
+                  Semantics(
+                    liveRegion: true,
+                    child: EntryCard(
+                      color: cc.mintTint,
+                      padding: const EdgeInsets.all(JivoSpacing.lg),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.check_circle, color: cc.brandGreen),
+                          const SizedBox(width: JivoSpacing.sm),
+                          Flexible(
+                            child: Text(
+                              l10n.notifyMeDone,
+                              key: const Key('notify-done'),
+                              style: TextStyle(
+                                color: cc.ink,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  BusyButton(
+                    label: l10n.notifyMe,
+                    busy: _busy,
+                    onPressed: location == null ? null : _notify,
+                  ),
+                const SizedBox(height: JivoSpacing.md),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: _tryAnother,
+                    child: Text(l10n.tryAnotherAddress),
+                  ),
                 ),
               ],
-              const SizedBox(height: JivoSpacing.md),
-              Text(l10n.notServiceableBody, textAlign: TextAlign.center),
-              const SizedBox(height: JivoSpacing.xl),
-              if (_done)
-                Semantics(
-                  liveRegion: true,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.check_circle,
-                        color: context.jivoColors.success,
-                      ),
-                      const SizedBox(width: JivoSpacing.sm),
-                      Flexible(
-                        child: Text(
-                          l10n.notifyMeDone,
-                          key: const Key('notify-done'),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                BusyButton(
-                  label: l10n.notifyMe,
-                  busy: _busy,
-                  onPressed: location == null ? null : _notify,
-                ),
-              const SizedBox(height: JivoSpacing.md),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: _tryAnother,
-                  child: Text(l10n.tryAnotherAddress),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

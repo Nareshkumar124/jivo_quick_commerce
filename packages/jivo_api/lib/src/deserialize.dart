@@ -59,6 +59,7 @@ import 'package:jivo_api/src/model/health_ready.dart';
 import 'package:jivo_api/src/model/heartbeat.dart';
 import 'package:jivo_api/src/model/home_banner.dart';
 import 'package:jivo_api/src/model/home_feed.dart';
+import 'package:jivo_api/src/model/home_texts.dart';
 import 'package:jivo_api/src/model/image_set.dart';
 import 'package:jivo_api/src/model/inbox_notification.dart';
 import 'package:jivo_api/src/model/location_batch_request.dart';
@@ -414,6 +415,8 @@ ReturnType deserialize<ReturnType, BaseType>(
       return HomeBanner.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'HomeFeed':
       return HomeFeed.fromJson(value as Map<String, dynamic>) as ReturnType;
+    case 'HomeTexts':
+      return HomeTexts.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'ImageSet':
       return ImageSet.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'InboxNotification':

@@ -14,23 +14,28 @@ import '../../../shared/widgets/state_views.dart';
 import '../../auth/presentation/auth_flow.dart';
 import '../../catalog/domain/catalog_models.dart';
 import '../../catalog/presentation/catalog_controllers.dart';
-import '../../catalog/presentation/widgets/paged_product_grid.dart';
-import '../../catalog/presentation/widgets/product_tile.dart'
-    show productGridMaxExtent;
 import '../../location/presentation/coming_soon_banner.dart';
 import '../../location/presentation/delivery_controller.dart';
 import '../../location/presentation/location_options.dart';
 import '../../location/presentation/store_closed_banner.dart';
-import '../../orders/presentation/active_order_card.dart';
+import '../../orders/presentation/active_order_card.dart'
+    show activeOrdersProvider;
 import '../../orders/presentation/pending_payment.dart';
+import '../../../app/theme.dart';
 import 'banner_carousel.dart';
+import 'home_all_products.dart';
 import 'home_header.dart';
+import 'home_live_order_card.dart';
 import 'home_product_card.dart';
+import 'home_sections.dart';
 
-/// Home (`03 §2.5`, redesign 2026-11-21): a compact delivery header,
-/// search, the featured banners, a category row, collection rails,
-/// "Previously bought" and all products. Pull to refresh reloads home and
-/// re-checks serviceability.
+/// Home (`03 §2.5`, home v3 2026-12-02): the deep-green header (address,
+/// notifications, account, headline with the ETA, search), the live order
+/// card over its edge, all products (size chips, a featured card and a
+/// short grid with "See all"), quick actions, "Your usual", the
+/// refer-a-friend banner, the server's banners and collection rails and the
+/// trust strip. Texts can be set in the admin (`config/app` `home`). Pull to refresh
+/// reloads home and re-checks serviceability.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -67,7 +72,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final delivery = ref.watch(deliveryProvider);
     // CA-03: a failed pull-to-refresh keeps the feed and says so. Only with
     // a store: listening starts the feed, and there is none to load without.
@@ -86,6 +90,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         : ref.watch(homeFeedProvider).value?.store ?? delivery.store;
     return Scaffold(
       key: const Key('home-screen'),
+      backgroundColor: context.customerColors.pageBackground,
       // No top SafeArea: the header paints behind the status bar and adds
       // the top inset itself.
       body: SafeArea(
@@ -94,15 +99,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           onRefresh: _refresh,
           child: CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(child: HomeHeader(delivery: delivery)),
-              SliverToBoxAdapter(
-                child: HomeSearchBar(hint: l10n.homeSearchHint),
-              ),
+              SliverToBoxAdapter(child: _HeaderAndOrder(delivery: delivery)),
               const SliverToBoxAdapter(child: _UpdatePrompt()),
               const SliverToBoxAdapter(child: PendingPaymentBanner()),
-              const SliverToBoxAdapter(child: ActiveOrderCard()),
               if (store != null && !store.isOpen)
-                SliverToBoxAdapter(child: StoreClosedBanner(store: store)),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: JivoSpacing.md),
+                    child: StoreClosedBanner(store: store),
+                  ),
+                ),
               ..._content(context, delivery),
             ],
           ),
@@ -197,14 +203,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   List<Widget> _sections(BuildContext context, HomeFeed feed) {
-    final l10n = AppLocalizations.of(context);
-    // Rails come before all products: that grid pages without end, so
-    // anything under it would be out of reach.
+    final eta = ref.watch(deliveryProvider).serviceability?.etaMinutes;
+    // Products first (user request 2026-12-02). Home shows a short list
+    // (featured + [homeGridLimit]) with "See all", so everything under it
+    // stays in reach.
     return [
+      const HomeAllProducts(),
+      const SliverToBoxAdapter(child: HomeQuickActions()),
+      if (feed.buyAgain.isNotEmpty)
+        SliverToBoxAdapter(
+          child: HomeYourUsualCard(product: feed.buyAgain.first),
+        ),
+      const SliverToBoxAdapter(child: HomeReferBanner()),
       if (feed.banners.isNotEmpty)
-        SliverToBoxAdapter(child: BannerCarousel(banners: feed.banners)),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: JivoSpacing.lg),
+            child: BannerCarousel(banners: feed.banners),
+          ),
+        ),
       // No "Shop by category" row: the user hid it (2026-11-25). The
-      // Categories tab stays. To bring it back, show
+      // Categories route stays. To bring it back, show
       // HomeSectionHeader(title: l10n.homeCategories) and
       // HomeCategoryRow(categories: feed.categories) here.
       for (final collection in feed.collections)
@@ -219,82 +238,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
           SliverToBoxAdapter(child: HomeProductRail(items: collection.items)),
         ],
-      // No "Previously bought" rail: the user hid it (2026-11-25). The Order
-      // again tab stays. To bring it back, show
-      // HomeSectionHeader(title: l10n.previouslyBought) and
-      // HomeProductRail(items: feed.buyAgain) here.
-      SliverToBoxAdapter(
-        child: HomeSectionHeader(
-          title: l10n.allProducts,
-          onSeeAll: () => context.push(Routes.allProducts),
-        ),
-      ),
-      const _AllProducts(),
-      const SliverToBoxAdapter(child: SizedBox(height: JivoSpacing.xl)),
+      // "Previously bought" is now the "Your usual" card (its first item);
+      // the Order again tab lists them all.
+      SliverToBoxAdapter(child: HomeTrustStrip(etaMinutes: eta)),
     ];
   }
 }
 
-/// Every active product of the store as a 2-column grid, so customers need
-/// not open a category first. Reuses the category lists' paging and tile.
-class _AllProducts extends ConsumerWidget {
-  const _AllProducts();
+/// The header, and the live order card over its bottom edge when an order
+/// is in progress: the card's top part sits on a strip of header green.
+class _HeaderAndOrder extends ConsumerWidget {
+  const _HeaderAndOrder({required this.delivery});
+
+  final DeliveryState delivery;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final provider = pagedProductsProvider(const AllProductsQuery());
-    final storeId = ref.watch(currentStoreIdProvider);
-    final state = ref.watch(provider);
-    final shown = switch (state) {
-      AsyncData(:final value) => value,
-      AsyncError(:final value?) when value.storeId == storeId => value,
-      _ => null,
-    };
-    if (shown != null) {
-      if (shown.items.isEmpty) {
-        return SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(JivoSpacing.lg),
-            child: Center(child: Text(l10n.productsEmpty)),
-          ),
-        );
-      }
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: JivoSpacing.gutter),
-            sliver: SliverGrid.builder(
-              key: const Key('all-products-grid'),
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: productGridMaxExtent(context),
-                mainAxisExtent: homeCardExtent(context, shown.items),
-                crossAxisSpacing: JivoSpacing.md,
-                mainAxisSpacing: JivoSpacing.md,
+    final hasOrder = ref.watch(activeOrdersProvider).isNotEmpty;
+    if (!hasOrder) return HomeHeader(delivery: delivery);
+    final cc = context.customerColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HomeHeader(delivery: delivery, bottomPadding: JivoSpacing.lg),
+        Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 72,
+              child: ColoredBox(color: cc.deepGreen),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: CustomerShape.screenPadding,
               ),
-              itemCount: shown.items.length,
-              itemBuilder: (_, i) => HomeProductCard(product: shown.items[i]),
+              child: HomeLiveOrderCard(),
             ),
-          ),
-          SliverToBoxAdapter(
-            child: LoadMoreFooter(
-              state: shown,
-              onLoadMore: () => ref.read(provider.notifier).loadMore(),
-            ),
-          ),
-        ],
-      );
-    }
-    if (state is AsyncError) {
-      return SliverToBoxAdapter(
-        child: ErrorRetryView(
-          error: state.error!,
-          onRetry: () => ref.invalidate(provider),
+          ],
         ),
-      );
-    }
-    return const SliverToBoxAdapter(
-      child: SizedBox(height: 300, child: ProductGridSkeleton(count: 2)),
+      ],
     );
   }
 }

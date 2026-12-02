@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/providers.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../orders/domain/order.dart';
 import '../../orders/domain/order_history.dart';
+import '../../orders/presentation/order_look.dart';
 import '../domain/order_track.dart';
 
 /// The delivery OTP, shown prominently while the order is out for
@@ -24,24 +26,24 @@ class DeliveryOtpCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Card(
+    final cc = context.customerColors;
+    // Home's deep green with the code in sunny yellow.
+    return OrderCard(
       key: const Key('delivery-otp'),
-      margin: EdgeInsets.zero,
-      color: theme.colorScheme.primaryContainer,
-      shape: atDoor
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(JivoRadii.md),
-              side: BorderSide(color: theme.colorScheme.primary, width: 2),
-            )
-          : null,
+      color: cc.deepGreen,
+      side: atDoor ? BorderSide(color: cc.yellow, width: 2) : BorderSide.none,
+      padding: const EdgeInsets.all(CustomerShape.screenPadding),
       child: Padding(
-        padding: const EdgeInsets.all(JivoSpacing.lg),
+        padding: EdgeInsets.zero,
         child: Column(
           children: [
             Text(
               atDoor ? l10n.trackingOtpAtDoorTitle : l10n.trackingOtpTitle,
               textAlign: TextAlign.center,
-              style: theme.textTheme.titleSmall,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: Colors.white,
+                fontWeight: atDoor ? FontWeight.w800 : FontWeight.w700,
+              ),
             ),
             const SizedBox(height: JivoSpacing.xs),
             Semantics(
@@ -54,7 +56,8 @@ class DeliveryOtpCard extends StatelessWidget {
                     key: const Key('delivery-otp-code'),
                     maxLines: 1,
                     style: theme.textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      color: cc.yellow,
+                      fontWeight: FontWeight.w800,
                       letterSpacing: 8,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -66,7 +69,9 @@ class DeliveryOtpCard extends StatelessWidget {
             Text(
               l10n.trackingOtpHint,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: Colors.white.withValues(alpha: 0.85),
+              ),
             ),
           ],
         ),
@@ -90,31 +95,57 @@ class RiderCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final phone = rider.phone;
     final updatedAt = rider.updatedAt;
-    return ListTile(
-      key: const Key('rider-card'),
-      contentPadding: EdgeInsets.zero,
-      leading: RiderAvatar(photoUrl: rider.photoUrl),
-      title: Text(rider.name),
-      subtitle: Text(switch ((rider.vehicle, updatedAt)) {
-        (final RiderVehicle v, _) => l10n.trackingRiderWithVehicle(
-          vehicleLabel(l10n, v),
+    final theme = Theme.of(context);
+    final cc = context.customerColors;
+    return OrderCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: JivoSpacing.lg,
+        vertical: JivoSpacing.xs,
+      ),
+      child: ListTile(
+        key: const Key('rider-card'),
+        contentPadding: EdgeInsets.zero,
+        leading: RiderAvatar(photoUrl: rider.photoUrl),
+        title: Text(
+          rider.name,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: cc.ink,
+            fontWeight: FontWeight.w800,
+          ),
         ),
-        (null, final DateTime at) => l10n.trackingRiderUpdated(
-          _whenText(l10n, at),
-        ),
-        (null, null) => l10n.trackingRiderLabel,
-      }),
-      trailing: !canCall || phone == null || phone.isEmpty
-          ? null
-          : IconButton.filledTonal(
-              key: const Key('call-rider'),
-              tooltip: l10n.trackingCallRider(rider.name),
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: const Icon(Icons.call),
-              onPressed: () => ref
-                  .read(urlOpenerProvider)
-                  .open(Uri(scheme: 'tel', path: phone)),
+        subtitle: Text(
+          style: theme.textTheme.bodySmall?.copyWith(color: cc.inkSecondary),
+          switch ((rider.vehicle, updatedAt)) {
+            (final RiderVehicle v, _) => l10n.trackingRiderWithVehicle(
+              vehicleLabel(l10n, v),
             ),
+            (null, final DateTime at) => l10n.trackingRiderUpdated(
+              _whenText(l10n, at),
+            ),
+            (null, null) => l10n.trackingRiderLabel,
+          },
+        ),
+        trailing: !canCall || phone == null || phone.isEmpty
+            ? null
+            : IconButton.filled(
+                key: const Key('call-rider'),
+                tooltip: l10n.trackingCallRider(rider.name),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                style: IconButton.styleFrom(
+                  backgroundColor: cc.brandGreen,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      CustomerShape.buttonRadius,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.call),
+                onPressed: () => ref
+                    .read(urlOpenerProvider)
+                    .open(Uri(scheme: 'tel', path: phone)),
+              ),
+      ),
     );
   }
 }
@@ -145,7 +176,12 @@ class RiderAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const placeholder = CircleAvatar(child: Icon(Icons.person));
+    final cc = context.customerColors;
+    final placeholder = CircleAvatar(
+      radius: 22,
+      backgroundColor: cc.mintTint,
+      child: Icon(Icons.person, color: cc.brandGreen),
+    );
     final url = photoUrl;
     final uri = url == null ? null : Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
@@ -153,7 +189,7 @@ class RiderAvatar extends StatelessWidget {
     }
     return ClipOval(
       child: SizedBox.square(
-        dimension: 40,
+        dimension: 44,
         child: Image.network(
           url!,
           key: const Key('rider-photo'),
@@ -227,22 +263,25 @@ class DeliveryStageCard extends StatelessWidget {
       ),
     };
     final note = failed ? refundNote : null;
-    final foreground = failed
-        ? scheme.onErrorContainer
-        : scheme.onSecondaryContainer;
+    final cc = context.customerColors;
+    final foreground = failed ? scheme.onErrorContainer : cc.ink;
     return Semantics(
       liveRegion: true,
       container: true,
-      child: Card(
+      child: OrderCard(
         key: Key('delivery-stage-${stage.name}'),
-        margin: EdgeInsets.zero,
-        color: failed ? scheme.errorContainer : scheme.secondaryContainer,
+        color: failed ? scheme.errorContainer : cc.mintTint,
         child: Padding(
-          padding: const EdgeInsets.all(JivoSpacing.md),
+          padding: EdgeInsets.zero,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ExcludeSemantics(child: Icon(icon, color: foreground)),
+              OrderIconWell(
+                icon: icon,
+                size: 40,
+                background: cc.cardSurface,
+                foreground: failed ? scheme.onErrorContainer : cc.brandGreen,
+              ),
               const SizedBox(width: JivoSpacing.md),
               Expanded(
                 child: Column(
@@ -252,7 +291,7 @@ class DeliveryStageCard extends StatelessWidget {
                       title,
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: foreground,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     Text(
@@ -295,14 +334,18 @@ class CodDueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Card(
+    final cc = context.customerColors;
+    return OrderCard(
       key: const Key('cod-due'),
-      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(JivoSpacing.md),
+        padding: EdgeInsets.zero,
         child: Row(
           children: [
-            const ExcludeSemantics(child: Icon(Icons.payments_outlined)),
+            OrderIconWell(
+              icon: Icons.payments_outlined,
+              background: cc.creamTint,
+              foreground: cc.amberInk,
+            ),
             const SizedBox(width: JivoSpacing.md),
             Expanded(
               child: Column(
@@ -312,10 +355,16 @@ class CodDueCard extends StatelessWidget {
                     l10n.codPayRiderTitle(displayRupees(amount)),
                     key: const Key('cod-due-amount'),
                     style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      color: cc.ink,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  Text(l10n.codPayRiderHint, style: theme.textTheme.bodySmall),
+                  Text(
+                    l10n.codPayRiderHint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cc.inkSecondary,
+                    ),
+                  ),
                 ],
               ),
             ),

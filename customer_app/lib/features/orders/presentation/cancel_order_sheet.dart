@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/jivo_core.dart';
 
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../domain/order.dart';
 import '../domain/order_history.dart';
 import 'order_history_controllers.dart';
+import 'order_look.dart';
 import 'order_texts.dart';
 
 /// Opens the cancel sheet (`03 §2.10`, screen #27). Resolves to the
@@ -19,7 +21,8 @@ Future<OrderDetail?> showCancelOrderSheet(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => CancelOrderSheet(order: order),
+  backgroundColor: context.customerColors.pageBackground,
+  builder: (_) => OrderPageTheme(child: CancelOrderSheet(order: order)),
 );
 
 /// The reasons offered: payment reasons while the order awaits payment,
@@ -98,16 +101,17 @@ class _CancelOrderSheetState extends ConsumerState<CancelOrderSheet> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     final busy =
         ref.watch(orderActionsProvider(widget.order.id)) == OrderAction.cancel;
     final error = _error;
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
-          JivoSpacing.gutter,
+          CustomerShape.screenPadding,
           0,
-          JivoSpacing.gutter,
-          JivoSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+          CustomerShape.screenPadding,
+          CustomerShape.screenPadding + MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Column(
           key: const Key('cancel-sheet'),
@@ -118,41 +122,64 @@ class _CancelOrderSheetState extends ConsumerState<CancelOrderSheet> {
               header: true,
               child: Text(
                 l10n.cancelSheetTitle,
-                style: theme.textTheme.titleLarge,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: cc.ink,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
-            const SizedBox(height: JivoSpacing.sm),
+            const SizedBox(height: JivoSpacing.lg),
             RadioGroup<CancelReason>(
               groupValue: _reason,
               onChanged: (value) {
                 if (!busy) setState(() => _reason = value);
               },
-              child: Column(
-                children: [
-                  for (final reason in cancelReasonsFor(widget.order.status))
-                    RadioListTile<CancelReason>(
-                      key: Key('reason-${reason.wireValue}'),
-                      value: reason,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(cancelReasonLabel(l10n, reason)),
-                    ),
-                ],
+              child: OrderCard(
+                padding: const EdgeInsets.symmetric(vertical: JivoSpacing.xs),
+                child: Column(
+                  children: [
+                    for (final reason in cancelReasonsFor(widget.order.status))
+                      RadioListTile<CancelReason>(
+                        key: Key('reason-${reason.wireValue}'),
+                        value: reason,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: JivoSpacing.sm,
+                        ),
+                        title: Text(
+                          cancelReasonLabel(l10n, reason),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: cc.ink,
+                            fontWeight: _reason == reason
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: JivoSpacing.sm),
+            const SizedBox(height: JivoSpacing.lg),
             Container(
               key: const Key('cancel-refund-info'),
               padding: const EdgeInsets.all(JivoSpacing.md),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(JivoRadii.sm),
+                color: cc.mintTint,
+                borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.info_outline, size: 20),
+                  Icon(Icons.info_outline, size: 20, color: cc.brandGreen),
                   const SizedBox(width: JivoSpacing.sm),
-                  Expanded(child: Text(cancelRefundText(l10n, widget.order))),
+                  Expanded(
+                    child: Text(
+                      cancelRefundText(l10n, widget.order),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: cc.ink,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -171,7 +198,9 @@ class _CancelOrderSheetState extends ConsumerState<CancelOrderSheet> {
                 child: Text(
                   l10n.cancelChooseReason,
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cc.inkSecondary,
+                  ),
                 ),
               ),
             // The safe choice first and as big; the confirm is red

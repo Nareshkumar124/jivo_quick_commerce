@@ -18,6 +18,8 @@ import '../../location/presentation/store_closed_banner.dart';
 import '../data/device_location.dart';
 import '../domain/saved_address.dart';
 import 'address_controllers.dart';
+import '../../profile/presentation/account_style.dart';
+import '../../../app/theme.dart';
 
 String labelText(AppLocalizations l10n, SavedAddress address) =>
     address.customTitle ??
@@ -85,42 +87,52 @@ class AddressListScreen extends ConsumerWidget {
       label: Text(l10n.addAddress),
     );
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.addresses)),
-      floatingActionButton: addresses.hasValue ? add : null,
-      body: switch (addresses) {
-        AsyncData(:final value) when value.isEmpty => EmptyView(
-          message: l10n.addressesEmpty,
-          icon: Icons.location_off_outlined,
-        ),
-        AsyncData(:final value) => RefreshIndicator(
-          onRefresh: () => ref.read(addressListProvider.notifier).reload(),
-          child: ListView.separated(
-            padding: const EdgeInsets.only(bottom: 96),
-            itemCount: value.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, i) {
-              final address = value[i];
-              return AddressListTile(
-                address: address,
-                onEdit: () => context.push(Routes.editAddress(address.id)),
-                onSetDefault: () => _run(
-                  context,
-                  () => ref
-                      .read(addressListProvider.notifier)
-                      .setDefault(address.id),
-                ),
-                onDelete: () => _delete(context, ref, address),
-              );
-            },
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.addresses)),
+        floatingActionButton: addresses.hasValue ? add : null,
+        body: switch (addresses) {
+          AsyncData(:final value) when value.isEmpty => EmptyView(
+            message: l10n.addressesEmpty,
+            icon: Icons.location_off_outlined,
           ),
-        ),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.read(addressListProvider.notifier).reload(),
-        ),
-        _ => const SkeletonList(),
-      },
+          AsyncData(:final value) => RefreshIndicator(
+            onRefresh: () => ref.read(addressListProvider.notifier).reload(),
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(
+                CustomerShape.screenPadding,
+                JivoSpacing.sm,
+                CustomerShape.screenPadding,
+                96,
+              ),
+              itemCount: value.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, i) {
+                final address = value[i];
+                return AccountCard(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: AddressListTile(
+                    address: address,
+                    onEdit: () => context.push(Routes.editAddress(address.id)),
+                    onSetDefault: () => _run(
+                      context,
+                      () => ref
+                          .read(addressListProvider.notifier)
+                          .setDefault(address.id),
+                    ),
+                    onDelete: () => _delete(context, ref, address),
+                  ),
+                );
+              },
+            ),
+          ),
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: () => ref.read(addressListProvider.notifier).reload(),
+          ),
+          _ => const SkeletonList(),
+        },
+      ),
     );
   }
 }
@@ -146,33 +158,54 @@ class AddressListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final label = labelText(l10n, address);
+    final cc = context.customerColors;
+    final (icon, tint, ink) = switch (address.input.label) {
+      AddressLabel.home => (Icons.home_outlined, cc.mintTint, cc.brandGreen),
+      AddressLabel.work => (Icons.work_outline, cc.blueTint, cc.blueInk),
+      AddressLabel.other => (
+        Icons.location_on_outlined,
+        cc.creamTint,
+        cc.amberInk,
+      ),
+    };
+    Widget pill(IconData icon, String text, Color bg, Color fg) => Chip(
+      avatar: Icon(icon, size: 18, color: fg),
+      label: Text(text),
+      labelStyle: TextStyle(
+        color: fg,
+        fontWeight: FontWeight.w700,
+        fontFamily: customerFontFamily,
+      ),
+      backgroundColor: bg,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+      visualDensity: VisualDensity.compact,
+    );
     return ListTile(
-      leading: Icon(switch (address.input.label) {
-        AddressLabel.home => Icons.home_outlined,
-        AddressLabel.work => Icons.work_outline,
-        AddressLabel.other => Icons.location_on_outlined,
-      }),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      leading: IconWell(icon: icon, tint: tint, color: ink),
       title: Wrap(
         spacing: JivoSpacing.sm,
         runSpacing: JivoSpacing.xs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(label),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: cc.ink),
+          ),
           if (!address.isServiceable)
-            Chip(
-              avatar: const Icon(Icons.location_off, size: 18),
-              label: Text(l10n.addressNotServiceable),
-              visualDensity: VisualDensity.compact,
+            pill(
+              Icons.location_off,
+              l10n.addressNotServiceable,
+              cc.peachTint,
+              cc.peachInk,
             ),
           if (address.isDefault)
-            Chip(
-              avatar: const Icon(Icons.star, size: 18),
-              label: Text(l10n.defaultAddress),
-              visualDensity: VisualDensity.compact,
-            ),
+            pill(Icons.star, l10n.defaultAddress, cc.mintTint, cc.brandGreen),
         ],
       ),
-      subtitle: Text(address.summary),
+      subtitle: Text(address.summary, style: TextStyle(color: cc.inkSecondary)),
       trailing: PopupMenuButton<String>(
         tooltip: l10n.addressMoreOptions(label),
         onSelected: (action) => switch (action) {
@@ -539,261 +572,269 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmLeave();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.addressId == null ? l10n.newAddress : l10n.editAddress,
+      child: AccountPageTheme(
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(
+              widget.addressId == null ? l10n.newAddress : l10n.editAddress,
+            ),
           ),
-        ),
-        // A Column (not a lazy ListView) so every field is built and validated.
-        body: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(JivoSpacing.gutter),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l10n.locationTitle,
-                    style: theme.textTheme.titleMedium,
+          // A Column (not a lazy ListView) so every field is built and validated.
+          body: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.locationTitle,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
-                ),
-                const SizedBox(height: JivoSpacing.sm),
-                if (point != null)
-                  Card(
-                    key: const Key('address-pin'),
-                    margin: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.location_on,
-                        color: theme.colorScheme.primary,
-                      ),
-                      title: Text(
-                        state.pinLine ?? l10n.locationCaptured,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        l10n.pinCoordinates(
-                          formatCoordinate(point.lat),
-                          formatCoordinate(point.lng),
-                        ),
-                      ),
-                    ),
-                  )
-                else if (!hasMap)
-                  Text(l10n.locationNeeded),
-                if (_pinError && point == null)
-                  Card(
-                    key: _pinKey,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
-                        color: theme.colorScheme.error,
-                        width: 2,
-                      ),
-                    ),
-                    child: Semantics(
-                      liveRegion: true,
+                  const SizedBox(height: JivoSpacing.sm),
+                  if (point != null)
+                    Card(
+                      key: const Key('address-pin'),
+                      margin: EdgeInsets.zero,
                       child: ListTile(
-                        leading: Icon(
-                          Icons.error,
-                          color: theme.colorScheme.error,
+                        leading: IconWell(
+                          icon: Icons.location_on,
+                          tint: context.customerColors.mintTint,
+                          color: context.customerColors.brandGreen,
                         ),
                         title: Text(
-                          hasMap ? l10n.pinNeededMap : l10n.pinNeededNoMap,
+                          state.pinLine ?? l10n.locationCaptured,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          l10n.pinCoordinates(
+                            formatCoordinate(point.lat),
+                            formatCoordinate(point.lng),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (!hasMap)
+                    Text(l10n.locationNeeded),
+                  if (_pinError && point == null)
+                    Card(
+                      key: _pinKey,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: theme.colorScheme.error,
+                          width: 2,
+                        ),
+                      ),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.error,
+                            color: theme.colorScheme.error,
+                          ),
+                          title: Text(
+                            hasMap ? l10n.pinNeededMap : l10n.pinNeededNoMap,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                if (point != null) ...[
+                  if (point != null) ...[
+                    const SizedBox(height: JivoSpacing.sm),
+                    _serviceLine(l10n, state),
+                  ],
+                  if (state.locationFailure != null) ...[
+                    const SizedBox(height: JivoSpacing.sm),
+                    Text(
+                      _locationMessage(l10n, state.locationFailure!),
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                    if (state.locationFailure != LocationFailure.unavailable)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => ref
+                              .read(addressFormProvider.notifier)
+                              .openSettings(),
+                          child: Text(l10n.openSettings),
+                        ),
+                      ),
+                  ],
                   const SizedBox(height: JivoSpacing.sm),
-                  _serviceLine(l10n, state),
-                ],
-                if (state.locationFailure != null) ...[
-                  const SizedBox(height: JivoSpacing.sm),
-                  Text(
-                    _locationMessage(l10n, state.locationFailure!),
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                  if (state.locationFailure != LocationFailure.unavailable)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => ref
-                            .read(addressFormProvider.notifier)
-                            .openSettings(),
-                        child: Text(l10n.openSettings),
+                  if (hasMap && point == null)
+                    FilledButton.icon(
+                      key: const Key('address-set-on-map'),
+                      onPressed: () => _pickOnMap(null),
+                      icon: const Icon(Icons.map_outlined),
+                      label: Text(l10n.setLocationOnMap),
+                    )
+                  else if (hasMap)
+                    OutlinedButton.icon(
+                      key: const Key('address-adjust-pin'),
+                      onPressed: () => _pickOnMap(point),
+                      icon: const Icon(Icons.edit_location_alt_outlined),
+                      label: Text(l10n.adjustPin),
+                    ),
+                  if (hasMap)
+                    TextButton.icon(
+                      onPressed: state.locating
+                          ? null
+                          : () =>
+                                ref.read(addressFormProvider.notifier).locate(),
+                      icon: locateIcon,
+                      label: Text(l10n.useCurrentLocation),
+                    )
+                  else ...[
+                    OutlinedButton.icon(
+                      onPressed: state.locating
+                          ? null
+                          : () =>
+                                ref.read(addressFormProvider.notifier).locate(),
+                      icon: locateIcon,
+                      label: Text(l10n.useCurrentLocation),
+                    ),
+                    const SizedBox(height: JivoSpacing.xs),
+                    Text(
+                      l10n.gpsOnlyAtAddress,
+                      key: const Key('address-gps-warning'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                ],
-                const SizedBox(height: JivoSpacing.sm),
-                if (hasMap && point == null)
-                  FilledButton.icon(
-                    key: const Key('address-set-on-map'),
-                    onPressed: () => _pickOnMap(null),
-                    icon: const Icon(Icons.map_outlined),
-                    label: Text(l10n.setLocationOnMap),
-                  )
-                else if (hasMap)
-                  OutlinedButton.icon(
-                    key: const Key('address-adjust-pin'),
-                    onPressed: () => _pickOnMap(point),
-                    icon: const Icon(Icons.edit_location_alt_outlined),
-                    label: Text(l10n.adjustPin),
-                  ),
-                if (hasMap)
-                  TextButton.icon(
-                    onPressed: state.locating
-                        ? null
-                        : () => ref.read(addressFormProvider.notifier).locate(),
-                    icon: locateIcon,
-                    label: Text(l10n.useCurrentLocation),
-                  )
-                else ...[
-                  OutlinedButton.icon(
-                    onPressed: state.locating
-                        ? null
-                        : () => ref.read(addressFormProvider.notifier).locate(),
-                    icon: locateIcon,
-                    label: Text(l10n.useCurrentLocation),
-                  ),
-                  const SizedBox(height: JivoSpacing.xs),
-                  Text(
-                    l10n.gpsOnlyAtAddress,
-                    key: const Key('address-gps-warning'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: JivoSpacing.xl),
-                Wrap(
-                  spacing: JivoSpacing.sm,
-                  children: [
-                    for (final (label, text) in [
-                      (AddressLabel.home, l10n.labelHome),
-                      (AddressLabel.work, l10n.labelWork),
-                      (AddressLabel.other, l10n.labelOther),
-                    ])
-                      ChoiceChip(
-                        label: Text(text),
-                        selected: _label == label,
-                        onSelected: (_) => setState(() => _label = label),
-                      ),
                   ],
-                ),
-                const SizedBox(height: JivoSpacing.md),
-                field('custom', l10n.customLabel, maxLength: 40),
-                field(
-                  'house',
-                  l10n.houseLabel,
-                  validator: required,
-                  maxLength: 120,
-                ),
-                field(
-                  'street',
-                  l10n.buildingStreetLabel,
-                  validator: required,
-                  maxLength: 200,
-                ),
-                field('landmark', l10n.landmarkLabel, maxLength: 120),
-                ListenableBuilder(
-                  listenable: Listenable.merge([
-                    for (final k in ['area', 'city', 'state', 'pincode'])
-                      _fields[k]!,
-                  ]),
-                  builder: (context, _) {
-                    final show = _prefilled.entries.any(
-                      (e) =>
-                          e.value.isNotEmpty && _fields[e.key]!.text == e.value,
-                    );
-                    if (!show) return const SizedBox.shrink();
-                    return Padding(
-                      key: const Key('address-prefill-note'),
-                      padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.auto_fix_high, size: 16),
-                          const SizedBox(width: JivoSpacing.xs),
-                          Expanded(
-                            child: Text(
-                              l10n.addressPrefillNote,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                field('area', l10n.areaLabel, maxLength: 120),
-                field(
-                  'city',
-                  l10n.cityLabel,
-                  validator: required,
-                  maxLength: 80,
-                ),
-                field(
-                  'state',
-                  l10n.stateLabel,
-                  validator: required,
-                  maxLength: 80,
-                ),
-                field(
-                  'pincode',
-                  l10n.pincodeLabel,
-                  keyboard: TextInputType.number,
-                  formatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
-                  ],
-                  validator: (v) => Validators.isPincode(v ?? '')
-                      ? null
-                      : l10n.pincodeInvalid,
-                ),
-                field('rname', l10n.receiverNameLabel, maxLength: 120),
-                field(
-                  'rphone',
-                  l10n.receiverPhoneLabel,
-                  keyboard: TextInputType.phone,
-                  prefix: '+91 ',
-                  formatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(10),
-                  ],
-                  // An email sign-up without a phone: the rider and the
-                  // store reach the customer on this number, so it is
-                  // required (checkout asks for it too).
-                  validator: (v) => (v ?? '').isEmpty
-                      ? (needsReceiverPhone ? l10n.receiverPhoneRequired : null)
-                      : (Validators.isMobile(v!) ? null : l10n.phoneInvalid),
-                ),
-                if (state.error != null) ...[
-                  Text(
-                    describeErrorWithDetails(context, state.error!),
-                    style: TextStyle(color: theme.colorScheme.error),
+                  const SizedBox(height: JivoSpacing.xl),
+                  Wrap(
+                    spacing: JivoSpacing.sm,
+                    children: [
+                      for (final (label, text) in [
+                        (AddressLabel.home, l10n.labelHome),
+                        (AddressLabel.work, l10n.labelWork),
+                        (AddressLabel.other, l10n.labelOther),
+                      ])
+                        ChoiceChip(
+                          label: Text(text),
+                          selected: _label == label,
+                          onSelected: (_) => setState(() => _label = label),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: JivoSpacing.md),
-                ],
-                if (point == null) ...[
-                  Text(
-                    hasMap ? l10n.pinNeededMap : l10n.pinNeededNoMap,
-                    key: const Key('address-pin-needed'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                  field('custom', l10n.customLabel, maxLength: 40),
+                  field(
+                    'house',
+                    l10n.houseLabel,
+                    validator: required,
+                    maxLength: 120,
                   ),
-                  const SizedBox(height: JivoSpacing.sm),
+                  field(
+                    'street',
+                    l10n.buildingStreetLabel,
+                    validator: required,
+                    maxLength: 200,
+                  ),
+                  field('landmark', l10n.landmarkLabel, maxLength: 120),
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      for (final k in ['area', 'city', 'state', 'pincode'])
+                        _fields[k]!,
+                    ]),
+                    builder: (context, _) {
+                      final show = _prefilled.entries.any(
+                        (e) =>
+                            e.value.isNotEmpty &&
+                            _fields[e.key]!.text == e.value,
+                      );
+                      if (!show) return const SizedBox.shrink();
+                      return Padding(
+                        key: const Key('address-prefill-note'),
+                        padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.auto_fix_high, size: 16),
+                            const SizedBox(width: JivoSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                l10n.addressPrefillNote,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  field('area', l10n.areaLabel, maxLength: 120),
+                  field(
+                    'city',
+                    l10n.cityLabel,
+                    validator: required,
+                    maxLength: 80,
+                  ),
+                  field(
+                    'state',
+                    l10n.stateLabel,
+                    validator: required,
+                    maxLength: 80,
+                  ),
+                  field(
+                    'pincode',
+                    l10n.pincodeLabel,
+                    keyboard: TextInputType.number,
+                    formatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    validator: (v) => Validators.isPincode(v ?? '')
+                        ? null
+                        : l10n.pincodeInvalid,
+                  ),
+                  field('rname', l10n.receiverNameLabel, maxLength: 120),
+                  field(
+                    'rphone',
+                    l10n.receiverPhoneLabel,
+                    keyboard: TextInputType.phone,
+                    prefix: '+91 ',
+                    formatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
+                    // An email sign-up without a phone: the rider and the
+                    // store reach the customer on this number, so it is
+                    // required (checkout asks for it too).
+                    validator: (v) => (v ?? '').isEmpty
+                        ? (needsReceiverPhone
+                              ? l10n.receiverPhoneRequired
+                              : null)
+                        : (Validators.isMobile(v!) ? null : l10n.phoneInvalid),
+                  ),
+                  if (state.error != null) ...[
+                    Text(
+                      describeErrorWithDetails(context, state.error!),
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                    const SizedBox(height: JivoSpacing.md),
+                  ],
+                  if (point == null) ...[
+                    Text(
+                      hasMap ? l10n.pinNeededMap : l10n.pinNeededNoMap,
+                      key: const Key('address-pin-needed'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: JivoSpacing.sm),
+                  ],
+                  BusyButton(
+                    label: l10n.save,
+                    busy: state.saving,
+                    onPressed: _save,
+                  ),
                 ],
-                BusyButton(
-                  label: l10n.save,
-                  busy: state.saving,
-                  onPressed: _save,
-                ),
-              ],
+              ),
             ),
           ),
         ),

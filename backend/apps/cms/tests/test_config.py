@@ -2,19 +2,33 @@
 
 import pytest
 from asgiref.sync import async_to_sync
+from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.urls import reverse
 
 from apps.accounts.services.auth import issue_tokens
 from apps.cms.middleware import app_guard_middleware
-from apps.cms.models import AppConfig, AppVersionPolicy
-from apps.cms.services import get_app_config, parse_version
+from apps.cms.models import HOME_TEXT_FIELDS, AppConfig, AppVersionPolicy
+from apps.cms.services import get_app_config, home_texts, parse_version
 from apps.core.middleware import ClientInfo
 
 pytestmark = pytest.mark.django_db
 
 CONFIG = "/api/v1/config/app/"
+HOME_KEYS = (
+    "headline",
+    "search_hint",
+    "refer_eyebrow",
+    "refer_title",
+    "refer_subtitle",
+    "refer_button",
+    "your_usual_label",
+    "all_products_title",
+    "trust_delivery",
+    "trust_tracking",
+    "trust_cod",
+)
 ANDROID_CUSTOMER = {"X-App-Name": "customer", "X-Platform": "android"}
 
 
@@ -59,6 +73,7 @@ class TestConfigEndpoint:
                 "max_batch": 50,
             },
             "feature_flags": {},
+            "home": dict.fromkeys(HOME_KEYS),
         }
 
     def test_versions_for_the_calling_app(self, api_client, policy):
@@ -213,3 +228,51 @@ class TestAdmin:
         AppConfig.load()
         assert admin_client.get(reverse("admin:cms_appconfig_add")).status_code == 403
         assert admin_client.get(reverse("admin:cms_appconfig_delete", args=[1])).status_code == 403
+
+
+class TestHomeTexts:
+    """Customer Home texts edited in the admin (2026-12-02): blank means the app's own text."""
+
+    def test_defaults_are_all_null(self, api_client):
+        home = api_client.get(CONFIG).json()["home"]
+        assert home == dict.fromkeys(HOME_KEYS)
+
+    def test_set_texts_are_served_and_blank_ones_stay_null(self, api_client):
+        api_client.get(CONFIG)  # cached before the change
+        config = AppConfig.load()
+        config.home_headline = "  Fresh Jivo water at your door  "
+        config.home_trust_cod = "Pay cash or UPI on delivery"
+        config.home_search_hint = "   "  # whitespace only counts as blank
+        config.save()
+        home = api_client.get(CONFIG).json()["home"]
+        assert home["headline"] == "Fresh Jivo water at your door"
+        assert home["trust_cod"] == "Pay cash or UPI on delivery"
+        assert home["search_hint"] is None
+        assert all(home[key] is None for key in HOME_KEYS if key not in {"headline", "trust_cod"})
+
+    def test_every_model_field_maps_to_an_api_key(self):
+        assert tuple(api_key for api_key, _, _ in HOME_TEXT_FIELDS.values()) == HOME_KEYS
+        for name, (_, max_length, _) in HOME_TEXT_FIELDS.items():
+            field = AppConfig._meta.get_field(name)
+            assert (field.max_length, field.blank, field.default) == (max_length, True, "")
+
+    def test_validation_rejects_html_and_too_long_text(self):
+        config = AppConfig.load()
+        config.home_headline = "<b>Pure</b> water"
+        config.home_refer_button = "x" * 21
+        with pytest.raises(ValidationError) as exc:
+            config.full_clean()
+        assert set(exc.value.message_dict) == {"home_headline", "home_refer_button"}
+
+    def test_blank_texts_are_valid(self):
+        config = AppConfig.load()
+        config.full_clean()  # all home texts blank by default
+        config.home_headline = "Water & more, delivered"  # an ampersand is fine
+        config.full_clean()
+
+    def test_home_texts_helper_reads_the_snapshot(self):
+        config = AppConfig.load()
+        config.home_your_usual_label = "Order again"
+        config.save()
+        assert home_texts()["your_usual_label"] == "Order again"
+        assert home_texts()["all_products_title"] is None

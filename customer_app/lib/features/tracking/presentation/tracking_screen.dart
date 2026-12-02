@@ -15,6 +15,7 @@ import '../../location/presentation/delivery_controller.dart';
 import '../../orders/domain/order.dart';
 import '../../orders/domain/order_history.dart';
 import '../../orders/presentation/order_history_controllers.dart';
+import '../../orders/presentation/order_look.dart';
 import '../../orders/presentation/order_detail_screen.dart' show homeBackButton;
 import '../../orders/presentation/order_texts.dart';
 import '../../orders/presentation/order_timeline.dart';
@@ -73,7 +74,12 @@ class TrackingScreen extends ConsumerWidget {
               child: ListView(
                 key: const Key('tracking'),
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(JivoSpacing.gutter),
+                padding: const EdgeInsets.fromLTRB(
+                  CustomerShape.screenPadding,
+                  JivoSpacing.md,
+                  CustomerShape.screenPadding,
+                  CustomerShape.sectionGap,
+                ),
                 children: trackSheetChildren(
                   context,
                   ref,
@@ -92,7 +98,7 @@ class TrackingScreen extends ConsumerWidget {
       body = const SkeletonList(rows: 4);
     }
     return Theme(
-      data: lightPageTheme(Theme.of(context)),
+      data: orderPageTheme(Theme.of(context)),
       child: Scaffold(
         appBar: AppBar(
           leading: homeBackButton(context),
@@ -118,6 +124,7 @@ class _MapLayout extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     return LayoutBuilder(
       builder: (context, constraints) {
         final inset = constraints.maxHeight * _initial;
@@ -132,15 +139,15 @@ class _MapLayout extends ConsumerWidget {
               maxChildSize: _max,
               builder: (context, controller) => DecoratedBox(
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
+                  color: cc.pageBackground,
                   borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(JivoRadii.xl),
+                    top: Radius.circular(CustomerShape.cardRadius),
                   ),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 16,
-                      offset: Offset(0, -2),
+                      color: cc.greenShadow,
+                      blurRadius: 20,
+                      offset: const Offset(0, -4),
                     ),
                   ],
                 ),
@@ -152,18 +159,19 @@ class _MapLayout extends ConsumerWidget {
                     controller: controller,
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(
-                      JivoSpacing.gutter,
+                      CustomerShape.screenPadding,
                       0,
-                      JivoSpacing.gutter,
-                      JivoSpacing.gutter,
+                      CustomerShape.screenPadding,
+                      CustomerShape.sectionGap,
                     ),
                     children: [
                       Center(
                         child: Container(
                           width: 40,
                           height: 4,
-                          margin: const EdgeInsets.symmetric(
-                            vertical: JivoSpacing.sm,
+                          margin: const EdgeInsets.only(
+                            top: JivoSpacing.sm,
+                            bottom: JivoSpacing.md,
                           ),
                           decoration: BoxDecoration(
                             color: theme.colorScheme.outlineVariant,
@@ -237,58 +245,99 @@ List<Widget> trackSheetChildren(
       }.contains(track.taskStatus);
   final timeline = track.timeline;
   const gap = SizedBox(height: JivoSpacing.lg);
+  final cc = context.customerColors;
+  final accent = failed || cancelled ? theme.colorScheme.error : cc.brandGreen;
+  final step = failed || cancelled ? null : _progressStep(status);
   return [
-    Semantics(
-      liveRegion: true,
-      child: Text(
-        orderStatusLabel(l10n, status),
-        key: const Key('tracking-status'),
-        style: theme.textTheme.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    ),
-    const SizedBox(height: JivoSpacing.xs),
-    Text(
-      l10n.orderNumber(track.orderNumber),
-      key: const Key('tracking-order-number'),
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-    ),
-    if (eta != null && active && !failed) ...[
-      const SizedBox(height: JivoSpacing.md),
-      Wrap(
-        spacing: JivoSpacing.md,
-        runSpacing: JivoSpacing.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
+    // Status card, in the style of home's live order card.
+    OrderCard(
+      padding: const EdgeInsets.all(CustomerShape.screenPadding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          EtaCountdown(
-            etaAt: eta,
-            status: status,
-            orderId: track.orderId,
-            now: ref.read(trackClockProvider),
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: JivoSpacing.sm),
+              Expanded(
+                child: Text(
+                  l10n.orderNumber(track.orderNumber),
+                  key: const Key('tracking-order-number'),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: cc.inkSecondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
-          TrackDistanceLeft(orderId: track.orderId),
+          const SizedBox(height: JivoSpacing.sm),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              orderStatusLabel(l10n, status),
+              key: const Key('tracking-status'),
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: failed || cancelled ? accent : cc.deepGreen,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ),
+          if (eta != null && active && !failed) ...[
+            const SizedBox(height: JivoSpacing.sm),
+            Wrap(
+              spacing: JivoSpacing.md,
+              runSpacing: JivoSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                EtaCountdown(
+                  etaAt: eta,
+                  status: status,
+                  orderId: track.orderId,
+                  now: ref.read(trackClockProvider),
+                ),
+                TrackDistanceLeft(orderId: track.orderId),
+              ],
+            ),
+          ],
+          if (deliveredAt != null) ...[
+            const SizedBox(height: JivoSpacing.xs),
+            Text(
+              l10n.trackingDeliveredAt(formatTime(deliveredAt)),
+              key: const Key('tracking-delivered-at'),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: cc.brandGreen,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          if (cancelled) ...[
+            const SizedBox(height: JivoSpacing.md),
+            Text(
+              l10n.trackingCancelledBody,
+              key: const Key('tracking-cancelled'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: cc.ink),
+            ),
+          ],
+          if (step != null) ...[
+            const SizedBox(height: JivoSpacing.lg),
+            _StatusProgress(step: step),
+          ],
+          if (active && !failed) ...[
+            const SizedBox(height: JivoSpacing.md),
+            TrackFreshnessLine(orderId: track.orderId),
+          ],
         ],
       ),
-    ],
-    if (deliveredAt != null) ...[
-      const SizedBox(height: JivoSpacing.xs),
-      Text(
-        l10n.trackingDeliveredAt(formatTime(deliveredAt)),
-        key: const Key('tracking-delivered-at'),
-        style: theme.textTheme.titleMedium,
-      ),
-    ],
-    if (cancelled) ...[
-      const SizedBox(height: JivoSpacing.md),
-      Text(l10n.trackingCancelledBody, key: const Key('tracking-cancelled')),
-    ],
-    if (active && !failed) ...[
-      const SizedBox(height: JivoSpacing.md),
-      TrackFreshnessLine(orderId: track.orderId),
-    ],
+    ),
     gap,
     if (otp != null && status == OrderStatus.outForDelivery) ...[
       DeliveryOtpCard(otp: otp, atDoor: stage == DeliveryStage.arriving),
@@ -299,10 +348,26 @@ List<Widget> trackSheetChildren(
       RiderCard(rider: rider, canCall: track.outForDelivery),
       gap,
     ] else if (assigning && active) ...[
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.hourglass_top),
-        title: Text(l10n.trackingRiderAssigning),
+      OrderCard(
+        child: Row(
+          children: [
+            OrderIconWell(
+              icon: Icons.hourglass_top,
+              background: cc.creamTint,
+              foreground: cc.amberInk,
+            ),
+            const SizedBox(width: JivoSpacing.md),
+            Expanded(
+              child: Text(
+                l10n.trackingRiderAssigning,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: cc.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
       gap,
     ],
@@ -318,18 +383,19 @@ List<Widget> trackSheetChildren(
       gap,
     ],
     if (!cancelled) ...[
-      if (timeline != null && timeline.steps.isNotEmpty)
-        TrackProgressTimeline(timeline: timeline)
-      else
-        OrderTimeline(
-          steps: detail == null
-              ? trackTimeline(track)
-              : timelineFor(
-                  status,
-                  history: detail.history,
-                  placedAt: detail.placedAt,
-                ),
-        ),
+      OrderCard(
+        child: timeline != null && timeline.steps.isNotEmpty
+            ? TrackProgressTimeline(timeline: timeline)
+            : OrderTimeline(
+                steps: detail == null
+                    ? trackTimeline(track)
+                    : timelineFor(
+                        status,
+                        history: detail.history,
+                        placedAt: detail.placedAt,
+                      ),
+              ),
+      ),
       gap,
     ],
     TrackHelpButton(orderId: track.orderId),
@@ -337,18 +403,83 @@ List<Widget> trackSheetChildren(
     if (delivered && ref.watch(ratingAvailableProvider)) ...[
       FilledButton(
         key: const Key('tracking-rate'),
-        style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
         onPressed: () => context.push(Routes.rateOrder(track.orderId)),
         child: Text(l10n.trackingRateOrder),
       ),
       const SizedBox(height: JivoSpacing.md),
     ],
     OutlinedButton(
-      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
       onPressed: () => context.push(Routes.order(track.orderId)),
       child: Text(l10n.trackingViewDetails),
     ),
   ];
+}
+
+/// Which of home's four progress steps (Placed, Packed, On the way,
+/// Delivered) [status] has reached; null off the happy path. The same
+/// mapping as the home live order card.
+int? _progressStep(OrderStatus status) => switch (status) {
+  OrderStatus.placed || OrderStatus.accepted || OrderStatus.packing => 0,
+  OrderStatus.packed => 1,
+  OrderStatus.outForDelivery => 2,
+  OrderStatus.delivered => 3,
+  _ => null,
+};
+
+/// Home's four-bar progress (decorative: the timeline below and the
+/// status text carry the meaning for screen readers).
+class _StatusProgress extends StatelessWidget {
+  const _StatusProgress({required this.step});
+
+  final int step;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final cc = context.customerColors;
+    final labels = [
+      l10n.orderStagePlaced,
+      l10n.homeStepPacked,
+      l10n.orderStageOnTheWay,
+      l10n.orderStageDelivered,
+    ];
+    return ExcludeSemantics(
+      child: Row(
+        key: const Key('tracking-progress-bar'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < labels.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: i <= step ? cc.brandGreen : cc.mintTint,
+                      borderRadius: BorderRadius.circular(JivoRadii.pill),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    labels[i],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: i == step ? cc.brandGreen : cc.inkMuted,
+                      fontWeight: i == step ? FontWeight.w800 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// "Arriving in 8 mins", counting down every 30 s from the server's ETA.
@@ -410,7 +541,10 @@ class _EtaCountdownState extends ConsumerState<EtaCountdown> {
           ? l10n.trackingArrivingNow
           : l10n.trackingEtaMinutes(minutes),
       key: const Key('tracking-eta'),
-      style: Theme.of(context).textTheme.titleMedium,
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        color: context.customerColors.brandGreen,
+        fontWeight: FontWeight.w800,
+      ),
     );
   }
 
@@ -434,8 +568,8 @@ class _EtaCountdownState extends ConsumerState<EtaCountdown> {
         key: const Key('tracking-late'),
         padding: const EdgeInsets.all(JivoSpacing.md),
         decoration: BoxDecoration(
-          color: colors.warning.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(JivoRadii.md),
+          color: context.customerColors.warningTint,
+          borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -461,7 +595,6 @@ class _EtaCountdownState extends ConsumerState<EtaCountdown> {
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   key: const Key('tracking-get-help'),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   onPressed: onHelp,
                   child: Text(helpLabel),
                 ),
@@ -484,8 +617,7 @@ class RouteSketch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final success = context.jivoColors.success;
+    final success = context.customerColors.brandGreen;
     return Semantics(
       label: l10n.trackingMapSemantics((progress * 100).round()),
       child: ExcludeSemantics(
@@ -494,8 +626,8 @@ class RouteSketch extends StatelessWidget {
           height: 120,
           padding: const EdgeInsets.all(JivoSpacing.md),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(JivoRadii.md),
+            color: context.customerColors.aquaLight,
+            borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -507,7 +639,10 @@ class RouteSketch extends StatelessWidget {
                     left: icon / 2,
                     right: icon / 2,
                     top: icon / 2 - 1,
-                    child: Container(height: 2, color: scheme.outline),
+                    child: Container(
+                      height: 3,
+                      color: context.customerColors.mintTint,
+                    ),
                   ),
                   Positioned(
                     left: icon / 2,
@@ -531,7 +666,7 @@ class RouteSketch extends StatelessWidget {
                     child: Icon(
                       Icons.delivery_dining,
                       size: icon,
-                      color: scheme.primary,
+                      color: context.customerColors.deepGreen,
                     ),
                   ),
                   Positioned(

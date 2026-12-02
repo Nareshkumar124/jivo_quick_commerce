@@ -11,7 +11,13 @@ abstract final class Routes {
   static const completeProfile = '/complete-profile';
   static const home = '/home';
   static const categories = '/categories';
-  static const orderAgain = '/order-again';
+
+  /// "Order again", under Home on the root navigator (not a tab since
+  /// 2026-12-02): `go` keeps Home behind it, so it has a back button.
+  static const orderAgain = '/home/order-again';
+
+  /// The old tab path; the router redirects it to [orderAgain].
+  static const legacyOrderAgain = '/order-again';
   static const search = '/search';
 
   /// Every product as a grid (the cart's "Add more").

@@ -47,7 +47,7 @@ void main() {
     await tester.tap(find.byKey(const Key('detect-location')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Delivery in 14 mins'), findsOneWidget);
+    expect(find.text('Pure water at your door in 14 mins'), findsOneWidget);
     expect(find.text('Current location'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(DeliveryLocationStore.key), contains('28.6139'));
@@ -108,7 +108,7 @@ void main() {
     await tester.pumpAndSettle();
     // The fix comes back as a pinned location and is selected.
     expect(find.text('Pinned location'), findsOneWidget);
-    expect(find.text('Delivery in 14 mins'), findsOneWidget);
+    expect(find.text('Pure water at your door in 14 mins'), findsOneWidget);
   });
 
   testWidgets('a working map previews the address and confirms the pin', (
@@ -130,7 +130,7 @@ void main() {
     await tester.tap(find.text('Confirm location'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Delivery in 14 mins'), findsOneWidget);
+    expect(find.text('Pure water at your door in 14 mins'), findsOneWidget);
     expect(
       find.text('Pinned location · Sector 14, Gurugram, Haryana 122001'),
       findsOneWidget,

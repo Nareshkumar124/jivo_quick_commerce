@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:jivo_api/jivo_api.dart' show JivoApi;
+import 'package:jivo_api/jivo_api.dart' show AppConfig, HomeTexts, JivoApi;
 import 'package:jivo_core/jivo_core.dart';
 
 import '../domain/launch_config.dart';
@@ -17,7 +17,7 @@ class ApiConfigRepository implements ConfigRepository {
   @override
   Future<LaunchConfig> fetch() async {
     try {
-      final config = (await _api.getConfigApi().configApp()).data!;
+      final config = await _load();
       final store = config.storeUrl;
       return LaunchConfig(
         minSupportedVersion: config.minSupportedVersion,
@@ -41,11 +41,59 @@ class ApiConfigRepository implements ConfigRepository {
         supportEmail: config.support.email.trim().isEmpty
             ? null
             : config.support.email.trim(),
+        home: _homeCopy(config.home),
       );
     } on DioException catch (e) {
       throw ApiError.fromDioException(e);
     }
   }
+
+  /// The generated client requires `home`; a server without it (older
+  /// deploy) or with a broken one must still start the app: parse again
+  /// with an all-null `home` (the app's own texts).
+  Future<AppConfig> _load() async {
+    try {
+      return (await _api.getConfigApi().configApp()).data!;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (e.type != DioExceptionType.unknown || data is! Map<String, dynamic>) {
+        rethrow;
+      }
+      try {
+        return AppConfig.fromJson({...data, 'home': _emptyHome});
+      } catch (_) {
+        throw e;
+      }
+    }
+  }
+
+  static const _emptyHome = <String, Object?>{
+    'headline': null,
+    'search_hint': null,
+    'refer_eyebrow': null,
+    'refer_title': null,
+    'refer_subtitle': null,
+    'refer_button': null,
+    'your_usual_label': null,
+    'all_products_title': null,
+    'trust_delivery': null,
+    'trust_tracking': null,
+    'trust_cod': null,
+  };
+
+  static HomeCopy _homeCopy(HomeTexts home) => HomeCopy(
+    headline: HomeCopy.clean(home.headline),
+    searchHint: HomeCopy.clean(home.searchHint),
+    referEyebrow: HomeCopy.clean(home.referEyebrow),
+    referTitle: HomeCopy.clean(home.referTitle),
+    referSubtitle: HomeCopy.clean(home.referSubtitle),
+    referButton: HomeCopy.clean(home.referButton),
+    yourUsualLabel: HomeCopy.clean(home.yourUsualLabel),
+    allProductsTitle: HomeCopy.clean(home.allProductsTitle),
+    trustDelivery: HomeCopy.clean(home.trustDelivery),
+    trustTracking: HomeCopy.clean(home.trustTracking),
+    trustCod: HomeCopy.clean(home.trustCod),
+  );
 }
 
 /// TODO(api): used with `--dart-define=FAKE_API=true` and in tests.
