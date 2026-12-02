@@ -8,7 +8,9 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/links/deep_links.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../../app/theme.dart';
 import '../data/notification_repository.dart';
+import '../../profile/presentation/account_style.dart';
 
 /// The loaded inbox pages.
 @immutable
@@ -152,61 +154,69 @@ class InboxScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final inbox = ref.watch(inboxProvider);
     final controller = ref.read(inboxProvider.notifier);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.notificationsTitle),
-        actions: [
-          if (inbox.value?.hasUnread ?? false)
-            IconButton(
-              key: const Key('inbox-mark-all'),
-              tooltip: l10n.notificationsMarkAllRead,
-              icon: const Icon(Icons.done_all),
-              onPressed: () async {
-                try {
-                  await controller.markAllRead();
-                } on Object catch (error) {
-                  if (context.mounted) {
-                    showMessage(context, describeError(context, error));
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(l10n.notificationsTitle),
+          actions: [
+            if (inbox.value?.hasUnread ?? false)
+              IconButton(
+                key: const Key('inbox-mark-all'),
+                tooltip: l10n.notificationsMarkAllRead,
+                icon: const Icon(Icons.done_all),
+                onPressed: () async {
+                  try {
+                    await controller.markAllRead();
+                  } on Object catch (error) {
+                    if (context.mounted) {
+                      showMessage(context, describeError(context, error));
+                    }
                   }
-                }
-              },
-            ),
-        ],
-      ),
-      body: switch (inbox) {
-        AsyncData(:final value) when value.items.isEmpty => EmptyView(
-          key: const Key('inbox-empty'),
-          message: l10n.notificationsEmpty,
-          icon: Icons.notifications_none,
+                },
+              ),
+          ],
         ),
-        AsyncData(:final value) => RefreshIndicator(
-          onRefresh: controller.refresh,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification.metrics.extentAfter < 400 &&
-                  value.hasMore &&
-                  value.loadMoreError == null) {
-                controller.loadMore();
-              }
-              return false;
-            },
-            child: ListView.separated(
-              key: const Key('inbox-list'),
-              physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: value.items.length + 1,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, i) => i < value.items.length
-                  ? _InboxTile(notification: value.items[i])
-                  : _InboxFooter(state: value),
+        body: switch (inbox) {
+          AsyncData(:final value) when value.items.isEmpty => EmptyView(
+            key: const Key('inbox-empty'),
+            message: l10n.notificationsEmpty,
+            icon: Icons.notifications_none,
+          ),
+          AsyncData(:final value) => RefreshIndicator(
+            onRefresh: controller.refresh,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.extentAfter < 400 &&
+                    value.hasMore &&
+                    value.loadMoreError == null) {
+                  controller.loadMore();
+                }
+                return false;
+              },
+              child: ListView.separated(
+                key: const Key('inbox-list'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  CustomerShape.screenPadding,
+                  JivoSpacing.sm,
+                  CustomerShape.screenPadding,
+                  CustomerShape.sectionGap,
+                ),
+                itemCount: value.items.length + 1,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, i) => i < value.items.length
+                    ? _InboxTile(notification: value.items[i])
+                    : _InboxFooter(state: value),
+              ),
             ),
           ),
-        ),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.invalidate(inboxProvider),
-        ),
-        _ => const SkeletonList(rows: 4),
-      },
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: () => ref.invalidate(inboxProvider),
+          ),
+          _ => const SkeletonList(rows: 4),
+        },
+      ),
     );
   }
 }
@@ -270,40 +280,68 @@ class _InboxTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     final unread = !notification.read;
     return Semantics(
       value: unread ? l10n.notificationUnread : null,
-      child: ListTile(
-        key: Key('inbox-${notification.id}'),
-        minVerticalPadding: JivoSpacing.md,
-        leading: Icon(
-          unread ? Icons.circle : Icons.circle_outlined,
-          size: 12,
-          color: unread ? theme.colorScheme.primary : theme.colorScheme.outline,
+      child: AccountCard(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          key: Key('inbox-${notification.id}'),
+          minVerticalPadding: JivoSpacing.md,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          leading: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IconWell(
+                icon: Icons.notifications_none,
+                tint: unread ? cc.mintTint : cc.pageBackground,
+                color: unread ? cc.brandGreen : cc.inkMuted,
+              ),
+              if (unread)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: cc.yellow,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: cc.cardSurface, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          title: Text(
+            notification.title,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: cc.ink,
+              fontWeight: unread ? FontWeight.w800 : FontWeight.w600,
+            ),
+          ),
+          subtitle: Text(
+            '${notification.body}\n${formatDateTime(notification.createdAt)}',
+            style: theme.textTheme.bodyMedium?.copyWith(color: cc.inkSecondary),
+          ),
+          isThreeLine: true,
+          onTap: () {
+            if (unread) {
+              ref.read(inboxProvider.notifier).markRead(notification.id);
+            }
+            final link = notification.link;
+            final location = link == null
+                ? null
+                : deepLinkLocation(
+                    link,
+                    trackingAvailable: ref.read(trackingAvailableProvider),
+                    ratingAvailable: ref.read(ratingAvailableProvider),
+                    supportAvailable: ref.read(supportAvailableProvider),
+                  );
+            if (location != null) context.push(location);
+          },
         ),
-        title: Text(
-          notification.title,
-          style: TextStyle(fontWeight: unread ? FontWeight.w700 : null),
-        ),
-        subtitle: Text(
-          '${notification.body}\n${formatDateTime(notification.createdAt)}',
-        ),
-        isThreeLine: true,
-        onTap: () {
-          if (unread) {
-            ref.read(inboxProvider.notifier).markRead(notification.id);
-          }
-          final link = notification.link;
-          final location = link == null
-              ? null
-              : deepLinkLocation(
-                  link,
-                  trackingAvailable: ref.read(trackingAvailableProvider),
-                  ratingAvailable: ref.read(ratingAvailableProvider),
-                  supportAvailable: ref.read(supportAvailableProvider),
-                );
-          if (location != null) context.push(location);
-        },
       ),
     );
   }

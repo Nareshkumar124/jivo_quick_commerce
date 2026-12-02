@@ -14,6 +14,8 @@ import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../domain/referral.dart';
 import 'referral_controller.dart';
+import '../../profile/presentation/account_style.dart';
+import '../../../app/theme.dart';
 
 /// The reward as words: "1 free carton" for a free-carton reward (ADR
 /// 0002), else the server's amount as rupees ("₹90"). Null when a ₹ amount
@@ -92,7 +94,11 @@ class ReferralAccountTile extends ConsumerWidget {
     final active = info != null && info.isEnabled && title != null;
     return ListTile(
       key: const Key('account-referral'),
-      leading: const Icon(Icons.card_giftcard_outlined),
+      leading: IconWell(
+        icon: Icons.card_giftcard_outlined,
+        tint: context.customerColors.creamTint,
+        color: context.customerColors.amberInk,
+      ),
       title: Text(active ? title : l10n.referAFriend),
       subtitle: active && info.canApplyCode
           ? Text(
@@ -199,25 +205,27 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
     // Also when a reload failed: keep the last answer on screen (CA-03).
     final info = referral.value;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.referralTitle)),
-      body: switch (referral) {
-        AsyncData() || AsyncError() when info != null => RefreshIndicator(
-          onRefresh: _pullToRefresh,
-          child: _ReferralBody(
-            info: info,
-            codeController: _code,
-            onCopy: () => _copyCode(info),
-            onShare: () => _share(info),
-            onApply: _apply,
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.referralTitle)),
+        body: switch (referral) {
+          AsyncData() || AsyncError() when info != null => RefreshIndicator(
+            onRefresh: _pullToRefresh,
+            child: _ReferralBody(
+              info: info,
+              codeController: _code,
+              onCopy: () => _copyCode(info),
+              onShare: () => _share(info),
+              onApply: _apply,
+            ),
           ),
-        ),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: _reload,
-        ),
-        _ => const SkeletonList(rows: 4),
-      },
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: _reload,
+          ),
+          _ => const SkeletonList(rows: 4),
+        },
+      ),
     );
   }
 }
@@ -247,11 +255,11 @@ class _ReferralBody extends ConsumerWidget {
         : formatRupeesOrNull(info.rewardMinOrderValue);
 
     return ListView(
-      padding: const EdgeInsets.all(JivoSpacing.gutter),
+      padding: const EdgeInsets.all(CustomerShape.screenPadding),
       children: [
         if (info.isEnabled) ...[
           _Hero(text: referralHeadlineText(l10n, info)),
-          const SizedBox(height: JivoSpacing.lg),
+          const SizedBox(height: CustomerShape.sectionGap),
           _CodeBox(code: info.code, onCopy: onCopy),
           const SizedBox(height: JivoSpacing.md),
           SizedBox(
@@ -259,7 +267,9 @@ class _ReferralBody extends ConsumerWidget {
             child: FilledButton.icon(
               key: const Key('referral-share'),
               style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: const Size.fromHeight(52),
+                backgroundColor: context.customerColors.yellow,
+                foregroundColor: context.customerColors.onYellow,
               ),
               onPressed: onShare,
               icon: const Icon(Icons.share_outlined),
@@ -273,11 +283,11 @@ class _ReferralBody extends ConsumerWidget {
             text: l10n.referralPaused,
           ),
         if (info.canApplyCode) ...[
-          const SizedBox(height: JivoSpacing.xl),
+          const SizedBox(height: CustomerShape.sectionGap),
           _ApplyCodeBox(controller: codeController, onApply: onApply),
         ],
         if (referredBy != null) ...[
-          const SizedBox(height: JivoSpacing.xl),
+          const SizedBox(height: CustomerShape.sectionGap),
           _JoinedWithCard(referredBy: referredBy, info: info),
         ],
         const SizedBox(height: JivoSpacing.xl),
@@ -340,16 +350,21 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final cc = context.customerColors;
     return Container(
       padding: const EdgeInsets.all(JivoSpacing.lg),
       decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(JivoRadii.lg),
+        color: cc.deepGreen,
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
       ),
       child: Row(
         children: [
-          Icon(Icons.card_giftcard, size: 40, color: scheme.onPrimaryContainer),
+          IconWell(
+            icon: Icons.card_giftcard,
+            tint: cc.yellow,
+            color: cc.onYellow,
+            size: 56,
+          ),
           const SizedBox(width: JivoSpacing.lg),
           Expanded(
             child: Semantics(
@@ -357,8 +372,8 @@ class _Hero extends StatelessWidget {
               child: Text(
                 text,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -387,8 +402,12 @@ class _CodeBox extends StatelessWidget {
         JivoSpacing.md,
       ),
       decoration: BoxDecoration(
-        border: Border.all(color: theme.colorScheme.primary, width: 1.5),
-        borderRadius: BorderRadius.circular(JivoRadii.md),
+        color: context.customerColors.cardSurface,
+        border: Border.all(
+          color: context.customerColors.brandGreen,
+          width: 1.5,
+        ),
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
       ),
       child: Row(
         children: [
@@ -556,14 +575,18 @@ class _Notice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(JivoSpacing.lg),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(JivoRadii.md),
+        color: context.customerColors.mintTint,
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
       ),
       child: MergeSemantics(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: theme.colorScheme.primary),
+            IconWell(
+              icon: icon,
+              tint: context.customerColors.cardSurface,
+              color: context.customerColors.brandGreen,
+            ),
             const SizedBox(width: JivoSpacing.md),
             Expanded(
               child: Column(
@@ -597,7 +620,6 @@ class _Step extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: JivoSpacing.md),
       child: Row(
@@ -605,20 +627,28 @@ class _Step extends StatelessWidget {
         children: [
           ExcludeSemantics(
             child: CircleAvatar(
-              radius: 12,
-              backgroundColor: scheme.primary,
-              foregroundColor: scheme.onPrimary,
+              radius: 14,
+              backgroundColor: context.customerColors.creamTint,
+              foregroundColor: context.customerColors.amberInk,
               child: Text(
                 '$number',
                 style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
           ),
           const SizedBox(width: JivoSpacing.md),
-          Expanded(child: Text(text)),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                text,
+                style: TextStyle(color: context.customerColors.inkSecondary),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -644,7 +674,8 @@ class _Stat extends StatelessWidget {
               Text(
                 '$value',
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
+                  color: context.customerColors.brandGreen,
                 ),
               ),
               const SizedBox(height: JivoSpacing.xs),

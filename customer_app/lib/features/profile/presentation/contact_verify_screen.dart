@@ -7,12 +7,14 @@ import 'package:go_router/go_router.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/repositories.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/validation/validators.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../auth/presentation/auth_flow.dart';
 import 'profile_controllers.dart';
+import 'account_style.dart';
 
 @immutable
 class ContactVerifyState {
@@ -324,16 +326,21 @@ class _ContactVerifyScreenState extends ConsumerState<ContactVerifyScreen> {
       ];
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isPhone ? l10n.addPhoneTitle : l10n.addEmailTitle),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(JivoSpacing.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: step,
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_isPhone ? l10n.addPhoneTitle : l10n.addEmailTitle),
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(CustomerShape.screenPadding),
+            child: AccountCard(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: step,
+              ),
+            ),
           ),
         ),
       ),

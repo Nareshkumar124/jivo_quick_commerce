@@ -22,6 +22,8 @@ void main() {
     await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
     onAccount?.call();
+    await tester.ensureVisible(find.byKey(const Key('account-notifications')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('account-notifications')));
     await tester.pumpAndSettle();
     return app;
