@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/error_line.dart';
+import '../../launch/presentation/entry_style.dart';
 
 import 'package:jivo_core/helpers.dart';
 
@@ -105,21 +106,19 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                 : Text(l10n.otpVerify),
           );
 
-    return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(),
+        body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
                 child: ListView(
                   children: [
-                    Text(l10n.otpTitle, style: theme.textTheme.headlineSmall),
-                    const SizedBox(height: 8),
-                    Text(
-                      challenge.isEmail
+                    EntryHero(
+                      title: l10n.otpTitle,
+                      subtitle: challenge.isEmail
                           ? l10n.otpSentToEmail(
                               challenge.otpLength,
                               challenge.email!,
@@ -128,66 +127,90 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                               challenge.otpLength,
                               IndianMobile.format(challenge.phone!),
                             ),
-                      key: const Key('otp-sent-to'),
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton(
-                        key: const Key('otp-change-number'),
-                        onPressed: state.busy ? null : _changeNumber,
-                        child: Text(
-                          challenge.isEmail
-                              ? l10n.otpChangeEmail
-                              : l10n.otpChangeNumber,
-                        ),
+                      subtitleKey: const Key('otp-sent-to'),
+                      padding: const EdgeInsets.fromLTRB(
+                        EntryMetrics.padding,
+                        4,
+                        EntryMetrics.padding,
+                        EntryMetrics.sectionGap,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      key: const Key('otp-code'),
-                      controller: _code,
-                      autofocus: true,
-                      enabled: !state.expired,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      autofillHints: const [AutofillHints.oneTimeCode],
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(challenge.otpLength),
-                      ],
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        letterSpacing: 12,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        EntryMetrics.padding,
+                        12,
+                        EntryMetrics.padding,
+                        EntryMetrics.padding,
                       ),
-                      decoration: InputDecoration(
-                        labelText: l10n.otpFieldLabel,
-                        counterText: '',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton(
+                              key: const Key('otp-change-number'),
+                              onPressed: state.busy ? null : _changeNumber,
+                              child: Text(
+                                challenge.isEmail
+                                    ? l10n.otpChangeEmail
+                                    : l10n.otpChangeNumber,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          TextField(
+                            key: const Key('otp-code'),
+                            controller: _code,
+                            autofocus: true,
+                            enabled: !state.expired,
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            autofillHints: const [AutofillHints.oneTimeCode],
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(
+                                challenge.otpLength,
+                              ),
+                            ],
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              letterSpacing: 12,
+                              fontWeight: FontWeight.w800,
+                              color: EntryColors.ink,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: l10n.otpFieldLabel,
+                              counterText: '',
+                            ),
+                            onChanged: (value) {
+                              setState(() {});
+                              if (value.length == challenge.otpLength) {
+                                _verify();
+                              }
+                            },
+                          ),
+                          if (error != null) ...[
+                            const SizedBox(height: 12),
+                            ErrorLine(
+                              authErrorText(context, error),
+                              textKey: const Key('otp-error'),
+                            ),
+                            if (isEmailNotRegistered(error))
+                              const SupportContactButtons(),
+                          ],
+                          const SizedBox(height: 8),
+                          if (!state.expired)
+                            _ResendCountdown(
+                              cooldown: state.cooldown,
+                              enabled: !state.busy,
+                              onResend: _resend,
+                            ),
+                        ],
                       ),
-                      onChanged: (value) {
-                        setState(() {});
-                        if (value.length == challenge.otpLength) _verify();
-                      },
                     ),
-                    if (error != null) ...[
-                      const SizedBox(height: 12),
-                      ErrorLine(
-                        authErrorText(context, error),
-                        textKey: const Key('otp-error'),
-                      ),
-                      if (isEmailNotRegistered(error))
-                        const SupportContactButtons(),
-                    ],
-                    const SizedBox(height: 8),
-                    if (!state.expired)
-                      _ResendCountdown(
-                        cooldown: state.cooldown,
-                        enabled: !state.busy,
-                        onResend: _resend,
-                      ),
                   ],
                 ),
               ),
-              primary,
+              EntryActionBar(child: primary),
             ],
           ),
         ),
@@ -258,6 +281,11 @@ class _ResendCountdownState extends State<_ResendCountdown> {
           l10n.otpResendIn(_remaining),
           key: const Key('otp-resend-countdown'),
           textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: EntryColors.inkSecondary,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       );
     }

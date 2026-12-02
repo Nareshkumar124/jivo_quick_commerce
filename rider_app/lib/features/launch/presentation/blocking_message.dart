@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'entry_style.dart';
+
 /// Full-screen message layout shared by splash errors, update, maintenance
 /// and the status screens: icon, title and body, then the actions at the
 /// bottom.
@@ -43,19 +45,24 @@ class BlockingMessage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (showIcon) ...[
-                Icon(icon, size: 80, color: theme.colorScheme.primary),
-                const SizedBox(height: 24),
+                Center(child: EntryIconBadge(icon: icon, size: 120)),
+                const SizedBox(height: EntryMetrics.sectionGap),
               ],
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: EntryColors.ink,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 12),
               Text(
                 body,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: EntryColors.inkSecondary,
+                ),
               ),
             ],
           ),
@@ -72,17 +79,32 @@ class BlockingMessage extends StatelessWidget {
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height / 2,
               ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (i, action) in actions.indexed) ...[
-                      if (i > 0) const SizedBox(height: 8),
-                      action,
-                    ],
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: EntryColors.card,
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(EntryMetrics.cardRadius),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: EntryColors.shadow,
+                      blurRadius: 18,
+                      offset: Offset(0, -4),
+                    ),
                   ],
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, action) in actions.indexed) ...[
+                        if (i > 0) const SizedBox(height: 8),
+                        action,
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),

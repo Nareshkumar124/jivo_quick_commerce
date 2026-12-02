@@ -15,6 +15,7 @@ import '../../auth/presentation/logout_button.dart';
 import '../../legal/presentation/account_menu_button.dart';
 import '../../auth/presentation/rider_account_controller.dart';
 import '../../launch/presentation/blocking_message.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../../launch/presentation/launch_controller.dart';
 
 /// Static status screen: `SUSPENDED` and statuses this version does not
@@ -91,38 +92,40 @@ class _RiderStatusScreenState extends ConsumerState<RiderStatusScreen> {
 
     return ResumeListener(
       onResume: () => unawaited(_check(quiet: true)),
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.appTitle),
-          actions: const [AccountMenuButton(), LogoutButton()],
-        ),
-        body: BlockingMessage(
-          icon: icon,
-          title: title,
-          body: body,
-          actions: [
-            // The server may send an empty support phone (local config does).
-            if (supportPhone != null && supportPhone.trim().isNotEmpty)
-              OutlinedButton.icon(
-                key: const Key('call-support'),
-                onPressed: () => ref
-                    .read(urlOpenerProvider)
-                    .open(Uri(scheme: 'tel', path: supportPhone)),
-                icon: const Icon(Icons.call),
-                label: Text(l10n.callSupport),
+      child: EntryTheme(
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(l10n.appTitle),
+            actions: const [AccountMenuButton(), LogoutButton()],
+          ),
+          body: BlockingMessage(
+            icon: icon,
+            title: title,
+            body: body,
+            actions: [
+              // The server may send an empty support phone (local config does).
+              if (supportPhone != null && supportPhone.trim().isNotEmpty)
+                OutlinedButton.icon(
+                  key: const Key('call-support'),
+                  onPressed: () => ref
+                      .read(urlOpenerProvider)
+                      .open(Uri(scheme: 'tel', path: supportPhone)),
+                  icon: const Icon(Icons.call),
+                  label: Text(l10n.callSupport),
+                ),
+              FilledButton(
+                key: const Key('status-check'),
+                onPressed: _checking ? null : _check,
+                child: _checking
+                    ? const SizedBox.square(
+                        dimension: 24,
+                        child: CircularProgressIndicator(strokeWidth: 3),
+                      )
+                    : Text(l10n.statusActionCheck),
               ),
-            FilledButton(
-              key: const Key('status-check'),
-              onPressed: _checking ? null : _check,
-              child: _checking
-                  ? const SizedBox.square(
-                      dimension: 24,
-                      child: CircularProgressIndicator(strokeWidth: 3),
-                    )
-                  : Text(l10n.statusActionCheck),
-            ),
-            const DevToolsButton(),
-          ],
+              const DevToolsButton(),
+            ],
+          ),
         ),
       ),
     );

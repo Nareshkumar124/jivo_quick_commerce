@@ -5,6 +5,7 @@ import 'package:jivo_core/jivo_core.dart';
 import '../../../app/providers.dart';
 import '../../../l10n/app_localizations.dart';
 import 'blocking_message.dart';
+import 'entry_style.dart';
 import 'launch_controller.dart';
 
 /// Maintenance mode (from `config/app` or a 503). "Try again" re-reads
@@ -36,28 +37,30 @@ class MaintenanceScreen extends ConsumerWidget {
 
     return PopScope(
       canPop: false,
-      child: Scaffold(
-        body: BlockingMessage(
-          icon: Icons.construction,
-          title: l10n.maintenanceTitle,
-          body: message == null || message.isEmpty
-              ? l10n.maintenanceDefaultMessage
-              : message,
-          actions: [
-            if (error != null && !launch.loading)
-              Text(
-                apiErrorMessage(JivoCoreLocalizations.of(context), error),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+      child: EntryTheme(
+        child: Scaffold(
+          body: BlockingMessage(
+            icon: Icons.construction,
+            title: l10n.maintenanceTitle,
+            body: message == null || message.isEmpty
+                ? l10n.maintenanceDefaultMessage
+                : message,
+            actions: [
+              if (error != null && !launch.loading)
+                Text(
+                  apiErrorMessage(JivoCoreLocalizations.of(context), error),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              FilledButton(
+                key: const Key('maintenance-retry'),
+                onPressed: launch.loading
+                    ? null
+                    : () => ref.read(launchControllerProvider.notifier).load(),
+                child: Text(l10n.retry),
               ),
-            FilledButton(
-              key: const Key('maintenance-retry'),
-              onPressed: launch.loading
-                  ? null
-                  : () => ref.read(launchControllerProvider.notifier).load(),
-              child: Text(l10n.retry),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

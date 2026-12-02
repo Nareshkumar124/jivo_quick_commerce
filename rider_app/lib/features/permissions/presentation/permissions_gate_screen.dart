@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/routes.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../launch/presentation/entry_style.dart';
 import '../domain/permission_gate.dart';
 import 'permissions_gate_controller.dart';
 
@@ -92,39 +93,42 @@ class _PermissionsGateScreenState extends ConsumerState<PermissionsGateScreen> {
     final gate = ref.watch(permissionsGateControllerProvider);
     final notices = ref.watch(gateNoticesProvider);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.permissionsTitle)),
-      body: switch (gate) {
-        _ when !_fresh => const Center(child: CircularProgressIndicator()),
-        AsyncData(:final value) => _GateBody(
-          evaluation: value,
-          notices: notices,
-          onPrimary: () => _onPrimary(value),
-          onFixItem: _fixItem,
-          onOpenAppSettings: _controller.openAppSettings,
-          onOpenLocationAlwaysSettings: _controller.openLocationAlwaysSettings,
-          batteryTipSkipped: ref.watch(batteryTipSkippedProvider),
-          onOpenBatterySettings: _controller.openBatteryOptimisationSettings,
-          onSkipBatteryTip: _controller.skipBatteryTip,
-        ),
-        AsyncError() => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(l10n.permissionsLoadError),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _controller.refresh,
-                  child: Text(l10n.retry),
-                ),
-              ],
+    return EntryTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.permissionsTitle)),
+        body: switch (gate) {
+          _ when !_fresh => const Center(child: CircularProgressIndicator()),
+          AsyncData(:final value) => _GateBody(
+            evaluation: value,
+            notices: notices,
+            onPrimary: () => _onPrimary(value),
+            onFixItem: _fixItem,
+            onOpenAppSettings: _controller.openAppSettings,
+            onOpenLocationAlwaysSettings:
+                _controller.openLocationAlwaysSettings,
+            batteryTipSkipped: ref.watch(batteryTipSkippedProvider),
+            onOpenBatterySettings: _controller.openBatteryOptimisationSettings,
+            onSkipBatteryTip: _controller.skipBatteryTip,
+          ),
+          AsyncError() => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l10n.permissionsLoadError),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _controller.refresh,
+                    child: Text(l10n.retry),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+          _ => const Center(child: CircularProgressIndicator()),
+        },
+      ),
     );
   }
 }
@@ -164,13 +168,16 @@ class _GateBody extends StatelessWidget {
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(EntryMetrics.padding),
               children: [
                 Text(
                   next == null ? l10n.permissionsAllSet : l10n.permissionsIntro,
-                  style: Theme.of(context).textTheme.bodyLarge,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: EntryColors.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 if (next == null)
                   const SizedBox.shrink()
                 else if (next.step == GateStep.disclosure &&
@@ -191,8 +198,21 @@ class _GateBody extends StatelessWidget {
                     actionKey: const Key('gate-open-app-settings'),
                     onAction: onOpenLocationAlwaysSettings,
                   ),
-                for (final item in evaluation.items)
-                  _GateRow(item: item, onTap: () => onFixItem(item)),
+                EntryCard(
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Column(
+                    children: [
+                      for (final (i, item) in evaluation.items.indexed) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _GateRow(item: item, onTap: () => onFixItem(item)),
+                      ],
+                    ],
+                  ),
+                ),
                 // Optional (Play policy): never blocks going online, and the
                 // rider can skip it.
                 if (evaluation.batteryTip && !batteryTipSkipped)
@@ -227,8 +247,7 @@ class _GateBody extends StatelessWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(16),
+          EntryActionBar(
             child: FilledButton(
               key: const Key('gate-primary'),
               onPressed: onPrimary,
@@ -301,7 +320,14 @@ class _GateRow extends StatelessWidget {
       minTileHeight: kRiderListRowMin,
       onTap: item.done ? null : onTap,
       leading: Icon(icon, color: color, size: 32),
-      title: Text(title),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: EntryColors.ink,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -322,7 +348,8 @@ class _GateRow extends StatelessWidget {
               ),
             ],
           ),
-          if (!item.done) Text(hint),
+          if (!item.done)
+            Text(hint, style: const TextStyle(color: EntryColors.inkSecondary)),
         ],
       ),
     );
@@ -348,32 +375,28 @@ class _NoticeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      color: scheme.errorContainer,
+    return EntryCard(
+      color: EntryColors.peach,
       margin: const EdgeInsets.symmetric(vertical: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(color: scheme.onErrorContainer),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: EntryColors.ink, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          Text(body, style: const TextStyle(color: EntryColors.ink)),
+          if (action != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(
+              key: actionKey,
+              onPressed: onAction,
+              child: Text(action!),
             ),
-            const SizedBox(height: 8),
-            Text(body, style: TextStyle(color: scheme.onErrorContainer)),
-            if (action != null) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(
-                key: actionKey,
-                onPressed: onAction,
-                child: Text(action!),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -406,44 +429,50 @@ class _AdvisoryCard extends StatelessWidget {
   final VoidCallback? onSecondary;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => EntryCard(
+    color: EntryColors.cream,
     margin: const EdgeInsets.only(top: 16),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(icon),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            EntryIconBadge(
+              icon: icon,
+              size: 44,
+              background: EntryColors.yellow,
+              foreground: EntryColors.onYellow,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: EntryColors.ink,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(body),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            key: actionKey,
-            onPressed: onAction,
-            child: Text(action),
-          ),
-          if (secondaryAction != null) ...[
-            const SizedBox(height: 4),
-            TextButton(
-              key: secondaryKey,
-              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: onSecondary,
-              child: Text(secondaryAction!),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        Text(body, style: const TextStyle(color: EntryColors.ink)),
+        const SizedBox(height: 12),
+        OutlinedButton(
+          key: actionKey,
+          onPressed: onAction,
+          child: Text(action),
+        ),
+        if (secondaryAction != null) ...[
+          const SizedBox(height: 4),
+          TextButton(
+            key: secondaryKey,
+            style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+            onPressed: onSecondary,
+            child: Text(secondaryAction!),
+          ),
         ],
-      ),
+      ],
     ),
   );
 }
