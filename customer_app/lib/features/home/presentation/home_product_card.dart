@@ -424,6 +424,8 @@ class HomeQuantityStepper extends ConsumerWidget {
         initial: quantity,
         max: variant.maxSelectable,
         min: variant.minQty,
+        variant: variant,
+        productName: productName,
       );
       if (typed == null || !context.mounted) return;
       await set(typed);

@@ -55,6 +55,8 @@ class AddStepper extends ConsumerWidget {
       initial: quantity == 0 ? variant.minQty : quantity,
       max: variant.maxSelectable,
       min: variant.minQty,
+      variant: variant,
+      productName: productName,
     );
     if (typed == null || !context.mounted) return;
     await _run(

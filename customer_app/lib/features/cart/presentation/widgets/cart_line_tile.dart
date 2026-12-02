@@ -169,6 +169,8 @@ class CartLineTile extends ConsumerWidget {
                           current: line.quantity,
                           max: line.orderableQuantity,
                           min: line.minQty,
+                          variant: line.variant,
+                          productName: line.productName,
                         );
                         if (typed == null || !context.mounted) return;
                         await run(() => cart.setLineQuantity(line, typed));
