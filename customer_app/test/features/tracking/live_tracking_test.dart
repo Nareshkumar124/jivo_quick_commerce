@@ -135,6 +135,11 @@ void main() {
   testWidgets('the Google map is shown when available, the sketch otherwise', (
     tester,
   ) async {
+    // The home-style cards are taller: a tall phone keeps the whole page
+    // on screen.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final repo = FakeTrackRepository(startStep: 2);
     Widget app({required bool maps}) => harness(
       const TrackingScreen(orderId: 3),

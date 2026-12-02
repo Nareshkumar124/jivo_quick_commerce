@@ -94,6 +94,11 @@ void main() {
   testWidgets('the OTP card is above the route sketch while out for delivery', (
     tester,
   ) async {
+    // The home-style cards are taller: a tall phone keeps the whole page
+    // on screen.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       harness(
         const TrackingScreen(orderId: 3),
@@ -275,6 +280,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // The status card comes first; scroll to the OTP.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('delivery-otp-code')),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('tracking')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(tester.takeException(), isNull);
     final code = tester.getSize(find.byKey(const Key('delivery-otp-code')));
     expect(code.width, lessThanOrEqualTo(360));

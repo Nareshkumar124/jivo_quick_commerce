@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:jivo_core/jivo_core.dart';
 
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../domain/order.dart';
 import '../domain/order_history.dart';
@@ -68,11 +69,11 @@ String cancelReasonLabel(AppLocalizations l10n, CancelReason reason) =>
   OrderStatus status,
 ) {
   final scheme = Theme.of(context).colorScheme;
-  final success = context.jivoColors.success;
+  final cc = context.customerColors;
   return switch (status) {
     OrderStatus.delivered => (
-      background: success.withValues(alpha: 0.12),
-      foreground: success,
+      background: cc.mintTint,
+      foreground: cc.deepGreen,
     ),
     OrderStatus.cancelled ||
     OrderStatus.paymentFailed ||
@@ -83,12 +84,10 @@ String cancelReasonLabel(AppLocalizations l10n, CancelReason reason) =>
     ),
     OrderStatus.unknown => (
       background: scheme.surfaceContainerHighest,
-      foreground: scheme.onSurfaceVariant,
+      foreground: cc.inkSecondary,
     ),
-    _ => (
-      background: scheme.primaryContainer,
-      foreground: scheme.onPrimaryContainer,
-    ),
+    // In progress: home's sunny yellow.
+    _ => (background: cc.creamTint, foreground: cc.onYellow),
   };
 }
 
@@ -103,12 +102,12 @@ class OrderStatusChip extends StatelessWidget {
     final colors = statusColors(context, status);
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: JivoSpacing.sm,
-        vertical: JivoSpacing.xs,
+        horizontal: JivoSpacing.md,
+        vertical: 5,
       ),
       decoration: BoxDecoration(
         color: colors.background,
-        borderRadius: BorderRadius.circular(JivoRadii.sm),
+        borderRadius: BorderRadius.circular(JivoRadii.pill),
       ),
       // Wraps inside its width at large text instead of overflowing
       // (CA-24).
@@ -116,7 +115,7 @@ class OrderStatusChip extends StatelessWidget {
         orderStatusLabel(AppLocalizations.of(context), status),
         softWrap: true,
         style: Theme.of(context).textTheme.labelMedium
-            ?.copyWith(color: colors.foreground, fontWeight: FontWeight.w600),
+            ?.copyWith(color: colors.foreground, fontWeight: FontWeight.w800),
       ),
     );
   }

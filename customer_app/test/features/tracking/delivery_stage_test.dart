@@ -232,6 +232,11 @@ void main() {
     testWidgets('arriving: stage, OTP with the share hint, COD amount', (
       tester,
     ) async {
+      // The home-style cards are taller: a tall phone keeps the whole page
+      // on screen.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       backend
         ..advanceOrder(codOrder, OrderStatus.packed)
         ..advanceOrder(codOrder, OrderStatus.outForDelivery);
