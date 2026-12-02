@@ -10,11 +10,11 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/map/rider_map.dart';
 import '../../../shared/widgets/primary_action_bar.dart';
-import '../../launch/presentation/blocking_message.dart';
 import '../../shift/presentation/home_providers.dart';
 import '../../task/domain/rider_task.dart';
 import '../../task/domain/task_rules.dart';
 import '../../task/presentation/task_providers.dart';
+import '../../task/presentation/task_style.dart';
 import '../../task/presentation/task_text.dart';
 import '../domain/delivery_offer.dart';
 import 'offer_controller.dart';
@@ -142,11 +142,27 @@ class _OfferScreenState extends ConsumerState<OfferScreen> {
     _sheetOpen = true;
     final reason = await showModalBottomSheet<_RejectChoice>(
       context: context,
+      backgroundColor: TaskPalette.card,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(TaskRadius.card),
+        ),
+      ),
       builder: (sheet) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(title: Text(l10n.offerRejectTitle)),
+            ListTile(
+              title: Text(
+                l10n.offerRejectTitle,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: TaskPalette.text,
+                ),
+              ),
+            ),
             for (final reason in OfferRejectReason.values)
               ListTile(
                 key: Key('reject-${reason.wireValue}'),
@@ -192,32 +208,38 @@ class _OfferScreenState extends ConsumerState<OfferScreen> {
       return const Scaffold(body: SizedBox.shrink());
     }
     if (state.isEnded || offer == null) {
-      final (icon, title, body) = switch (state.phase) {
+      final (icon, title, body, tone) = switch (state.phase) {
         OfferPhase.taken => (
           Icons.directions_bike,
           l10n.offerTakenTitle,
           l10n.offerTakenBody,
+          TaskEndTone.neutral,
         ),
         OfferPhase.withdrawn => (
           Icons.cancel_outlined,
           l10n.offerWithdrawnTitle,
           l10n.offerWithdrawnBody,
+          TaskEndTone.danger,
         ),
-        _ => (Icons.timer_off, l10n.offerExpiredTitle, l10n.offerExpiredBody),
+        _ => (
+          Icons.timer_off,
+          l10n.offerExpiredTitle,
+          l10n.offerExpiredBody,
+          TaskEndTone.warning,
+        ),
       };
-      return Scaffold(
-        body: BlockingMessage(
-          icon: icon,
-          title: title,
-          body: body,
-          actions: [
-            FilledButton(
-              key: const Key('offer-ok'),
-              onPressed: controller.acknowledge,
-              child: Text(l10n.offerOk),
-            ),
-          ],
-        ),
+      return TaskEndView(
+        icon: icon,
+        title: title,
+        body: body,
+        tone: tone,
+        actions: [
+          FilledButton(
+            key: const Key('offer-ok'),
+            onPressed: controller.acknowledge,
+            child: Text(l10n.offerOk),
+          ),
+        ],
       );
     }
 
@@ -229,143 +251,223 @@ class _OfferScreenState extends ConsumerState<OfferScreen> {
     final accepting = state.phase == OfferPhase.accepting;
     final rejecting = state.phase == OfferPhase.rejecting;
 
+    final isCod = offer.paymentType == PaymentType.cod;
     return PopScope(
       canPop: false,
-      child: Scaffold(
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(24),
+      child: TaskThemed(
+        yellowPrimary: true,
+        child: Scaffold(
+          body: ListView(
+            padding: EdgeInsets.zero,
             children: [
-              Text(
-                l10n.offerTitle,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 16),
-              _Countdown(seconds: seconds, fraction: fraction),
-              const SizedBox(height: 24),
-              _OfferRow(icon: Icons.store, text: offer.storeName),
-              _OfferRow(
-                key: const Key('offer-drop'),
-                icon: Icons.place,
-                text: l10n.offerDrop(
-                  offer.dropLocality,
-                  distanceText(l10n, offer.distanceKm),
-                ),
-              ),
-              if (offer.itemCount case final count?)
-                _OfferRow(
-                  key: const Key('offer-items'),
-                  icon: Icons.shopping_bag_outlined,
-                  text: l10n.offerItemCount(count),
-                ),
-              if (offer.paymentType == PaymentType.cod)
-                Container(
-                  key: const Key('offer-payment'),
-                  margin: const EdgeInsets.symmetric(vertical: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: riderCodDecoration(context),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.payments,
-                        size: 28,
-                        color: RiderColors.of(context).codText,
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Text(
-                          switch (formatRupeeAmount(offer.codAmount)) {
-                            final amount? => l10n.offerCod(amount),
-                            null => l10n.offerCodAmountMissing,
-                          },
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
-                                color: RiderColors.of(context).codText,
-                              ),
-                        ),
-                      ),
-                    ],
+              // Deep green hero: the title and the countdown.
+              Container(
+                decoration: const BoxDecoration(
+                  color: TaskPalette.deep,
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(28),
                   ),
-                )
-              else
-                Container(
-                  key: const Key('offer-payment'),
-                  margin: const EdgeInsets.symmetric(vertical: 8),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: RiderColors.of(context).neutralContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.payments,
-                        size: 28,
-                        color: RiderColors.of(context).textPrimary,
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Text(
-                          l10n.offerPrepaid,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: RiderColors.of(context).textPrimary,
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      TaskSpace.pad,
+                      16,
+                      TaskSpace.pad,
+                      TaskSpace.section,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: TaskPill(
+                            background: TaskPalette.yellow,
+                            foreground: TaskPalette.onYellow,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.delivery_dining,
+                                  size: 22,
+                                  color: TaskPalette.onYellow,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    offer.storeName,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        Text(
+                          l10n.offerTitle,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                        const SizedBox(height: 20),
+                        _Countdown(seconds: seconds, fraction: fraction),
+                      ],
+                    ),
                   ),
                 ),
-              _OfferRow(
-                icon: Icons.account_balance_wallet,
-                text: l10n.offerPayout(formatRupees(offer.estimatedPayout)),
               ),
-              // The store pin is the home store (offers come only from it,
-              // `RiderProfile.home_store`). The offer has no store or drop
-              // coordinates, so no drop pin (api-requests gap).
-              RiderMapSection(
-                section: 'offer',
-                title: l10n.mapTitleOffer,
-                spec: (ref) {
-                  final store = ref
-                      .watch(todaySummaryProvider)
-                      .value
-                      ?.homeStoreLocation;
-                  if (store == null) return null;
-                  return RiderMapSpec(
-                    pins: [MapPin(MapPinKind.store, store)],
-                    lineFromRider: true,
-                    followKey: offer.id,
-                  );
-                },
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  TaskSpace.pad,
+                  TaskSpace.section,
+                  TaskSpace.pad,
+                  TaskSpace.section,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: taskCardDecoration(),
+                      child: Column(
+                        children: [
+                          _OfferRow(icon: Icons.store, text: offer.storeName),
+                          _OfferRow(
+                            key: const Key('offer-drop'),
+                            icon: Icons.place,
+                            badge: TaskPalette.peach,
+                            text: l10n.offerDrop(
+                              offer.dropLocality,
+                              distanceText(l10n, offer.distanceKm),
+                            ),
+                          ),
+                          if (offer.itemCount case final count?)
+                            _OfferRow(
+                              key: const Key('offer-items'),
+                              icon: Icons.shopping_bag_outlined,
+                              badge: TaskPalette.blue,
+                              text: l10n.offerItemCount(count),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      key: const Key('offer-payment'),
+                      padding: const EdgeInsets.all(16),
+                      decoration: isCod
+                          ? taskCodDecoration()
+                          : taskCardDecoration(
+                              color: TaskPalette.mint,
+                              shadow: false,
+                            ),
+                      child: Row(
+                        children: [
+                          TaskIconBadge(
+                            icon: Icons.payments,
+                            size: 48,
+                            background: TaskPalette.card,
+                            foreground: isCod
+                                ? TaskPalette.onYellow
+                                : TaskPalette.deep,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              isCod
+                                  ? switch (formatRupeeAmount(
+                                      offer.codAmount,
+                                    )) {
+                                      final amount? => l10n.offerCod(amount),
+                                      null => l10n.offerCodAmountMissing,
+                                    }
+                                  : l10n.offerPrepaid,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                    color: isCod
+                                        ? TaskPalette.onYellow
+                                        : TaskPalette.deep,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: taskCardDecoration(),
+                      child: _OfferRow(
+                        icon: Icons.account_balance_wallet,
+                        badge: TaskPalette.yellow,
+                        badgeForeground: TaskPalette.onYellow,
+                        bold: true,
+                        text: l10n.offerPayout(
+                          formatRupees(offer.estimatedPayout),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // The store pin is the home store (offers come only
+                    // from it, `RiderProfile.home_store`). The offer has no
+                    // store or drop coordinates, so no drop pin
+                    // (api-requests gap).
+                    RiderMapSection(
+                      section: 'offer',
+                      title: l10n.mapTitleOffer,
+                      spec: (ref) {
+                        final store = ref
+                            .watch(todaySummaryProvider)
+                            .value
+                            ?.homeStoreLocation;
+                        if (store == null) return null;
+                        return RiderMapSpec(
+                          pins: [MapPin(MapPinKind.store, store)],
+                          lineFromRider: true,
+                          followKey: offer.id,
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-        ),
-        bottomNavigationBar: PrimaryActionBar(
-          buttonKey: const Key('offer-accept'),
-          label: l10n.offerAccept,
-          // Accept is the bottom-most, 64 dp target; Reject sits above it
-          // with 16 dp between (RD-04).
-          secondaryAbove: true,
-          primaryHeight: kRiderAcceptHeight,
-          busy: accepting,
-          onPressed: rejecting ? null : controller.accept,
-          errorKey: const Key('offer-error'),
-          error: state.error == null
-              ? null
-              : taskErrorText(context, state.error!),
-          secondary: [
-            OutlinedButton(
-              key: const Key('offer-reject'),
-              onPressed: accepting || rejecting ? null : _reject,
-              child: Text(l10n.offerReject),
+          bottomNavigationBar: TaskActionSheet(
+            child: PrimaryActionBar(
+              buttonKey: const Key('offer-accept'),
+              label: l10n.offerAccept,
+              // Accept is the bottom-most, 64 dp target; Reject sits above
+              // it with 16 dp between (RD-04).
+              secondaryAbove: true,
+              primaryHeight: kRiderAcceptHeight,
+              busy: accepting,
+              onPressed: rejecting ? null : controller.accept,
+              errorKey: const Key('offer-error'),
+              error: state.error == null
+                  ? null
+                  : taskErrorText(context, state.error!),
+              secondary: [
+                OutlinedButton(
+                  key: const Key('offer-reject'),
+                  onPressed: accepting || rejecting ? null : _reject,
+                  child: Text(l10n.offerReject),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -388,9 +490,7 @@ class _Countdown extends StatelessWidget {
     final theme = Theme.of(context);
     final urgent = seconds <= _OfferScreenState.urgentSeconds;
     final expiring = seconds <= _OfferScreenState.expiringSeconds;
-    final color = urgent
-        ? RiderColors.of(context).danger
-        : RiderColors.of(context).onlineBg;
+    final color = urgent ? RiderColors.of(context).danger : TaskPalette.brand;
     // The number must fit at large text sizes (RD-12).
     final scaled = 72 * MediaQuery.textScalerOf(context).scale(1);
     final dimension = scaled > 120 ? scaled : 120.0;
@@ -400,28 +500,36 @@ class _Countdown extends StatelessWidget {
           label: l10n.offerTimeLeft(seconds),
           container: true,
           excludeSemantics: true,
-          child: SizedBox.square(
-            dimension: dimension,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                CircularProgressIndicator(
-                  value: fraction.clamp(0, 1),
-                  strokeWidth: 10,
-                  color: color,
-                  backgroundColor: RiderColors.of(context).neutralContainer,
-                ),
-                Center(
-                  child: Text(
-                    urgent ? l10n.offerSecondsShort(seconds) : '$seconds',
-                    key: const Key('offer-countdown'),
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w700,
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: const BoxDecoration(
+              color: TaskPalette.card,
+              shape: BoxShape.circle,
+            ),
+            child: SizedBox.square(
+              dimension: dimension,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    value: fraction.clamp(0, 1),
+                    strokeWidth: 12,
+                    strokeCap: StrokeCap.round,
+                    color: color,
+                    backgroundColor: TaskPalette.mint,
+                  ),
+                  Center(
+                    child: Text(
+                      urgent ? l10n.offerSecondsShort(seconds) : '$seconds',
+                      key: const Key('offer-countdown'),
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -429,13 +537,17 @@ class _Countdown extends StatelessWidget {
           Semantics(
             liveRegion: true,
             child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                l10n.offerExpiring,
-                key: const Key('offer-expiring'),
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: RiderColors.of(context).danger,
-                  fontWeight: FontWeight.w700,
+              padding: const EdgeInsets.only(top: 12),
+              child: TaskPill(
+                background: TaskPalette.peach,
+                foreground: TaskPalette.dangerText,
+                child: Text(
+                  l10n.offerExpiring,
+                  key: const Key('offer-expiring'),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: TaskPalette.dangerText,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ),
@@ -459,34 +571,50 @@ String _rejectReasonText(AppLocalizations l10n, OfferRejectReason reason) =>
       OfferRejectReason.other => l10n.offerRejectOther,
     };
 
-/// One offer fact: a 28 dp icon in the text colour (not the primary, for
-/// sun legibility) and 18 sp text, at least 48 dp high (offer.md §1).
+/// One offer fact: an icon in a tinted badge (dark icon, for sun
+/// legibility) and 18 sp text, at least 56 dp high (offer.md §1).
 class _OfferRow extends StatelessWidget {
-  const _OfferRow({required this.icon, required this.text, super.key});
+  const _OfferRow({
+    required this.icon,
+    required this.text,
+    this.badge = TaskPalette.mint,
+    this.badgeForeground = TaskPalette.deep,
+    this.bold = false,
+    super.key,
+  });
 
   final IconData icon;
   final String text;
+  final Color badge;
+  final Color badgeForeground;
+  final bool bold;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = RiderColors.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Icon(icon, size: 28, color: colors.textPrimary),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(fontSize: 18, color: colors.textPrimary),
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 56),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          TaskIconBadge(
+            icon: icon,
+            size: 44,
+            background: badge,
+            foreground: badgeForeground,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: bold ? 20 : 18,
+                fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+                color: TaskPalette.text,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

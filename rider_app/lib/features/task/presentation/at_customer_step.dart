@@ -22,6 +22,7 @@ import 'task_flow_controller.dart';
 import 'task_map_section.dart';
 import 'task_providers.dart';
 import 'task_screen.dart';
+import 'task_style.dart';
 
 /// At the customer (04 §2.6, screen 12): the delivery OTP, then for COD the
 /// exact amount due with "Cash collected ₹X" (confirmed) or a UPI QR the
@@ -116,23 +117,32 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
     if (amount == null) return;
     final yes = await showDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l10n.codConfirmTitle(amount)),
-        content: Text(l10n.codConfirmBody),
-        actions: [
-          TextButton(
-            key: const Key('cod-cash-cancel'),
-            // Focus starts on "Not yet" (cod.md §4).
-            autofocus: true,
-            onPressed: () => Navigator.of(dialog).pop(false),
-            child: Text(l10n.codConfirmNo),
+      builder: (dialog) => TaskThemed(
+        child: AlertDialog(
+          title: Text(
+            l10n.codConfirmTitle(amount),
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: TaskPalette.text,
+            ),
           ),
-          FilledButton(
-            key: const Key('cod-cash-confirm'),
-            onPressed: () => Navigator.of(dialog).pop(true),
-            child: Text(l10n.codConfirmYes(amount)),
-          ),
-        ],
+          content: Text(l10n.codConfirmBody),
+          actions: [
+            TextButton(
+              key: const Key('cod-cash-cancel'),
+              // Focus starts on "Not yet" (cod.md §4).
+              autofocus: true,
+              onPressed: () => Navigator.of(dialog).pop(false),
+              child: Text(l10n.codConfirmNo),
+            ),
+            FilledButton(
+              key: const Key('cod-cash-confirm'),
+              onPressed: () => Navigator.of(dialog).pop(true),
+              child: Text(l10n.codConfirmYes(amount)),
+            ),
+          ],
+        ),
       ),
     );
     if (yes != true || !mounted) return;
@@ -168,8 +178,34 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
       title: l10n.otpStepTitle,
       bottomInBody: true,
       content: [
-        Text(l10n.otpStepHelp, style: theme.textTheme.bodyLarge),
-        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: taskCardDecoration(
+            color: TaskPalette.aqua,
+            shadow: false,
+          ),
+          child: Row(
+            children: [
+              const TaskIconBadge(
+                icon: Icons.pin_outlined,
+                size: 44,
+                background: TaskPalette.card,
+                foreground: TaskPalette.teal,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  l10n.otpStepHelp,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: TaskPalette.text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: TaskSpace.section),
         SizedBox(
           height: 64,
           child: TextField(
@@ -186,8 +222,9 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 40,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
               letterSpacing: 12,
+              color: TaskPalette.text,
             ),
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
@@ -244,12 +281,27 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
     content: [
       Container(
         key: const Key('cod-amount-missing'),
-        padding: const EdgeInsets.all(16),
-        decoration: riderCodDecoration(context),
-        child: Text(
-          l10n.codAmountMissing,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(color: RiderColors.of(context).codText),
+        padding: const EdgeInsets.all(TaskSpace.pad),
+        decoration: taskCodDecoration(),
+        child: Row(
+          children: [
+            const TaskIconBadge(
+              icon: Icons.sync_problem,
+              size: 44,
+              background: TaskPalette.card,
+              foreground: TaskPalette.onYellow,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                l10n.codAmountMissing,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: TaskPalette.onYellow,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       const SizedBox(height: 8),
@@ -367,17 +419,32 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
         CodAmountChangedNotice(task: task),
         Container(
           key: const Key('cod-amount-block'),
-          padding: const EdgeInsets.all(16),
-          decoration: riderCodDecoration(context),
+          padding: const EdgeInsets.all(TaskSpace.pad),
+          decoration: taskCodDecoration().copyWith(boxShadow: taskShadow),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l10n.codAmountDueLabel,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: RiderColors.of(context).codText,
-                ),
+              Row(
+                children: [
+                  const TaskIconBadge(
+                    icon: Icons.payments,
+                    size: 40,
+                    background: TaskPalette.card,
+                    foreground: TaskPalette.onYellow,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l10n.codAmountDueLabel,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: TaskPalette.onYellow,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 8),
               if (codAmountWasText(task) case final was?)
                 Semantics(
                   label: l10n.codAmountPreviously(was),
@@ -385,9 +452,9 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
                   child: Text(
                     was,
                     key: const Key('cod-amount-was'),
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 20,
-                      color: RiderColors.of(context).textSecondary,
+                      color: TaskPalette.textSecondary,
                       decoration: TextDecoration.lineThrough,
                     ),
                   ),
@@ -397,9 +464,9 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
                 key: const Key('cod-amount'),
                 semanticsLabel: l10n.codAmountSemantics(amount),
                 style: theme.textTheme.displayMedium?.copyWith(
-                  fontSize: 48,
-                  fontWeight: FontWeight.w800,
-                  color: RiderColors.of(context).codText,
+                  fontSize: 52,
+                  fontWeight: FontWeight.w900,
+                  color: TaskPalette.onYellow,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -407,7 +474,8 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
               Text(
                 l10n.codExactAmount,
                 style: theme.textTheme.bodyLarge?.copyWith(
-                  color: RiderColors.of(context).codText,
+                  color: TaskPalette.onYellow,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -415,13 +483,28 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
         ),
         if (_cashConfirmed) ...[
           const SizedBox(height: 16),
-          ListTile(
-            key: const Key('cod-cash-done'),
-            leading: Icon(
-              Icons.check_circle,
-              color: RiderColors.of(context).onlineBg,
+          DecoratedBox(
+            decoration: taskCardDecoration(
+              color: TaskPalette.mint,
+              shadow: false,
             ),
-            title: Text(l10n.codCashDone(amount)),
+            child: ListTile(
+              key: const Key('cod-cash-done'),
+              minTileHeight: 64,
+              leading: const Icon(
+                Icons.check_circle,
+                size: 32,
+                color: TaskPalette.brand,
+              ),
+              title: Text(
+                l10n.codCashDone(amount),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: TaskPalette.deep,
+                ),
+              ),
+            ),
           ),
         ],
         if (showQr) ...[
@@ -432,11 +515,19 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
             key: const Key('cod-upi-scan-to-pay'),
             textAlign: TextAlign.center,
             style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
+              color: TaskPalette.text,
             ),
           ),
-          const SizedBox(height: 8),
-          Center(child: _QrImage(url: qr.imageUrl)),
+          const SizedBox(height: 12),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: taskCardDecoration(),
+              child: _QrImage(url: qr.imageUrl),
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -494,7 +585,6 @@ class _Locked extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final colors = RiderColors.of(context);
     final phone = ref.watch(launchControllerProvider).config?.support.phone;
     final canCall = phone != null && phone.trim().isNotEmpty;
     final cantDeliver = CantDeliverLink(
@@ -504,19 +594,34 @@ class _Locked extends ConsumerWidget {
       task: task,
       title: l10n.otpLockedTitle,
       content: [
-        Icon(Icons.lock, size: 72, color: colors.danger),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
+        const Center(
+          child: TaskIconBadge(
+            icon: Icons.lock,
+            size: 104,
+            background: TaskPalette.peach,
+            foreground: TaskPalette.dangerText,
+          ),
+        ),
+        const SizedBox(height: TaskSpace.section),
         Text(
           l10n.otpLockedHeading,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: TaskPalette.text,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
           canCall ? l10n.deliveryOtpLocked : l10n.deliveryOtpLockedNoPhone,
           key: const Key('otp-locked'),
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 18),
+          style: const TextStyle(
+            fontSize: 18,
+            color: TaskPalette.textSecondary,
+          ),
         ),
         const SizedBox(height: 8),
         TaskMapSection(
