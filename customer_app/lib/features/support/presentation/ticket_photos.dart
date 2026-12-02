@@ -7,6 +7,8 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/ticket_photo_picker.dart';
 import '../domain/support_models.dart';
+import '../../../app/theme.dart';
+import '../../profile/presentation/account_style.dart';
 
 /// The message for a support error: photo problems (type, size, count, a
 /// 413 from the server or a proxy) in the app's words, everything else
@@ -53,13 +55,21 @@ Future<PendingTicketPhoto?> pickTicketPhoto(
         children: [
           ListTile(
             key: const Key('photo-camera'),
-            leading: const Icon(Icons.photo_camera_outlined),
+            leading: IconWell(
+              icon: Icons.photo_camera_outlined,
+              tint: context.customerColors.mintTint,
+              color: context.customerColors.brandGreen,
+            ),
             title: Text(l10n.ticketPhotoCamera),
             onTap: () => Navigator.pop(context, TicketPhotoSource.camera),
           ),
           ListTile(
             key: const Key('photo-gallery'),
-            leading: const Icon(Icons.photo_library_outlined),
+            leading: IconWell(
+              icon: Icons.photo_library_outlined,
+              tint: context.customerColors.blueTint,
+              color: context.customerColors.blueInk,
+            ),
             title: Text(l10n.ticketPhotoGallery),
             onTap: () => Navigator.pop(context, TicketPhotoSource.gallery),
           ),

@@ -16,6 +16,8 @@ import '../domain/reward.dart';
 import 'free_size_sheet.dart';
 import 'reward_texts.dart';
 import 'rewards_providers.dart';
+import '../../profile/presentation/account_style.dart';
+import '../../../app/theme.dart';
 
 /// Account > Rewards (was "My coupons", ADR 0002; route kept as
 /// `Routes.myCoupons`).
@@ -39,23 +41,29 @@ class RewardsScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return DefaultTabController(
       length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.rewardsTitle),
-          bottom: TabBar(
-            tabs: [
-              Tab(
-                key: const Key('rewards-tab-available'),
-                text: l10n.rewardsTabAvailable,
-              ),
-              Tab(
-                key: const Key('rewards-tab-history'),
-                text: l10n.rewardsTabHistory,
-              ),
-            ],
+      child: AccountPageTheme(
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(l10n.rewardsTitle),
+            bottom: TabBar(
+              labelColor: context.customerColors.brandGreen,
+              unselectedLabelColor: context.customerColors.inkSecondary,
+              indicatorColor: context.customerColors.brandGreen,
+              dividerColor: context.customerColors.mintTint,
+              tabs: [
+                Tab(
+                  key: const Key('rewards-tab-available'),
+                  text: l10n.rewardsTabAvailable,
+                ),
+                Tab(
+                  key: const Key('rewards-tab-history'),
+                  text: l10n.rewardsTabHistory,
+                ),
+              ],
+            ),
           ),
+          body: const TabBarView(children: [_AvailableTab(), _HistoryTab()]),
         ),
-        body: const TabBarView(children: [_AvailableTab(), _HistoryTab()]),
       ),
     );
   }
@@ -138,7 +146,7 @@ class _AvailableTab extends ConsumerWidget {
         body = ListView(
           key: const Key('rewards-list'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(JivoSpacing.gutter),
+          padding: const EdgeInsets.all(CustomerShape.screenPadding),
           children: [
             if (rewardsError != null) ...[
               _SectionError(
@@ -384,11 +392,15 @@ class _RewardCardState extends ConsumerState<RewardCard> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ExcludeSemantics(
-                  child: Icon(
-                    Icons.card_giftcard,
-                    color: theme.colorScheme.primary,
-                  ),
+                IconWell(
+                  icon: Icons.card_giftcard,
+                  tint: claimed
+                      ? context.customerColors.mintTint
+                      : context.customerColors.creamTint,
+                  color: claimed
+                      ? context.customerColors.brandGreen
+                      : context.customerColors.amberInk,
+                  size: 44,
                 ),
                 const SizedBox(width: JivoSpacing.md),
                 Expanded(
@@ -512,13 +524,10 @@ class _StatusChip extends StatelessWidget {
       key: ValueKey('reward-status-$code'),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(JivoRadii.sm),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: JivoSpacing.sm,
-          vertical: 2,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Text(
           rewardStatusText(l10n, status),
           style: Theme.of(context).textTheme.labelMedium
@@ -553,12 +562,14 @@ class _HistoryTab extends ConsumerWidget {
       AsyncData(:final value) => ListView.separated(
         key: const Key('rewards-history'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(JivoSpacing.gutter),
+        padding: const EdgeInsets.all(CustomerShape.screenPadding),
         itemCount: value.timeline.length,
-        separatorBuilder: (_, _) => const Divider(height: JivoSpacing.lg),
-        itemBuilder: (context, index) => _HistoryRow(
-          key: ValueKey('reward-history-$index'),
-          entry: value.timeline[index],
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        itemBuilder: (context, index) => AccountCard(
+          child: _HistoryRow(
+            key: ValueKey('reward-history-$index'),
+            entry: value.timeline[index],
+          ),
         ),
       ),
       AsyncError(:final error) => _scrollable(
@@ -602,7 +613,11 @@ class _HistoryRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ExcludeSemantics(child: Icon(icon, color: theme.colorScheme.primary)),
+          IconWell(
+            icon: icon,
+            tint: context.customerColors.mintTint,
+            color: context.customerColors.brandGreen,
+          ),
           const SizedBox(width: JivoSpacing.md),
           Expanded(
             child: Column(

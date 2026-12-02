@@ -5,6 +5,8 @@ import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/redirect.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../app/theme.dart';
+import '../../profile/presentation/account_style.dart';
 import 'referral_controller.dart';
 import 'referral_screen.dart';
 
@@ -26,67 +28,64 @@ class ReferralPromptCard extends ConsumerWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: JivoSpacing.lg),
-      child: Card(
+      child: AccountCard(
         key: const Key('referral-prompt'),
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            JivoSpacing.lg,
-            JivoSpacing.sm,
-            JivoSpacing.xs,
-            JivoSpacing.sm,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
+        padding: const EdgeInsets.fromLTRB(
+          JivoSpacing.lg,
+          JivoSpacing.sm,
+          JivoSpacing.xs,
+          JivoSpacing.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: JivoSpacing.md),
+              child: IconWell(
+                icon: Icons.card_giftcard_outlined,
+                tint: context.customerColors.creamTint,
+                color: context.customerColors.amberInk,
+              ),
+            ),
+            const SizedBox(width: JivoSpacing.md),
+            Expanded(
+              child: Padding(
                 padding: const EdgeInsets.only(top: JivoSpacing.md),
-                child: Icon(
-                  Icons.card_giftcard_outlined,
-                  color: theme.colorScheme.primary,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.referralHaveCode,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: JivoSpacing.xs),
+                    Text(
+                      referralPromptText(l10n, info),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    TextButton(
+                      key: const Key('referral-prompt-enter'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
+                      ),
+                      onPressed: () => context.push(Routes.referral),
+                      child: Text(l10n.referralPromptAction),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: JivoSpacing.md),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: JivoSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.referralHaveCode,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: JivoSpacing.xs),
-                      Text(
-                        referralPromptText(l10n, info),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      TextButton(
-                        key: const Key('referral-prompt-enter'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          padding: EdgeInsets.zero,
-                        ),
-                        onPressed: () => context.push(Routes.referral),
-                        child: Text(l10n.referralPromptAction),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const Key('referral-prompt-close'),
-                tooltip: l10n.referralPromptDismiss,
-                icon: const Icon(Icons.close),
-                onPressed: () => ref
-                    .read(referralPromptDismissedProvider.notifier)
-                    .dismiss(),
-              ),
-            ],
-          ),
+            ),
+            IconButton(
+              key: const Key('referral-prompt-close'),
+              tooltip: l10n.referralPromptDismiss,
+              icon: const Icon(Icons.close),
+              onPressed: () =>
+                  ref.read(referralPromptDismissedProvider.notifier).dismiss(),
+            ),
+          ],
         ),
       ),
     );

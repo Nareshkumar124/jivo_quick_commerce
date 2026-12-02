@@ -14,6 +14,8 @@ import '../../orders/presentation/order_history_controllers.dart';
 import '../domain/support_models.dart';
 import 'support_controllers.dart';
 import 'ticket_photos.dart';
+import '../../profile/presentation/account_style.dart';
+import '../../../app/theme.dart';
 
 String ticketCategoryLabel(AppLocalizations l10n, TicketCategory category) =>
     switch (category) {
@@ -42,59 +44,70 @@ class TicketListScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.myTickets)),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('tickets-new'),
-        onPressed: () => context.push(Routes.newTicket()),
-        icon: const Icon(Icons.add),
-        label: Text(l10n.newTicket),
-      ),
-      body: switch (ref.watch(ticketListProvider)) {
-        AsyncData(:final value) when value.items.isEmpty => EmptyView(
-          key: const Key('tickets-empty'),
-          icon: Icons.forum_outlined,
-          message: l10n.ticketsEmpty,
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.myTickets)),
+        floatingActionButton: FloatingActionButton.extended(
+          key: const Key('tickets-new'),
+          onPressed: () => context.push(Routes.newTicket()),
+          icon: const Icon(Icons.add),
+          label: Text(l10n.newTicket),
         ),
-        AsyncData(:final value) => RefreshIndicator(
-          onRefresh: () => ref.read(ticketListProvider.notifier).reload(),
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n.metrics.extentAfter < 300) {
-                ref.read(ticketListProvider.notifier).loadMore();
-              }
-              return false;
-            },
-            child: ListView.separated(
-              key: const Key('tickets'),
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 88),
-              itemCount: value.items.length + (value.hasMore ? 1 : 0),
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, i) {
-                if (i == value.items.length) {
-                  return value.loadMoreError == null
-                      ? const Padding(
-                          padding: EdgeInsets.all(JivoSpacing.lg),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      : TextButton(
-                          onPressed: () =>
-                              ref.read(ticketListProvider.notifier).loadMore(),
-                          child: Text(l10n.retry),
-                        );
+        body: switch (ref.watch(ticketListProvider)) {
+          AsyncData(:final value) when value.items.isEmpty => EmptyView(
+            key: const Key('tickets-empty'),
+            icon: Icons.forum_outlined,
+            message: l10n.ticketsEmpty,
+          ),
+          AsyncData(:final value) => RefreshIndicator(
+            onRefresh: () => ref.read(ticketListProvider.notifier).reload(),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (n.metrics.extentAfter < 300) {
+                  ref.read(ticketListProvider.notifier).loadMore();
                 }
-                return _TicketTile(ticket: value.items[i]);
+                return false;
               },
+              child: ListView.separated(
+                key: const Key('tickets'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  CustomerShape.screenPadding,
+                  JivoSpacing.sm,
+                  CustomerShape.screenPadding,
+                  88,
+                ),
+                itemCount: value.items.length + (value.hasMore ? 1 : 0),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, i) {
+                  if (i == value.items.length) {
+                    return value.loadMoreError == null
+                        ? const Padding(
+                            padding: EdgeInsets.all(JivoSpacing.lg),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        : TextButton(
+                            onPressed: () => ref
+                                .read(ticketListProvider.notifier)
+                                .loadMore(),
+                            child: Text(l10n.retry),
+                          );
+                  }
+                  return AccountCard(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: _TicketTile(ticket: value.items[i]),
+                  );
+                },
+              ),
             ),
           ),
-        ),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.invalidate(ticketListProvider),
-        ),
-        _ => const SkeletonList(rows: 4),
-      },
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: () => ref.invalidate(ticketListProvider),
+          ),
+          _ => const SkeletonList(rows: 4),
+        },
+      ),
     );
   }
 }
@@ -109,8 +122,18 @@ class _TicketTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final orderNumber = ticket.orderNumber;
+    final cc = context.customerColors;
     return ListTile(
       key: Key('ticket-${ticket.id}'),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      leading: IconWell(
+        icon: Icons.forum_outlined,
+        tint: cc.peachTint,
+        color: cc.peachInk,
+      ),
+      subtitleTextStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: cc.inkSecondary,
+      ),
       title: Text(ticketCategoryLabel(l10n, ticket.category)),
       subtitle: Text(
         [
@@ -137,21 +160,21 @@ class TicketStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final cc = context.customerColors;
     final done =
         status == TicketStatus.resolved || status == TicketStatus.closed;
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: JivoSpacing.sm,
-        vertical: JivoSpacing.xs,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: done ? scheme.surfaceContainerHighest : scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(JivoRadii.sm),
+        color: done ? cc.pageBackground : cc.mintTint,
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         ticketStatusLabel(l10n, status),
-        style: Theme.of(context).textTheme.labelSmall,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: done ? cc.inkSecondary : cc.brandGreen,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
@@ -257,138 +280,144 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
             : ref.watch(orderDetailProvider(orderId)).value?.number);
     final categories = TicketCategory.offered(withOrder: orderId != null);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.newTicket)),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          key: const Key('new-ticket'),
-          padding: const EdgeInsets.all(JivoSpacing.gutter),
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.ticketOrderLabel,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            ListTile(
-              key: const Key('ticket-order'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.receipt_long_outlined),
-              title: Text(
-                orderId == null
-                    ? l10n.ticketChooseOrder
-                    : l10n.orderTitle(orderNumber ?? '#$orderId'),
-              ),
-              trailing: orderId == null
-                  ? const Icon(Icons.chevron_right)
-                  : IconButton(
-                      tooltip: l10n.ticketRemoveOrder,
-                      icon: const Icon(Icons.close),
-                      onPressed: state.submitting ? null : _clearOrder,
-                    ),
-              onTap: state.submitting ? null : _pickOrder,
-            ),
-            const SizedBox(height: JivoSpacing.md),
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.ticketIssueLabel,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            RadioGroup<TicketCategory>(
-              groupValue: _category,
-              onChanged: (value) {
-                if (state.submitting) return;
-                setState(() {
-                  _category = value;
-                  _categoryMissing = false;
-                });
-              },
-              child: Column(
-                children: [
-                  for (final category in categories)
-                    RadioListTile<TicketCategory>(
-                      key: Key('category-${category.wireValue}'),
-                      contentPadding: EdgeInsets.zero,
-                      value: category,
-                      title: Text(ticketCategoryLabel(l10n, category)),
-                    ),
-                ],
-              ),
-            ),
-            if (_categoryMissing)
-              Text(
-                l10n.ticketChooseIssue,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            const SizedBox(height: JivoSpacing.md),
-            TextFormField(
-              key: const Key('ticket-message'),
-              controller: _message,
-              enabled: !state.submitting,
-              minLines: 4,
-              maxLines: 8,
-              maxLength: ticketMessageMaxLength,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                labelText: l10n.ticketMessageLabel,
-                hintText: l10n.ticketMessageHint,
-                alignLabelWithHint: true,
-              ),
-              validator: (value) =>
-                  (value ?? '').trim().length < ticketMessageMinLength
-                  ? l10n.ticketMessageTooShort(ticketMessageMinLength)
-                  : null,
-            ),
-            const SizedBox(height: JivoSpacing.sm),
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.ticketPhotosHint(ticketPhotosPerMessage),
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            const SizedBox(height: JivoSpacing.sm),
-            if (_photos.isNotEmpty) ...[
-              PickedPhotoStrip(
-                photos: _photos,
-                enabled: !state.submitting,
-                onRemove: (photo) => setState(() => _photos.remove(photo)),
-              ),
-              const SizedBox(height: JivoSpacing.sm),
-            ],
-            if (_photos.length < ticketPhotosPerMessage)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  key: const Key('ticket-add-photo'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: state.submitting ? null : _addPhoto,
-                  icon: const Icon(Icons.add_a_photo_outlined),
-                  label: Text(l10n.ticketAddPhoto),
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.newTicket)),
+        body: Form(
+          key: _formKey,
+          child: ListView(
+            key: const Key('new-ticket'),
+            padding: const EdgeInsets.all(CustomerShape.screenPadding),
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.ticketOrderLabel,
+                  style: theme.textTheme.titleMedium,
                 ),
               ),
-            if (error != null) ...[
+              ListTile(
+                key: const Key('ticket-order'),
+                contentPadding: EdgeInsets.zero,
+                leading: IconWell(
+                  icon: Icons.receipt_long_outlined,
+                  tint: context.customerColors.blueTint,
+                  color: context.customerColors.blueInk,
+                ),
+                title: Text(
+                  orderId == null
+                      ? l10n.ticketChooseOrder
+                      : l10n.orderTitle(orderNumber ?? '#$orderId'),
+                ),
+                trailing: orderId == null
+                    ? const Icon(Icons.chevron_right)
+                    : IconButton(
+                        tooltip: l10n.ticketRemoveOrder,
+                        icon: const Icon(Icons.close),
+                        onPressed: state.submitting ? null : _clearOrder,
+                      ),
+                onTap: state.submitting ? null : _pickOrder,
+              ),
+              const SizedBox(height: JivoSpacing.md),
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.ticketIssueLabel,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              RadioGroup<TicketCategory>(
+                groupValue: _category,
+                onChanged: (value) {
+                  if (state.submitting) return;
+                  setState(() {
+                    _category = value;
+                    _categoryMissing = false;
+                  });
+                },
+                child: Column(
+                  children: [
+                    for (final category in categories)
+                      RadioListTile<TicketCategory>(
+                        key: Key('category-${category.wireValue}'),
+                        contentPadding: EdgeInsets.zero,
+                        value: category,
+                        title: Text(ticketCategoryLabel(l10n, category)),
+                      ),
+                  ],
+                ),
+              ),
+              if (_categoryMissing)
+                Text(
+                  l10n.ticketChooseIssue,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              const SizedBox(height: JivoSpacing.md),
+              TextFormField(
+                key: const Key('ticket-message'),
+                controller: _message,
+                enabled: !state.submitting,
+                minLines: 4,
+                maxLines: 8,
+                maxLength: ticketMessageMaxLength,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: l10n.ticketMessageLabel,
+                  hintText: l10n.ticketMessageHint,
+                  alignLabelWithHint: true,
+                ),
+                validator: (value) =>
+                    (value ?? '').trim().length < ticketMessageMinLength
+                    ? l10n.ticketMessageTooShort(ticketMessageMinLength)
+                    : null,
+              ),
               const SizedBox(height: JivoSpacing.sm),
-              Text(
-                describeSupportError(context, error),
-                key: const Key('ticket-error'),
-                style: TextStyle(color: theme.colorScheme.error),
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.ticketPhotosHint(ticketPhotosPerMessage),
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(height: JivoSpacing.sm),
+              if (_photos.isNotEmpty) ...[
+                PickedPhotoStrip(
+                  photos: _photos,
+                  enabled: !state.submitting,
+                  onRemove: (photo) => setState(() => _photos.remove(photo)),
+                ),
+                const SizedBox(height: JivoSpacing.sm),
+              ],
+              if (_photos.length < ticketPhotosPerMessage)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    key: const Key('ticket-add-photo'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: state.submitting ? null : _addPhoto,
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: Text(l10n.ticketAddPhoto),
+                  ),
+                ),
+              if (error != null) ...[
+                const SizedBox(height: JivoSpacing.sm),
+                Text(
+                  describeSupportError(context, error),
+                  key: const Key('ticket-error'),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ],
+              const SizedBox(height: JivoSpacing.lg),
+              BusyButton(
+                key: const Key('ticket-submit'),
+                label: l10n.ticketSubmit,
+                busy: state.submitting,
+                onPressed: _submit,
               ),
             ],
-            const SizedBox(height: JivoSpacing.lg),
-            BusyButton(
-              key: const Key('ticket-submit'),
-              label: l10n.ticketSubmit,
-              busy: state.submitting,
-              onPressed: _submit,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -608,85 +637,94 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
       if (next.value case final value?) _onThread(value);
     });
     if (_supportSeen == null && thread.value != null) _onThread(thread.value!);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(switch (thread) {
-          AsyncData(:final value) => value.ticket.number,
-          _ => l10n.myTickets,
-        }),
-      ),
-      body: switch (thread) {
-        AsyncData(:final value) => Column(
-          children: [
-            _TicketHeader(ticket: value.ticket),
-            const Divider(height: 1),
-            Expanded(
-              child: Stack(
-                children: [
-                  RefreshIndicator(
-                    onRefresh: () => ref
-                        .read(ticketThreadProvider(widget.ticketId).notifier)
-                        .reload(),
-                    child: ListView(
-                      key: const Key('ticket-thread'),
-                      controller: _scroll,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(JivoSpacing.gutter),
-                      children: [
-                        for (final message in value.messages)
-                          _MessageBubble(message: message),
-                      ],
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(switch (thread) {
+            AsyncData(:final value) => value.ticket.number,
+            _ => l10n.myTickets,
+          }),
+        ),
+        body: switch (thread) {
+          AsyncData(:final value) => Column(
+            children: [
+              _TicketHeader(ticket: value.ticket),
+              const Divider(height: 1),
+              Expanded(
+                child: Stack(
+                  children: [
+                    RefreshIndicator(
+                      onRefresh: () => ref
+                          .read(ticketThreadProvider(widget.ticketId).notifier)
+                          .reload(),
+                      child: ListView(
+                        key: const Key('ticket-thread'),
+                        controller: _scroll,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(
+                          CustomerShape.screenPadding,
+                        ),
+                        children: [
+                          for (final message in value.messages)
+                            _MessageBubble(message: message),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (_newReply)
-                    Positioned(
-                      bottom: JivoSpacing.sm,
-                      left: 0,
-                      right: 0,
-                      child: Center(
-                        child: Semantics(
-                          liveRegion: true,
-                          child: FilledButton.tonalIcon(
-                            key: const Key('ticket-new-reply'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, kJivoMinTouchTarget),
+                    if (_newReply)
+                      Positioned(
+                        bottom: JivoSpacing.sm,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: FilledButton.tonalIcon(
+                              key: const Key('ticket-new-reply'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, kJivoMinTouchTarget),
+                              ),
+                              onPressed: () {
+                                setState(() => _newReply = false);
+                                _scrollToEnd();
+                              },
+                              icon: const Icon(Icons.arrow_downward),
+                              label: Text(l10n.ticketNewReply),
                             ),
-                            onPressed: () {
-                              setState(() => _newReply = false);
-                              _scrollToEnd();
-                            },
-                            icon: const Icon(Icons.arrow_downward),
-                            label: Text(l10n.ticketNewReply),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            if (value.canReply)
-              _ReplyBox(
-                controller: _reply,
-                sending: _sending,
-                onSend: _send,
-                photos: _photos,
-                onAddPhoto: _addPhoto,
-                onRemovePhoto: (photo) => setState(() => _photos.remove(photo)),
-              )
-            else
-              Padding(
-                key: const Key('ticket-closed'),
-                padding: const EdgeInsets.all(JivoSpacing.gutter),
-                child: Text(l10n.ticketClosedNote, textAlign: TextAlign.center),
-              ),
-          ],
-        ),
-        AsyncError(:final error) => ErrorRetryView(
-          error: error,
-          onRetry: () => ref.invalidate(ticketThreadProvider(widget.ticketId)),
-        ),
-        _ => const SkeletonList(rows: 4),
-      },
+              if (value.canReply)
+                _ReplyBox(
+                  controller: _reply,
+                  sending: _sending,
+                  onSend: _send,
+                  photos: _photos,
+                  onAddPhoto: _addPhoto,
+                  onRemovePhoto: (photo) =>
+                      setState(() => _photos.remove(photo)),
+                )
+              else
+                Padding(
+                  key: const Key('ticket-closed'),
+                  padding: const EdgeInsets.all(CustomerShape.screenPadding),
+                  child: Text(
+                    l10n.ticketClosedNote,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+            ],
+          ),
+          AsyncError(:final error) => ErrorRetryView(
+            error: error,
+            onRetry: () =>
+                ref.invalidate(ticketThreadProvider(widget.ticketId)),
+          ),
+          _ => const SkeletonList(rows: 4),
+        },
+      ),
     );
   }
 }
@@ -701,6 +739,14 @@ class _TicketHeader extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final orderId = ticket.orderId;
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: CustomerShape.screenPadding,
+      ),
+      leading: IconWell(
+        icon: Icons.forum_outlined,
+        tint: context.customerColors.peachTint,
+        color: context.customerColors.peachInk,
+      ),
       title: Text(ticketCategoryLabel(l10n, ticket.category)),
       subtitle: orderId == null
           ? Text(formatDateTime(ticket.createdAt))
@@ -732,9 +778,21 @@ class _MessageBubble extends StatelessWidget {
           padding: const EdgeInsets.all(JivoSpacing.md),
           decoration: BoxDecoration(
             color: mine
-                ? theme.colorScheme.primaryContainer
-                : theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(JivoRadii.md),
+                ? context.customerColors.mintTint
+                : context.customerColors.cardSurface,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(18),
+              topRight: const Radius.circular(18),
+              bottomLeft: Radius.circular(mine ? 18 : 4),
+              bottomRight: Radius.circular(mine ? 4 : 18),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: context.customerColors.greenShadow,
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

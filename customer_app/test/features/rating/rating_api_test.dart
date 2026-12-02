@@ -237,6 +237,10 @@ void main() {
       await app.pump(tester);
       await tester.tap(find.byTooltip('Account'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('account-notifications')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('account-notifications')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delivered'));

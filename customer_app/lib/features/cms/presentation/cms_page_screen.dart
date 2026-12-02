@@ -13,6 +13,8 @@ import '../../../shared/links/deep_links.dart';
 import '../../../shared/widgets/safe_html_view.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../data/cms_repository.dart';
+import '../../profile/presentation/account_style.dart';
+import '../../../app/theme.dart';
 
 /// A CMS page with its HTML already reduced to safe blocks.
 typedef ParsedCmsPage = ({CmsPage page, List<HtmlBlock> blocks});
@@ -56,56 +58,64 @@ class CmsPageScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final page = ref.watch(cmsPageProvider(slug));
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(switch (page) {
-          AsyncData(:final value) => value.page.title,
-          _ => '',
-        }),
-      ),
-      body: switch (page) {
-        AsyncData(:final value) => RefreshIndicator(
-          onRefresh: () async => ref.invalidate(cmsPageProvider(slug)),
-          child: ListView(
-            key: const Key('cms-page'),
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(JivoSpacing.gutter),
-            children: [
-              if (value.blocks.isEmpty)
-                Text(l10n.cmsPageEmpty)
-              else
-                SafeHtmlView(
-                  blocks: value.blocks,
-                  onLink: (link) => _open(context, ref, link),
-                ),
-              if (value.page.updatedAt case final updatedAt?)
-                Padding(
-                  padding: const EdgeInsets.only(top: JivoSpacing.lg),
-                  child: Text(
-                    l10n.cmsUpdatedOn(formatDate(updatedAt)),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-            ],
-          ),
+    return AccountPageTheme(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(switch (page) {
+            AsyncData(:final value) => value.page.title,
+            _ => '',
+          }),
         ),
-        AsyncError(:final error) => switch (_fallbackUrl(ref, error)) {
-          final url? => EmptyView(
-            key: const Key('cms-fallback'),
-            icon: Icons.open_in_new,
-            message: l10n.cmsPageUnavailable,
-            action: FilledButton(
-              onPressed: () => ref.read(urlOpenerProvider).open(url),
-              child: Text(l10n.openInBrowser),
+        body: switch (page) {
+          AsyncData(:final value) => RefreshIndicator(
+            onRefresh: () async => ref.invalidate(cmsPageProvider(slug)),
+            child: ListView(
+              key: const Key('cms-page'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              children: [
+                AccountCard(
+                  padding: const EdgeInsets.all(CustomerShape.screenPadding),
+                  child: value.blocks.isEmpty
+                      ? Text(l10n.cmsPageEmpty)
+                      : SafeHtmlView(
+                          blocks: value.blocks,
+                          onLink: (link) => _open(context, ref, link),
+                        ),
+                ),
+                if (value.page.updatedAt case final updatedAt?)
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: JivoSpacing.md,
+                      left: JivoSpacing.xs,
+                    ),
+                    child: Text(
+                      l10n.cmsUpdatedOn(formatDate(updatedAt)),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: context.customerColors.inkMuted),
+                    ),
+                  ),
+              ],
             ),
           ),
-          null => ErrorRetryView(
-            error: error,
-            onRetry: () => ref.invalidate(cmsPageProvider(slug)),
-          ),
+          AsyncError(:final error) => switch (_fallbackUrl(ref, error)) {
+            final url? => EmptyView(
+              key: const Key('cms-fallback'),
+              icon: Icons.open_in_new,
+              message: l10n.cmsPageUnavailable,
+              action: FilledButton(
+                onPressed: () => ref.read(urlOpenerProvider).open(url),
+                child: Text(l10n.openInBrowser),
+              ),
+            ),
+            null => ErrorRetryView(
+              error: error,
+              onRetry: () => ref.invalidate(cmsPageProvider(slug)),
+            ),
+          },
+          _ => const SkeletonList(rows: 6),
         },
-        _ => const SkeletonList(rows: 6),
-      },
+      ),
     );
   }
 }
