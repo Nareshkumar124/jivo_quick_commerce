@@ -219,6 +219,17 @@ MSG91 accepted Flow API sends of the SendOTP template but never delivered them. 
 
 **Rollback:** `cp -p /srv/jqc-prod/env/backend.env.bak-20261130-sendotp /srv/jqc-prod/env/backend.env && cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:48a9520 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 48a9520 > DEPLOYED_SHA` (no DB restore needed). The new env line is ignored by the old code, so restoring the env is optional.
 
+### 2026-12-02 update 9: code `c6e24fb` (owner approved: "yes, push and update live server")
+
+Admin-editable home screen texts: `GET /api/v1/config/app/` gains an optional `home` object (11 texts, all `null` until set in the admin); every earlier key is unchanged, so installed apps keep working. **Migration (additive):** `cms.0007_home_texts` (11 `AddField` on `appconfig`, blank default). No env change, no static changes. Staging and other sites checked before/after (`logs/sites-before-c6e24fb.txt`, `logs/sites-after-c6e24fb.txt`): identical status codes, `nginx -T` md5 unchanged, nginx untouched; staging (`jqc`) not touched.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:c6e24fb` built from pushed `main` (`git -c core.autocrlf=false archive`; source `src/c6e24fb/`, log `logs/build-c6e24fb.log`; static manifest present). Pre-deploy dump `backups/pre-c6e24fb.dump` (600, checked with `pg_restore -l`: 105 table-data entries). `migrate --plan`: only `cms.0007_home_texts`. `release` (`logs/release-c6e24fb.log`): `check --deploy` no issues, `cms.0007_home_texts` OK. beat stopped, then web/worker/worker-slow/beat up on the new image (one beat). `compose/DEPLOYED_SHA` = `c6e24fb`. |
+| Verify | All 7 `jqcprod` containers up, web healthy; `https://quick.jivo.in/health/ready` 200 (`database`/`redis` ok); `/admin/login/` 200; `GET /api/v1/config/app/` 200 with `home` plus all 11 previous keys; `GET /api/v1/auth/methods/?app=customer` 200 (`phone`, `email`); `POST /api/v1/auth/otp/request/` with an invalid number → 400 `VALIDATION_ERROR` (endpoint responds; no SMS sent); Celery ping 2 nodes OK; no errors in the web log. Old images `2d01b81`, `48a9520`, `01e0016`, `1c7724d`, `2ff583f`, `1178306`, `a231672`, `ff30e9c`, `f1cb51e`, `56b778d` kept. |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:2d01b81 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 2d01b81 > DEPLOYED_SHA` (the migration only adds columns with defaults, so the old code runs on the new schema; no DB restore needed. To undo the schema too, restore `backups/pre-c6e24fb.dump` with `pg_restore --clean`, which also drops anything saved after it).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -227,14 +238,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:2d01b81 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:c6e24fb docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb
 sudo rm -rf /srv/jqc-prod
 ```
 
