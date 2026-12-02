@@ -66,6 +66,9 @@ void main() {
   testWidgets('a failed load offers Retry', (tester) async {
     await pumpActiveHome(tester, h);
     h.onboarding.failNext = const ApiError(code: ApiErrorCode.network);
+    // Redesign 2026-12-02: the taller home rows push it below the fold.
+    await tester.ensureVisible(byKey('home-profile'));
+    await tester.pumpAndSettle();
     await tester.tap(byKey('home-profile'));
     await tester.pumpAndSettle();
 
