@@ -7,6 +7,7 @@ import '../../../app/theme.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/format/ist_format.dart';
 import '../../../shared/widgets/paged_list_view.dart';
+import '../../earnings/presentation/money_style.dart';
 import '../../task/domain/task_rules.dart';
 import '../../task/domain/task_status.dart';
 import '../../task/presentation/task_text.dart';
@@ -24,7 +25,8 @@ class HistoryScreen extends ConsumerWidget {
     final state = ref.watch(taskHistoryProvider);
     final notifier = ref.read(taskHistoryProvider.notifier);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.historyTitle)),
+      backgroundColor: MoneyStyle.page,
+      appBar: MoneyStyle.appBar(title: Text(l10n.historyTitle)),
       body: PagedListView(
         state: state,
         onRefresh: notifier.refresh,
@@ -110,56 +112,86 @@ class _HistoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Card(
+    final detailStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: MoneyStyle.inkSecondary,
+    );
+    return MoneyCard(
       key: Key('history-${entry.taskId}'),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => context.push(Routes.historyDetail(entry.taskId)),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      onTap: () => context.push(Routes.historyDetail(entry.taskId)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.taskOrderNumber(entry.orderNumber),
-                      style: theme.textTheme.titleMedium,
-                    ),
+              Expanded(
+                child: Text(
+                  l10n.taskOrderNumber(entry.orderNumber),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: MoneyStyle.ink,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: HistoryStatusLabel(
-                      status: entry.status,
-                      textKey: Key('history-${entry.taskId}-status'),
-                    ),
-                  ),
-                ],
+                ),
               ),
-              Text(istDateTime(context, entry.completedAt)),
-              const SizedBox(height: 4),
-              Text(l10n.historyRoute(entry.storeName, entry.dropLocality)),
-              Row(
-                children: [
-                  // Keeps the payout on the right when there is no distance.
-                  Expanded(
-                    child: entry.distanceKm == null
-                        ? const SizedBox.shrink()
-                        : Text(distanceText(l10n, entry.distanceKm)),
-                  ),
-                  if (entry.payout case final payout?)
-                    Text(
-                      formatRupees(payout),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                ],
+              const SizedBox(width: 8),
+              Flexible(
+                child: HistoryStatusLabel(
+                  status: entry.status,
+                  textKey: Key('history-${entry.taskId}-status'),
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(istDateTime(context, entry.completedAt), style: detailStyle),
+          const SizedBox(height: 4),
+          Text(
+            l10n.historyRoute(entry.storeName, entry.dropLocality),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: MoneyStyle.ink,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              // Keeps the payout on the right when there is no distance.
+              Expanded(
+                child: entry.distanceKm == null
+                    ? const SizedBox.shrink()
+                    : Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: MoneyPill(
+                          color: MoneyStyle.aqua,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            distanceText(l10n, entry.distanceKm),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: MoneyStyle.teal,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+              if (entry.payout case final payout?)
+                Flexible(
+                  child: MoneyPill(
+                    color: MoneyStyle.mint,
+                    child: Text(
+                      formatRupees(payout),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: MoneyStyle.deepGreen,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

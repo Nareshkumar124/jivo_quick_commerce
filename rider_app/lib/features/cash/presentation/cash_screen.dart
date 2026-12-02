@@ -6,6 +6,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../shared/format/ist_format.dart';
 import '../../../shared/paged_list_controller.dart';
 import '../../../shared/widgets/paged_list_view.dart';
+import '../../earnings/presentation/money_style.dart';
 import '../../task/domain/task_rules.dart';
 import '../domain/cash_ledger.dart';
 import 'cash_providers.dart';
@@ -47,7 +48,8 @@ class CashScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.cashTitle)),
+      backgroundColor: MoneyStyle.page,
+      appBar: MoneyStyle.appBar(title: Text(l10n.cashTitle)),
       body: PagedListView<_CashRow, CashSummary>(
         state: display,
         onRefresh: notifier.refresh,
@@ -61,45 +63,75 @@ class CashScreen extends ConsumerWidget {
                 limitReached: summary.limitReached,
                 cashLimit: summary.cashLimit,
                 showLedgerLink: false,
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: const EdgeInsets.only(bottom: MoneyStyle.itemGap),
               ),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.cashInHand),
-                    Text(
-                      formatRupees(summary.cashInHand),
-                      key: const Key('cash-in-hand'),
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+            // Hero: cash in hand (the key amount, in yellow) and the limit.
+            MoneyCard(
+              color: MoneyStyle.deepGreen,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.cashInHand,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: MoneyStyle.onDeepSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    formatRupees(summary.cashInHand),
+                    key: const Key('cash-in-hand'),
+                    style: theme.textTheme.displaySmall?.copyWith(
+                      color: MoneyStyle.yellow,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  MoneyPill(
+                    color: MoneyStyle.yellow,
+                    child: Text(
+                      l10n.cashLimit(formatRupees(summary.cashLimit)),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: MoneyStyle.onYellow,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    Text(l10n.cashLimit(formatRupees(summary.cashLimit))),
-                    if (summary.homeStoreName case final store?) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.cashDepositWhere(store),
-                        key: const Key('cash-deposit-where'),
-                      ),
-                    ],
+                  ),
+                  if (summary.homeStoreName case final store?) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const ExcludeSemantics(
+                          child: Icon(
+                            Icons.storefront,
+                            size: 20,
+                            color: MoneyStyle.onDeepSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            l10n.cashDepositWhere(store),
+                            key: const Key('cash-deposit-where'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: MoneyStyle.onDeep,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
           ],
         ],
         itemBuilder: (context, row) => switch (row) {
-          _DayRow(:final day) => Padding(
-            padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-            child: Text(
-              istDate(context, day),
-              key: Key('cash-day-${day.toIso8601String()}'),
-              style: theme.textTheme.titleMedium,
-            ),
+          _DayRow(:final day) => MoneySectionTitle(
+            istDate(context, day),
+            textKey: Key('cash-day-${day.toIso8601String()}'),
           ),
           _EntryRow(:final entry) => _EntryTile(entry: entry),
         },
@@ -135,48 +167,67 @@ class _EntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final (icon, title) = switch (entry.type) {
+    final (icon, title, tint, ink) = switch (entry.type) {
       CashEntryType.codCollected => (
         Icons.payments,
         switch (entry.orderNumber) {
           final order? => l10n.cashCodCollected(order),
           null => l10n.cashCodCollectedNoOrder,
         },
+        MoneyStyle.mint,
+        MoneyStyle.brandGreen,
       ),
-      CashEntryType.deposit => (Icons.account_balance, l10n.cashDeposit),
-      CashEntryType.adjustment => (Icons.tune, l10n.cashAdjustment),
+      CashEntryType.deposit => (
+        Icons.account_balance,
+        l10n.cashDeposit,
+        MoneyStyle.blue,
+        MoneyStyle.blueInk,
+      ),
+      CashEntryType.adjustment => (
+        Icons.tune,
+        l10n.cashAdjustment,
+        MoneyStyle.cream,
+        MoneyStyle.amberInk,
+      ),
     };
     final negative = entry.amount.trim().startsWith('-');
-    return Card(
+    final detailStyle = theme.textTheme.bodySmall?.copyWith(
+      color: MoneyStyle.inkMuted,
+    );
+    return MoneyCard(
       key: Key('cash-entry-${entry.id}'),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: LabelValueRow(
-          leading: Icon(icon, color: theme.colorScheme.primary),
-          label: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: theme.textTheme.titleSmall),
-              Text(
-                [
-                  istTime(context, entry.recordedAt),
-                  if (entry.note != null) entry.note!,
-                ].join(' · '),
-                style: theme.textTheme.bodySmall,
+      padding: const EdgeInsets.all(16),
+      child: LabelValueRow(
+        leading: MoneyIconWell(icon: icon, background: tint, foreground: ink),
+        label: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: MoneyStyle.ink,
+                fontWeight: FontWeight.w700,
               ),
-              Text(
-                l10n.cashBalanceAfter(formatRupees(entry.balanceAfter)),
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
-          value: Text(
-            formatRupees(entry.amount),
-            textAlign: TextAlign.end,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: negative ? theme.colorScheme.error : null,
             ),
+            Text(
+              [
+                istTime(context, entry.recordedAt),
+                if (entry.note != null) entry.note!,
+              ].join(' · '),
+              style: detailStyle,
+            ),
+            Text(
+              l10n.cashBalanceAfter(formatRupees(entry.balanceAfter)),
+              style: detailStyle,
+            ),
+          ],
+        ),
+        value: Text(
+          formatRupees(entry.amount),
+          textAlign: TextAlign.end,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: negative ? MoneyStyle.danger : MoneyStyle.ink,
           ),
         ),
       ),
