@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/redirect.dart';
+import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../../shared/widgets/skeletons.dart';
@@ -13,6 +14,7 @@ import '../../location/presentation/delivery_controller.dart';
 import '../../location/presentation/store_closed_banner.dart';
 import '../domain/catalog_models.dart';
 import 'catalog_controllers.dart';
+import 'widgets/catalog_style.dart';
 import 'widgets/paged_product_grid.dart';
 
 String sortLabel(AppLocalizations l10n, ProductSort sort) => switch (sort) {
@@ -94,13 +96,15 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
       _selected = widget.sub ?? found.child?.slug;
     }
 
+    final cc = context.customerColors;
     return Scaffold(
-      appBar: AppBar(
+      backgroundColor: cc.pageBackground,
+      appBar: catalogAppBar(
+        context,
         title: Text(top?.name ?? ''),
         actions: [
-          IconButton(
+          CatalogSearchAction(
             tooltip: l10n.searchFieldHint,
-            icon: const Icon(Icons.search),
             onPressed: () => context.push(Routes.search),
           ),
         ],
@@ -119,13 +123,29 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: JivoSpacing.xs,
+                  padding: const EdgeInsets.fromLTRB(
+                    CustomerShape.screenPadding,
+                    JivoSpacing.sm,
+                    CustomerShape.screenPadding,
+                    0,
                   ),
                   child: TextButton.icon(
                     key: const Key('sort-button'),
+                    style: TextButton.styleFrom(
+                      backgroundColor: cc.cardSurface,
+                      foregroundColor: cc.brandGreen,
+                      minimumSize: const Size(0, CustomerShape.minTap),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      shape: StadiumBorder(
+                        side: BorderSide(color: cc.mintTint),
+                      ),
+                      textStyle: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontFamily: customerFontFamily,
+                      ),
+                    ),
                     onPressed: _chooseSort,
-                    icon: const Icon(Icons.sort),
+                    icon: const Icon(Icons.swap_vert_rounded, size: 20),
                     label: Text(l10n.sortButton(sortLabel(l10n, _sort))),
                   ),
                 ),
@@ -166,7 +186,6 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                               selected: _selected,
                               onSelected: select,
                             ),
-                            const VerticalDivider(width: 1),
                             Expanded(child: grid),
                           ],
                         ),
@@ -214,7 +233,7 @@ class _SubCategoryChips extends StatelessWidget {
       key: const Key('sub-category-chips'),
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(
-        horizontal: JivoSpacing.gutter,
+        horizontal: CustomerShape.screenPadding,
         vertical: JivoSpacing.xs,
       ),
       child: Row(
@@ -224,6 +243,7 @@ class _SubCategoryChips extends StatelessWidget {
               padding: const EdgeInsets.only(right: JivoSpacing.sm),
               child: ChoiceChip(
                 key: ValueKey('rail-${entry.slug ?? 'all'}'),
+                shape: const StadiumBorder(),
                 materialTapTargetSize: MaterialTapTargetSize.padded,
                 selected: entry.slug == selected,
                 showCheckmark: true,
@@ -244,7 +264,7 @@ class _SubCategoryRail extends StatelessWidget {
     required this.onSelected,
   });
 
-  static const width = 76.0;
+  static const width = 80.0;
 
   final ProductCategory category;
   final String? selected;
@@ -254,10 +274,25 @@ class _SubCategoryRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final cc = context.customerColors;
     final entries = _subCategoryEntries(l10n, category);
-    return SizedBox(
+    return Container(
       width: width,
+      decoration: BoxDecoration(
+        color: cc.cardSurface,
+        borderRadius: const BorderRadius.only(
+          topRight: Radius.circular(CustomerShape.cardRadius),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: cc.greenShadow,
+            blurRadius: 12,
+            offset: const Offset(2, 0),
+          ),
+        ],
+      ),
       child: ListView.builder(
+        padding: const EdgeInsets.symmetric(vertical: JivoSpacing.sm),
         itemCount: entries.length,
         itemBuilder: (context, i) {
           final entry = entries[i];
@@ -275,20 +310,28 @@ class _SubCategoryRail extends StatelessWidget {
                   horizontal: JivoSpacing.xs,
                 ),
                 decoration: BoxDecoration(
-                  color: isSelected ? theme.colorScheme.primaryContainer : null,
                   border: Border(
                     right: BorderSide(
-                      color: isSelected
-                          ? theme.colorScheme.primary
-                          : Colors.transparent,
+                      color: isSelected ? cc.brandGreen : Colors.transparent,
                       width: 3,
                     ),
                   ),
                 ),
                 child: Column(
                   children: [
-                    SizedBox.square(
-                      dimension: 44,
+                    Container(
+                      width: 52,
+                      height: 52,
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? cc.mintTint
+                            : catalogTint(context, i),
+                        borderRadius: BorderRadius.circular(16),
+                        border: isSelected
+                            ? Border.all(color: cc.brandGreen, width: 1.5)
+                            : null,
+                      ),
                       child: ProductImage(
                         url: entry.image,
                         icon: Icons.category_outlined,
@@ -302,7 +345,10 @@ class _SubCategoryRail extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       // 12 sp minimum for the rail labels (CA-14).
                       style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: isSelected ? FontWeight.w700 : null,
+                        color: isSelected ? cc.brandGreen : cc.inkSecondary,
+                        fontWeight: isSelected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
                       ),
                     ),
                   ],

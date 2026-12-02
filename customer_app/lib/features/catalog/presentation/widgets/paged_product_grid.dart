@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/jivo_core.dart';
 
+import '../../../../app/theme.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../location/presentation/delivery_controller.dart';
 import '../../../../shared/widgets/skeletons.dart';
@@ -53,7 +54,12 @@ class PagedProductGrid extends ConsumerWidget {
           key: const Key('product-grid'),
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.all(JivoSpacing.sm),
+              padding: const EdgeInsets.fromLTRB(
+                CustomerShape.screenPadding,
+                JivoSpacing.md,
+                CustomerShape.screenPadding,
+                JivoSpacing.md,
+              ),
               sliver: SliverProductGrid(items: shown.items),
             ),
             SliverToBoxAdapter(
@@ -94,7 +100,12 @@ class LoadMoreFooter extends StatelessWidget {
         child: Column(
           children: [
             Text(AppLocalizations.of(context).loadMoreFailed),
-            TextButton(
+            const SizedBox(height: JivoSpacing.sm),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(96, CustomerShape.minTap),
+                shape: const StadiumBorder(),
+              ),
               onPressed: onLoadMore,
               child: Text(AppLocalizations.of(context).retry),
             ),

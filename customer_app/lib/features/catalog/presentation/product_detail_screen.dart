@@ -14,6 +14,7 @@ import '../../cart/presentation/add_stepper.dart';
 import '../../cart/presentation/cart_bar.dart';
 import '../domain/catalog_models.dart';
 import 'catalog_controllers.dart';
+import 'widgets/catalog_style.dart';
 import 'widgets/price_tags.dart';
 import 'widgets/price_tiers_table.dart';
 import 'widgets/product_tile.dart';
@@ -31,11 +32,12 @@ class ProductDetailScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final product = ref.watch(productDetailProvider(slug));
     return Scaffold(
-      appBar: AppBar(
+      backgroundColor: context.customerColors.pageBackground,
+      appBar: catalogAppBar(
+        context,
         actions: [
-          IconButton(
+          CatalogSearchAction(
             tooltip: l10n.searchFieldHint,
-            icon: const Icon(Icons.search),
             onPressed: () => context.push(Routes.search),
           ),
         ],
@@ -55,7 +57,7 @@ class ProductDetailScreen extends ConsumerWidget {
         ),
         _ => const SkeletonSemantics(
           child: Padding(
-            padding: EdgeInsets.all(JivoSpacing.gutter),
+            padding: EdgeInsets.all(CustomerShape.screenPadding),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -97,15 +99,25 @@ class _ProductBodyState extends State<_ProductBody> {
     final unitsLeft = variant.lowStockUnits;
     final unitPrice = variant.unitPrice;
 
-    Widget heading(String text) => Padding(
-      padding: const EdgeInsets.only(
-        top: JivoSpacing.xl,
+    final cc = context.customerColors;
+    Widget heading(String text, {bool first = false}) => Padding(
+      padding: EdgeInsets.only(
+        top: first ? 0 : JivoSpacing.lg,
         bottom: JivoSpacing.sm,
       ),
       child: Semantics(
         header: true,
-        child: Text(text, style: theme.textTheme.titleMedium),
+        child: Text(text, style: catalogHeadingStyle(context)),
       ),
+    );
+    const gap = SizedBox(height: CustomerShape.sectionGap);
+    // Page padding for everything but the similar-products rail, which
+    // scrolls edge to edge with its own padding.
+    Widget pad(Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: CustomerShape.screenPadding,
+      ),
+      child: child,
     );
 
     final label = product.label;
@@ -122,190 +134,299 @@ class _ProductBodyState extends State<_ProductBody> {
     ].where((row) => row.$2.trim().isNotEmpty).toList();
     final nutrition = label.nutrition;
 
+    final hasDetails =
+        product.highlights.isNotEmpty || product.description.trim().isNotEmpty;
+    final hasInfo = infoRows.isNotEmpty || nutrition != null;
+
     return ListView(
-      padding: const EdgeInsets.only(bottom: JivoSpacing.xl),
+      padding: const EdgeInsets.only(
+        top: JivoSpacing.sm,
+        bottom: CustomerShape.sectionGap,
+      ),
       children: [
-        _Gallery(
-          key: ValueKey('gallery-for-${variant.id}'),
-          urls: variant.images,
+        pad(
+          _Gallery(
+            key: ValueKey('gallery-for-${variant.id}'),
+            urls: variant.images,
+          ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: JivoSpacing.gutter),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: JivoSpacing.lg),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        product.name,
-                        style: theme.textTheme.titleLarge,
+        const SizedBox(height: JivoSpacing.lg),
+        pad(
+          CatalogCard(
+            padding: const EdgeInsets.all(CustomerShape.screenPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          product.name,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: cc.ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: JivoSpacing.sm),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: VegMarkWithLabel(isVeg: product.isVeg),
+                    ),
+                  ],
+                ),
+                Text(
+                  product.brand,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cc.inkSecondary,
+                  ),
+                ),
+                if (product.shortDescription.trim().isNotEmpty) ...[
+                  const SizedBox(height: JivoSpacing.xs),
+                  Text(
+                    product.shortDescription,
+                    style: TextStyle(color: cc.inkSecondary),
+                  ),
+                ],
+                if (product.variants.length > 1) ...[
+                  heading(l10n.packSize),
+                  Wrap(
+                    spacing: JivoSpacing.sm,
+                    runSpacing: JivoSpacing.sm,
+                    children: [
+                      for (final v in product.variants)
+                        ChoiceChip(
+                          key: ValueKey('variant-${v.id}'),
+                          selected: v.id == variant.id,
+                          showCheckmark: false,
+                          backgroundColor: cc.cardSurface,
+                          selectedColor: cc.mintTint,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              CustomerShape.buttonRadius,
+                            ),
+                            side: BorderSide(
+                              color: v.id == variant.id
+                                  ? cc.brandGreen
+                                  : cc.mintTint,
+                              width: v.id == variant.id ? 1.5 : 1,
+                            ),
+                          ),
+                          onSelected: (_) => setState(() => _variant = v),
+                          label: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                v.name,
+                                style: TextStyle(
+                                  color: cc.ink,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                v.inStock
+                                    ? displayRupees(v.sellingPrice)
+                                    : l10n.outOfStock,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: cc.inkSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: JivoSpacing.lg),
+                Row(
+                  children: [
+                    Expanded(
+                      child: MergeSemantics(
+                        child: PriceLine(
+                          price: variant.sellingPrice,
+                          mrp: variant.mrp,
+                          large: true,
+                        ),
+                      ),
+                    ),
+                    if (discount > 0) DiscountBadge(percent: discount),
+                  ],
+                ),
+                if (unitPrice != null)
+                  Text(
+                    l10n.unitPrice(
+                      displayRupees(unitPrice.amount),
+                      unitPrice.per,
+                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cc.inkSecondary,
+                    ),
+                  ),
+                if (!isZeroAmount(variant.discountAmount))
+                  Padding(
+                    padding: const EdgeInsets.only(top: JivoSpacing.xs),
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: cc.mintTint,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          l10n.youSave(displayRupees(variant.discountAmount)),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: cc.brandGreen,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: JivoSpacing.sm),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: VegMarkWithLabel(isVeg: product.isVeg),
+                if (unitsLeft != null)
+                  Text(
+                    l10n.onlyLeft(unitsLeft),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (variant.hasMinQty) ...[
+                  const SizedBox(height: JivoSpacing.sm),
+                  MinQtyHint(variant: variant),
+                ],
+                const SizedBox(height: JivoSpacing.md),
+                AddStepper(
+                  key: ValueKey('pdp-${variant.id}'),
+                  variant: variant,
+                  productName: product.name,
+                ),
+                // Volume (slab) prices of the selected size, as the server
+                // sends them.
+                if (variant.hasPriceTiers) ...[
+                  const SizedBox(height: JivoSpacing.lg),
+                  PriceTiersTable(
+                    key: ValueKey('price-tiers-${variant.id}'),
+                    tiers: variant.priceTiers,
                   ),
                 ],
-              ),
-              Text(
-                product.brand,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              if (product.shortDescription.trim().isNotEmpty) ...[
-                const SizedBox(height: JivoSpacing.xs),
-                Text(product.shortDescription),
               ],
-              if (product.variants.length > 1) ...[
-                heading(l10n.packSize),
-                Wrap(
-                  spacing: JivoSpacing.sm,
-                  runSpacing: JivoSpacing.sm,
-                  children: [
-                    for (final v in product.variants)
-                      ChoiceChip(
-                        key: ValueKey('variant-${v.id}'),
-                        selected: v.id == variant.id,
-                        onSelected: (_) => setState(() => _variant = v),
-                        label: Column(
-                          mainAxisSize: MainAxisSize.min,
+            ),
+          ),
+        ),
+        if (hasDetails) ...[
+          gap,
+          pad(
+            CatalogCard(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (product.highlights.isNotEmpty) ...[
+                    heading(l10n.highlights, first: true),
+                    for (final line in product.highlights)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(v.name),
-                            Text(
-                              v.inStock
-                                  ? displayRupees(v.sellingPrice)
-                                  : l10n.outOfStock,
-                              style: theme.textTheme.labelSmall,
+                            ExcludeSemantics(
+                              child: Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 2,
+                                  right: JivoSpacing.sm,
+                                ),
+                                child: Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 18,
+                                  color: cc.brandGreen,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                line,
+                                style: TextStyle(color: cc.ink),
+                              ),
                             ),
                           ],
                         ),
                       ),
                   ],
-                ),
-              ],
-              const SizedBox(height: JivoSpacing.lg),
-              Row(
-                children: [
-                  Expanded(
-                    child: MergeSemantics(
-                      child: PriceLine(
-                        price: variant.sellingPrice,
-                        mrp: variant.mrp,
-                        large: true,
-                      ),
+                  if (product.description.trim().isNotEmpty) ...[
+                    heading(
+                      l10n.description,
+                      first: product.highlights.isEmpty,
                     ),
-                  ),
-                  if (discount > 0) DiscountBadge(percent: discount),
+                    Text(
+                      product.description,
+                      style: TextStyle(color: cc.inkSecondary, height: 1.45),
+                    ),
+                  ],
                 ],
               ),
-              if (unitPrice != null)
-                Text(
-                  l10n.unitPrice(
-                    displayRupees(unitPrice.amount),
-                    unitPrice.per,
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              if (!isZeroAmount(variant.discountAmount))
-                Text(
-                  l10n.youSave(displayRupees(variant.discountAmount)),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: context.jivoColors.success,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              if (unitsLeft != null)
-                Text(
-                  l10n.onlyLeft(unitsLeft),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              if (variant.hasMinQty) ...[
-                const SizedBox(height: JivoSpacing.sm),
-                MinQtyHint(variant: variant),
-              ],
-              const SizedBox(height: JivoSpacing.md),
-              AddStepper(
-                key: ValueKey('pdp-${variant.id}'),
-                variant: variant,
-                productName: product.name,
-              ),
-              // Volume (slab) prices of the selected size, as the server
-              // sends them.
-              if (variant.hasPriceTiers) ...[
-                const SizedBox(height: JivoSpacing.lg),
-                PriceTiersTable(
-                  key: ValueKey('price-tiers-${variant.id}'),
-                  tiers: variant.priceTiers,
-                ),
-              ],
-              if (product.highlights.isNotEmpty) ...[
-                heading(l10n.highlights),
-                for (final line in product.highlights)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: JivoSpacing.xs),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const ExcludeSemantics(child: Text('•  ')),
-                        Expanded(child: Text(line)),
-                      ],
-                    ),
-                  ),
-              ],
-              if (product.description.trim().isNotEmpty) ...[
-                heading(l10n.description),
-                Text(product.description),
-              ],
-              if (infoRows.isNotEmpty || nutrition != null)
-                heading(l10n.productInfo),
-              for (final (name, value) in infoRows)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: JivoSpacing.sm),
-                  child: MergeSemantics(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        Text(value),
-                      ],
-                    ),
-                  ),
-                ),
-              if (nutrition != null) _NutritionTableView(table: nutrition),
-            ],
+            ),
           ),
-        ),
+        ],
+        if (hasInfo) ...[
+          gap,
+          pad(
+            CatalogCard(
+              padding: const EdgeInsets.all(CustomerShape.screenPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  heading(l10n.productInfo, first: true),
+                  for (final (name, value) in infoRows)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: JivoSpacing.md),
+                      child: MergeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: cc.inkSecondary,
+                              ),
+                            ),
+                            Text(
+                              value,
+                              style: TextStyle(
+                                color: cc.ink,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (nutrition != null) _NutritionTableView(table: nutrition),
+                ],
+              ),
+            ),
+          ),
+        ],
         if (product.similar.isNotEmpty) ...[
+          gap,
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              JivoSpacing.gutter,
-              JivoSpacing.xl,
-              JivoSpacing.gutter,
-              JivoSpacing.sm,
+              CustomerShape.screenPadding,
+              0,
+              CustomerShape.screenPadding,
+              JivoSpacing.md,
             ),
             child: Semantics(
               header: true,
               child: Text(
                 l10n.similarProducts,
-                style: theme.textTheme.titleMedium,
+                style: catalogHeadingStyle(context),
               ),
             ),
           ),
@@ -348,7 +469,10 @@ class _NutritionTableView extends StatelessWidget {
         ),
         const SizedBox(height: JivoSpacing.xs),
         Table(
-          border: TableBorder.all(color: theme.dividerColor),
+          border: TableBorder.all(
+            color: context.customerColors.mintTint,
+            borderRadius: BorderRadius.circular(CustomerShape.buttonRadius),
+          ),
           columnWidths: const {0: FlexColumnWidth(1.4)},
           children: [
             TableRow(
@@ -401,10 +525,14 @@ class _GalleryState extends State<_Gallery> {
     final l10n = AppLocalizations.of(context);
     final urls = widget.urls.isEmpty ? const <String?>[null] : widget.urls;
     final scheme = Theme.of(context).colorScheme;
+    final cc = context.customerColors;
     return Column(
       children: [
-        SizedBox(
+        Container(
           height: 280,
+          decoration: catalogCardDecoration(context)
+              .copyWith(color: cc.imageWell),
+          clipBehavior: Clip.antiAlias,
           child: PageView.builder(
             itemCount: urls.length,
             onPageChanged: (page) => setState(() => _page = page),
@@ -427,22 +555,26 @@ class _GalleryState extends State<_Gallery> {
         ),
         if (urls.length > 1)
           ExcludeSemantics(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < urls.length; i++)
-                  Container(
-                    margin: const EdgeInsets.all(3),
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: i == _page
-                          ? scheme.primary
-                          : scheme.outlineVariant,
+            child: Padding(
+              padding: const EdgeInsets.only(top: JivoSpacing.sm),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < urls.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.all(3),
+                      width: i == _page ? 18 : 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(4),
+                        color: i == _page
+                            ? cc.brandGreen
+                            : scheme.outlineVariant,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
       ],
