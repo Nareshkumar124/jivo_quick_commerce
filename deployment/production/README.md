@@ -230,6 +230,17 @@ Admin-editable home screen texts: `GET /api/v1/config/app/` gains an optional `h
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:2d01b81 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 2d01b81 > DEPLOYED_SHA` (the migration only adds columns with defaults, so the old code runs on the new schema; no DB restore needed. To undo the schema too, restore `backups/pre-c6e24fb.dump` with `pg_restore --clean`, which also drops anything saved after it).
 
+### 2026-12-04 update 10: code `02501f3` (owner approved: "push this code also in live")
+
+Restyled staff two-step sign-in pages (`templates/ops/mfa/*`, `static/ops/css/ops.css`, `apps/ops_console/mfa.py`). No migrations, no env change. Staging and other sites checked before/after (`logs/sites-before-02501f3.txt`, `logs/sites-after-02501f3.txt`): identical status codes, `nginx -T` md5 unchanged, nginx untouched; staging (`jqc`) not touched.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:02501f3` built from pushed `main` (`git -c core.autocrlf=false archive`; source `src/02501f3/`, log `logs/build-02501f3.log`). Pre-deploy dump `backups/pre-02501f3.dump` (600, checked with `pg_restore -l`: 105 table-data entries). `release` (`logs/release-02501f3.log`): `check --deploy` no issues, no migrations to apply. Static copied additively (`ops/css/ops.8e86561b32ac.css` new). beat stopped, then web/worker/worker-slow/beat up on the new image (one beat). `compose/DEPLOYED_SHA` = `02501f3`. |
+| Verify | All 7 `jqcprod` containers up, web healthy; `https://quick.jivo.in/health/ready` 200 (`database`/`redis` ok); `/admin/login/` 200; `/ops/` 302 (to login); `/static/ops/css/ops.css` contains `.ops-mfa__card`; hashed `ops.8e86561b32ac.css` 200 `text/css`; `GET /api/v1/config/app/` 200; Celery ping 2 nodes OK; no errors in the web log. Old images `c6e24fb`, `2d01b81`, `48a9520`, `01e0016`, `1c7724d`, `2ff583f`, `1178306`, `a231672`, `ff30e9c`, `f1cb51e`, `56b778d` kept. |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:c6e24fb && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo c6e24fb > DEPLOYED_SHA` (no schema change; no DB restore needed; the old static files are still in place).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -238,14 +249,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:c6e24fb docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:02501f3 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3
 sudo rm -rf /srv/jqc-prod
 ```
 
