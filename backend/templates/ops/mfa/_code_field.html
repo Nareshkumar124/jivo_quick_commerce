@@ -1,0 +1,7 @@
+{# The code box. Params: form, inputmode ("numeric" by default; "text" where a recovery code is also accepted). #}
+{% if form.non_field_errors %}<p class="ops-mfa__error" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+<label for="id_code" class="ops-mfa__label">{{ form.code.label }}</label>
+<input type="text" name="code" id="id_code" class="ops-mfa__code{% if form.code.errors %} ops-mfa__code--error{% endif %}"
+       maxlength="16" autocomplete="one-time-code" inputmode="{{ inputmode|default:'numeric' }}" autocapitalize="off" spellcheck="false"
+       placeholder="000000" required autofocus{% if form.code.errors %} aria-invalid="true" aria-describedby="id_code_error"{% endif %}>
+{% if form.code.errors %}<p class="ops-mfa__error" id="id_code_error" role="alert">{{ form.code.errors|join:" " }}</p>{% endif %}

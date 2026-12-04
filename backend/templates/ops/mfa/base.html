@@ -7,22 +7,37 @@
     {% include "brand/favicons.html" %}
     <title>{{ title }} | Jivo staff</title>
     <link href="{% static 'unfold/fonts/inter/styles.css' %}" rel="stylesheet">
+    <link href="{% static 'unfold/fonts/material-symbols/styles.css' %}" rel="stylesheet">
     <link href="{% static 'unfold/css/styles.css' %}" rel="stylesheet">
     <link href="{% static 'ops/css/ops.css' %}" rel="stylesheet">
+    {# Same theme colours as the admin (ops/base.html); without them buttons and links have no colour. #}
+    {% if colors %}
+        <style id="ops-theme-colors">
+            :root {
+                {% if border_radius %}--border-radius: {{ border_radius }};{% endif %}
+                {% for name, weights in colors.items %}{% for weight, value in weights.items %}--color-{{ name }}-{{ weight }}: {{ value }};
+                {% endfor %}{% endfor %}
+            }
+        </style>
+    {% endif %}
+    <script src="{% static 'ops/js/theme.js' %}"></script>
     {% block extrahead %}{% endblock %}
 </head>
 {# Staff two-step sign-in pages (apps/ops_console/mfa.py). Standalone: the panel itself stays closed until the code is verified. Never cached (the setup page holds the secret key). #}
-<body class="antialiased bg-base-50 font-sans text-font-default-light text-sm">
-    <main class="max-w-lg mx-auto px-4 py-12">
-        <div class="flex justify-center mb-6">{% include "brand/logo.html" with height=40 %}</div>
-        <section class="bg-white border border-base-200 p-6 rounded-default shadow-xs">
-            <h1 class="font-semibold mb-4 text-lg text-font-important-light">{{ title }}</h1>
+<body class="antialiased bg-base-50 font-sans text-font-default-light text-sm dark:bg-base-900 dark:text-font-default-dark">
+    <main class="ops-mfa">
+        <div class="ops-mfa__logo">{% include "brand/logo.html" with height=40 %}</div>
+        <section class="ops-mfa__card">
+            <div class="ops-mfa__head">
+                <span class="material-symbols-outlined ops-mfa__icon" aria-hidden="true">{% block icon %}shield_lock{% endblock %}</span>
+                <h1 class="ops-mfa__title">{{ title }}</h1>
+            </div>
             {% block content %}{% endblock %}
-            <form method="post" action="{% url 'admin:logout' %}" class="mt-6">
-                {% csrf_token %}
-                <button type="submit" class="ops-link-button">Sign out</button>
-            </form>
         </section>
+        <form method="post" action="{% url 'admin:logout' %}" class="ops-mfa__signout">
+            {% csrf_token %}
+            <button type="submit" class="ops-link-button">Sign out</button>
+        </form>
     </main>
 </body>
 </html>

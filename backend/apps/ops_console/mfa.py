@@ -203,6 +203,12 @@ def _staff_only(view):
 
 def _page(request, template: str, *, status: int = 200, **context):
     context.setdefault("title", "Two-step sign-in")
+    # The admin's theme colours, so the page matches it (ops/base.html does the same).
+    from django.contrib import admin
+
+    theme = admin.site.each_context(request)
+    context.setdefault("colors", theme.get("colors"))
+    context.setdefault("border_radius", theme.get("border_radius"))
     return render(request, template, context, status=status)
 
 

@@ -1,9 +1,13 @@
 {% extends "ops/mfa/base.html" %}
 {# DL-70: no authenticator set up and no setup allowed by a Super Admin. Knowing the password is not enough to enrol, so nothing is created here (403). No context beyond the title. #}
+{% block icon %}admin_panel_settings{% endblock %}
 {% block content %}
     <div data-testid="mfa-not-allowed">
-        <p class="mb-3">Your role needs a second step at sign-in (a code from an authenticator app on your phone), and it is not set up for you yet.</p>
-        <p class="mb-3">Ask a Super Admin to allow two-step sign-in setup for your account. Then sign in again: you will see a QR code to scan with Google Authenticator, Microsoft Authenticator or a similar app.</p>
-        <p class="ops-text-secondary">Lost or changed your phone? A Super Admin resets your two-step sign-in first, then allows a new setup.</p>
+        <p class="ops-mfa__lead">Your role needs a second step at sign-in (a code from an authenticator app on your phone), and it is not set up for you yet.</p>
+        <ol class="ops-mfa__steps">
+            <li><span class="ops-mfa__step">1</span><span>Ask a Super Admin to allow two-step sign-in setup for your account.</span></li>
+            <li><span class="ops-mfa__step">2</span><span>Sign in again. You will see a QR code to scan with Google Authenticator or a similar app.</span></li>
+        </ol>
+        <p class="ops-mfa__hint">Lost or changed your phone? A Super Admin resets your two-step sign-in first, then allows a new setup.</p>
     </div>
 {% endblock %}

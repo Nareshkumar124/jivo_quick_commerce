@@ -1,13 +1,15 @@
 {% extends "ops/mfa/base.html" %}
 {# The new recovery codes, shown once. Context: codes (list or None), next. #}
+{% block icon %}{% if codes %}verified_user{% else %}key{% endif %}{% endblock %}
 {% block content %}
     {% if codes %}
-        <p class="mb-4">Two-step sign-in is on. Keep these recovery codes somewhere safe (not on the same phone). Each one works once if you lose your authenticator. <strong>They are shown only now.</strong></p>
-        <ul class="font-mono grid grid-cols-2 gap-2 mb-6 text-base" data-testid="recovery-codes">
+        <p class="ops-mfa__lead">Two-step sign-in is on. Save these recovery codes somewhere safe (not on the same phone). Each one works once if you lose your phone.</p>
+        <ul class="ops-mfa__codes" data-testid="recovery-codes">
             {% for code in codes %}<li>{{ code }}</li>{% endfor %}
         </ul>
+        <p class="ops-mfa__warn"><span class="material-symbols-outlined" aria-hidden="true">warning</span>They are shown only now. Write them down before you continue.</p>
     {% else %}
-        <p class="mb-6">Your recovery codes were already shown. If you lost them, ask a Super Admin to reset your two-step sign-in.</p>
+        <p class="ops-mfa__lead">Your recovery codes were already shown. If you lost them, ask a Super Admin to reset your two-step sign-in.</p>
     {% endif %}
-    <a class="ops-button" href="{{ next }}">Continue</a>
+    <a class="ops-button ops-mfa__submit" href="{{ next }}">Continue</a>
 {% endblock %}
