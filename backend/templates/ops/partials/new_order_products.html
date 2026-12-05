@@ -1,0 +1,21 @@
+{# "New order": product search results for the chosen store. "Add" posts the whole form to the bill partial with add=<variant id> (one more unit). Units in stock are a display count only; the bill and placement re-check stock. Context: store, hits (new_order.ProductHit), q. #}
+{% if not store %}
+    <p class="ops-text-subtle text-xs" data-testid="hits-note">Choose a store first.</p>
+{% else %}
+    <ul class="flex flex-col gap-1" data-testid="hits-list">
+        {% for hit in hits %}
+            <li class="flex flex-wrap gap-2 items-center border-b border-base-200 py-1 dark:border-base-800">
+                <span class="ops-product">{{ hit.product }}</span>
+                <span class="ops-variant">{{ hit.variant }}</span>
+                <span class="ops-sku">{{ hit.sku }}</span>
+                <span class="ops-text-subtle text-xs">{{ hit.units_free }} in stock</span>
+                <button type="button" class="ml-auto ops-button ops-button--secondary"
+                        hx-post="{% url 'ops:new-order-bill' %}" hx-include="#new-order-form" hx-vals='{"add": "{{ hit.variant_id }}"}'
+                        hx-target="#new-order-lines" hx-swap="innerHTML" hx-disabled-elt="this"
+                        aria-label="Add {{ hit.product }} {{ hit.variant }}" data-testid="add-{{ hit.sku }}">Add</button>
+            </li>
+        {% empty %}
+            <li class="ops-text-subtle text-xs">{% if q %}No product of this store matches "{{ q }}".{% else %}This store has no products on sale.{% endif %}</li>
+        {% endfor %}
+    </ul>
+{% endif %}

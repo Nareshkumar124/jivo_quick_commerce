@@ -36,6 +36,8 @@ TICKET = "ticket"  # SupportTicket.status (P7)
 TICKET_PRIORITY = "ticket_priority"  # SupportTicket.priority (P7)
 TICKET_SLA = "ticket_sla"  # support.services.with_sla (P7)
 FREE_SOURCE = "free_source"  # OrderItem.free_source (ADR 0002 free cartons)
+FULFILMENT = "fulfilment"  # Order.fulfilment (08 §2.2 manual orders)
+STORE_PAYMENT = "store_payment"  # Order.store_payment_mode (08 §2.2)
 
 BADGES: dict[str, dict[str, Badge]] = {
     CUSTOMER: {
@@ -109,6 +111,15 @@ BADGES: dict[str, dict[str, Badge]] = {
     FREE_SOURCE: {
         "VOLUME_OFFER": Badge("Free: volume offer", SUCCESS),
         "REWARD": Badge("Free: reward", SUCCESS),
+    },
+    # 08 §2.2: only a no-rider order gets a badge; rider orders are the normal case.
+    FULFILMENT: {
+        "SELF": Badge("Store sale / No rider", INFO),
+        "RIDER": Badge("Rider delivery", NEUTRAL),
+    },
+    STORE_PAYMENT: {
+        "CASH": Badge("Cash at the store", NEUTRAL),
+        "UPI": Badge("UPI at the store", NEUTRAL),
     },
     COUPON: {
         "live": Badge("Live", SUCCESS),

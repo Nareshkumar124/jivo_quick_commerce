@@ -1,0 +1,121 @@
+{% extends "ops/base.html" %}
+{% load ops %}
+
+{% block content %}
+    {# "New order" (05 §1.6, 08 §2.2 T2s). One form is the whole state: the HTMX partials (customer, riders, products, lines + bill) read it with hx-include. Money comes only from the server's bill (staff_order_bill); the final POST is re-checked by place_staff_order. The hidden one-time token makes a double submit return the first order. Context: form, customer, rider_panel, lines, state, bill_error, line_errors, store. #}
+    <p class="mb-4 ops-text-secondary">Place an order for a customer at the counter or on the phone. Choose a store sale (no rider, the customer pays at the store) or a rider delivery (cash on delivery). The order then goes through accept, packing and packed in the packing console.</p>
+
+    {% if form.non_field_errors %}
+        <div class="mb-4 ops-consequence ops-consequence--danger" role="alert" data-testid="form-errors">
+            <span class="material-symbols-outlined md-18" aria-hidden="true">error</span>
+            <div>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+        </div>
+    {% elif form.errors or line_errors %}
+        <div class="mb-4 ops-consequence" role="alert" data-testid="form-errors">
+            <span class="material-symbols-outlined md-18" aria-hidden="true">error</span>
+            <p>The order was not placed. Please fix the parts marked below.</p>
+        </div>
+    {% endif %}
+
+    <form id="new-order-form" method="post" action="{% url 'ops:new-order' %}" novalidate
+          x-data="{ fulfilment: '{{ form.fulfilment.value|default:'SELF'|escapejs }}', address: '{{ customer.selected|escapejs }}' }"
+          data-ops-confirm="Place this order? Stock is kept aside for it at once." data-confirm-title="Place order" data-confirm-label="Place order"
+          data-testid="new-order-form">
+        {% csrf_token %}
+        {{ form.token }}
+
+        <div class="ops-grid-2">
+            <section class="bg-white border border-base-200 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" aria-labelledby="new-order-customer-title">
+                <h2 id="new-order-customer-title" class="font-semibold mb-3 text-font-important-light dark:text-font-important-dark">1. Store and customer</h2>
+                <div class="ops-sm-form">
+                    {% include "ops/components/form_field.html" with field=form.store %}
+                    {% include "ops/components/form_field.html" with field=form.customer_phone %}
+                    {% include "ops/components/form_field.html" with field=form.customer_name %}
+                    <div id="new-order-customer" aria-live="polite"
+                         hx-post="{% url 'ops:new-order-customer' %}" hx-trigger="change from:#id_customer_phone"
+                         hx-include="#id_customer_phone, [name=address]:checked" hx-swap="innerHTML" hx-sync="this:replace"
+                         data-testid="customer-panel">
+                        {% include "ops/partials/new_order_customer.html" with lookup=customer.lookup phone_typed=customer.phone_typed new_value=customer.new_value %}
+                    </div>
+                    {% for error in form.address.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert" data-testid="address-error">{{ error }}</p>{% endfor %}
+                </div>
+            </section>
+
+            <section class="bg-white border border-base-200 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" aria-labelledby="new-order-delivery-title">
+                <h2 id="new-order-delivery-title" class="font-semibold mb-3 text-font-important-light dark:text-font-important-dark">2. Rider or store sale</h2>
+                <fieldset class="ops-sm-form" data-testid="fulfilment">
+                    <legend class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">{{ form.fulfilment.label }}</legend>
+                    {% for value, label in form.fields.fulfilment.choices %}
+                        <label class="flex gap-2 items-center">
+                            <input type="radio" name="fulfilment" value="{{ value }}" x-model="fulfilment"
+                                   hx-post="{% url 'ops:new-order-bill' %}" hx-trigger="change" hx-include="#new-order-form" hx-target="#new-order-lines" hx-swap="innerHTML"
+                                   {% if form.fulfilment.value == value %}checked{% endif %} data-testid="fulfilment-{{ value }}">
+                            <span>{{ label }}</span>
+                        </label>
+                    {% endfor %}
+                    {% for error in form.fulfilment.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert">{{ error }}</p>{% endfor %}
+                </fieldset>
+
+                <fieldset class="ops-sm-form mt-4" x-show="fulfilment === 'SELF'" data-testid="payment-mode">
+                    <legend class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">{{ form.payment_mode.label }}</legend>
+                    {% for value, label in form.fields.payment_mode.choices %}
+                        <label class="flex gap-2 items-center">
+                            <input type="radio" name="payment_mode" value="{{ value }}" x-bind:disabled="fulfilment !== 'SELF'" {% if form.payment_mode.value == value %}checked{% endif %} data-testid="payment-{{ value }}">
+                            <span>{{ label }}</span>
+                        </label>
+                    {% endfor %}
+                    {% for error in form.payment_mode.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert">{{ error }}</p>{% endfor %}
+                    <p class="ops-text-subtle text-xs">No delivery or handling fee. The order is marked paid when you press "Complete order" after packing.</p>
+                </fieldset>
+
+                <div class="ops-sm-form mt-4" x-show="fulfilment === 'RIDER'" x-cloak data-testid="rider-options">
+                    <p class="ops-text-subtle text-xs">Cash on delivery: the rider collects the payment. Pick the delivery address under the customer.</p>
+                    <div class="ops-sm-form" x-show="address === '{{ customer.new_value }}'" x-cloak data-testid="new-address">
+                        {% include "ops/components/form_field.html" with field=form.house %}
+                        {% include "ops/components/form_field.html" with field=form.building_street %}
+                        {% include "ops/components/form_field.html" with field=form.landmark %}
+                        {% include "ops/components/form_field.html" with field=form.area %}
+                        {% include "ops/components/form_field.html" with field=form.city %}
+                        {% include "ops/components/form_field.html" with field=form.state %}
+                        {% include "ops/components/form_field.html" with field=form.pincode %}
+                        {% include "ops/components/form_field.html" with field=form.pin %}
+                    </div>
+                    <div id="new-order-riders" hx-get="{% url 'ops:new-order-riders' %}" hx-trigger="change from:#id_store"
+                         hx-include="#id_store" hx-swap="innerHTML" data-testid="rider-panel">
+                        {% include "ops/partials/new_order_riders.html" with riders=rider_panel.riders rider_select=rider_panel.rider_select can_dispatch=rider_panel.can_dispatch store=rider_panel.store %}
+                    </div>
+                    {% for error in form.rider.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert">{{ error }}</p>{% endfor %}
+                </div>
+            </section>
+        </div>
+
+        <section class="bg-white border border-base-200 mt-6 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" aria-labelledby="new-order-products-title">
+            <h2 id="new-order-products-title" class="font-semibold mb-3 text-font-important-light dark:text-font-important-dark">3. Products</h2>
+            <div class="ops-new-order">
+                <div>
+                    <label for="new-order-q" class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">Find a product</label>
+                    <input id="new-order-q" type="search" name="q" autocomplete="off" placeholder="Name, size or SKU"
+                           class="border border-base-200 bg-white font-medium min-w-20 placeholder-base-400 rounded-default shadow-xs text-font-default-light text-sm focus:outline-2 focus:-outline-offset-2 focus:outline-primary-600 px-3 py-2 w-full dark:bg-base-900 dark:border-base-700 dark:text-font-default-dark"
+                           hx-get="{% url 'ops:new-order-products' %}" hx-trigger="input changed delay:300ms, search, focus once, change from:#id_store"
+                           hx-include="#id_store" hx-target="#new-order-hits" hx-swap="innerHTML" hx-indicator="#new-order-hits-loading"
+                           x-on:keydown.enter.prevent="" data-testid="product-search">
+                    <span id="new-order-hits-loading" class="htmx-indicator ops-loading ops-text-subtle"><span class="ops-spinner" aria-hidden="true"></span>Searching…</span>
+                    <div id="new-order-hits" class="mt-2" aria-live="polite" data-testid="product-hits"></div>
+                </div>
+                <div>
+                    {% for error in line_errors %}<p class="mb-2 text-red-600 dark:text-red-400" role="alert" data-testid="line-error">{{ error }}</p>{% endfor %}
+                    <div id="new-order-lines" class="ops-table__results"
+                         hx-post="{% url 'ops:new-order-bill' %}" hx-trigger="change from:#id_store" hx-include="#new-order-form" hx-swap="innerHTML"
+                         data-testid="order-lines">
+                        {% include "ops/partials/new_order_lines.html" %}
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="flex flex-wrap gap-2 mt-6">
+            <button type="submit" class="ops-button" data-testid="place-order">Place order</button>
+            <a class="ops-button ops-button--secondary" href="{% url 'ops:dashboard' %}">Cancel</a>
+        </div>
+    </form>
+{% endblock %}

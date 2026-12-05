@@ -42,7 +42,7 @@ from apps.delivery.models import (
     Rider,
 )
 from apps.delivery.services.riders import require_rider
-from apps.orders.choices import OrderStatus, PaymentMethod
+from apps.orders.choices import Fulfilment, OrderStatus, PaymentMethod
 from apps.orders.models import Order
 from apps.stores.services import haversine_km
 
@@ -58,6 +58,7 @@ CANCELLABLE_TASK_STATUSES = frozenset(
 MSG_OFFER_NOT_FOUND = "Offer not found."
 MSG_ORDER_NOT_FOUND = "Order not found."
 MSG_NO_PERMISSION = "You do not have permission to do this."
+MSG_NO_RIDER_ORDER = "This order has no rider: the store completes it itself."
 DISPATCH_PERMISSION = "delivery.dispatch_order"
 
 
@@ -221,6 +222,8 @@ def dispatch_order(order_id: int, now=None) -> str:
     with transaction.atomic():
         order = _locked_order(order_id)
         if order is None or order.status not in DISPATCHABLE_ORDER_STATUSES:
+            return "skipped"
+        if order.fulfilment == Fulfilment.SELF:  # 08 §2.2: a no-rider order is never dispatched
             return "skipped"
         task = ensure_task(order, now)
         if task.status == TS.UNASSIGNED:
@@ -606,6 +609,8 @@ def manual_assign(order_id: int, rider_id: int, *, by, ip: str | None = None) ->
         order = _ops_order(by, order_id)
         if order.status not in DISPATCHABLE_ORDER_STATUSES:
             raise _state("This order can no longer be assigned.", status=order.status)
+        if order.fulfilment == Fulfilment.SELF:
+            raise _state(MSG_NO_RIDER_ORDER, fulfilment=order.fulfilment)
         task = ensure_task(order, now)
         if task.status not in (TS.SEARCHING, TS.OFFERED, TS.UNASSIGNED):
             raise _state("The order already has a rider.", task_status=task.status)

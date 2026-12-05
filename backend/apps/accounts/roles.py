@@ -275,3 +275,11 @@ def sync_roles(**kwargs) -> list[Group]:
         group.permissions.set(_permissions_for(role))
         groups.append(group)
     return groups
+
+
+# Manual orders (08 §2.2, user decision 2026-12-05): Ops and Store Managers (own stores, through
+# stores_for) place orders for customers from the Ops Console (T2s) and complete no-rider orders
+# (T15). Super Admin gets it through SUPER_ADMIN_APPS. The services re-check it and the scope.
+ORDER_STAFF_CREATE = "orders.create_staff_order"
+for _role in (OPS, STORE_MANAGER):
+    ROLE_PERMISSIONS[_role] = [*ROLE_PERMISSIONS[_role], ORDER_STAFF_CREATE]

@@ -3,7 +3,8 @@
 - Every customer has a code (`code_for`), created on their first `GET /account/referral/`.
 - A new customer (no order that reached PLACED yet) can enter a friend's code once
   (`apply_code`); not their own, and never again or after their first order.
-- When the referred customer's first order is DELIVERED, the order domain event queues
+- When the referred customer's first order is DELIVERED (store sales, `fulfilment` SELF, never
+  count: 08 §2.2, user decision 2026-12-05), the order domain event queues
   `referrals.reward_referral` after commit, which calls `reward_for_order`: both customers get a
   free-carton reward (ADR 0002, 2026-11-25: a personal FREE_UNIT coupon from
   `apps.promotions.rewards.create_reward`, sources REFERRAL_REFERRER / REFERRAL_REFERRED; it
@@ -217,13 +218,17 @@ def _notify(referral: Referral) -> None:
 def reward_for_order(order_id: int, *, now=None) -> str:
     """Run by `referrals.reward_referral` after an order is DELIVERED (domain event). Rewards the
     order's customer's PENDING referral once (see the module doc). Returns what happened:
-    `not_delivered`, `no_referral`, `already_rewarded`, `already_void`, `void` or `rewarded`."""
-    from apps.orders.choices import OrderStatus
+    `not_delivered`, `store_sale`, `no_referral`, `already_rewarded`, `already_void`, `void` or
+    `rewarded`. A store sale (08 §2.2, `fulfilment` SELF; user decision 2026-12-05) never counts:
+    the referral stays PENDING, so the customer's later delivered app order still rewards it."""
+    from apps.orders.choices import Fulfilment, OrderStatus
     from apps.orders.models import Order
 
-    order = Order.objects.filter(pk=order_id).values("user_id", "status").first()
+    order = Order.objects.filter(pk=order_id).values("user_id", "status", "fulfilment").first()
     if order is None or order["status"] != OrderStatus.DELIVERED:
         return "not_delivered"
+    if order["fulfilment"] == Fulfilment.SELF:
+        return "store_sale"
     with transaction.atomic():
         referral = (
             Referral.objects.select_for_update(of=("self",))
@@ -273,11 +278,12 @@ def reward_pending_referrals(*, limit: int = SWEEP_BATCH, now=None) -> dict[str,
     failing referral is logged and does not stop the others. Returns the outcome counts."""
     from django.db.models import F, OuterRef, Subquery
 
-    from apps.orders.choices import OrderStatus
+    from apps.orders.choices import Fulfilment, OrderStatus
     from apps.orders.models import Order
 
     first_delivered = (
         Order.objects.filter(user_id=OuterRef("referred_id"), status=OrderStatus.DELIVERED)
+        .exclude(fulfilment=Fulfilment.SELF)  # a store sale never counts (08 §2.2)
         .order_by(F("delivered_at").asc(nulls_last=True), "pk")
         .values("pk")[:1]
     )

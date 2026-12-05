@@ -212,6 +212,13 @@ MODULES: tuple[NavSection, ...] = (
                 capability="packing",
             ),
             NavItem(
+                "New order",
+                "add_shopping_cart",
+                "ops:new-order",
+                surface=OPS,
+                capability="new_order",
+            ),
+            NavItem(
                 "Orders",
                 "receipt",
                 "admin:orders_order_changelist",

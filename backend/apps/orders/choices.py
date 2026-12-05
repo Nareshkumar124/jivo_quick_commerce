@@ -44,6 +44,22 @@ class PaymentMethod(models.TextChoices):
     COD = "COD", "Cash on delivery"
 
 
+class Fulfilment(models.TextChoices):
+    """08 §2.2 (manual orders, 2026-12-05): who takes the order to the customer. Every app order
+    is RIDER; only an order placed by staff from the Ops Console can be SELF."""
+
+    RIDER = "RIDER", "Rider delivery"
+    SELF = "SELF", "No rider (store hands it over)"
+
+
+class StorePaymentMode(models.TextChoices):
+    """08 §2.2: how a SELF order was paid at the store. A record only: UPI at the store has no
+    gateway or QR behind it. `payment_method` stays COD (paid at handover)."""
+
+    CASH = "CASH", "Cash"
+    UPI = "UPI", "UPI at the store"
+
+
 class PaymentStatus(models.TextChoices):
     """07 §2.6 `payment_status`."""
 

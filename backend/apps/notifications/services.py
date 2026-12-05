@@ -577,11 +577,26 @@ def notify_refund_processed(refund) -> Notification | None:
     )
 
 
+def order_sends_sms(order) -> bool:
+    """08 §2.2 (manual orders): a no-rider order placed by staff (SELF, often a counter sale)
+    never sends an SMS; push and the inbox are unchanged. Every other order as before."""
+    from apps.orders.choices import Fulfilment
+
+    return order.fulfilment != Fulfilment.SELF
+
+
 def notify_order(order, event: str, **extra) -> Notification | None:
     """`notify` the order's customer of `event`, with the order's context plus `extra`."""
     dedupe_key = extra.pop("dedupe_key", None)
     context = {**order_context(order), **extra}
-    return notify(order.user, event, context, order_id=order.pk, dedupe_key=dedupe_key)
+    return notify(
+        order.user,
+        event,
+        context,
+        order_id=order.pk,
+        dedupe_key=dedupe_key,
+        sms=order_sends_sms(order),
+    )
 
 
 # Order domain events (apps.orders.events) -> the customer notification (08 §9). Events not
@@ -616,4 +631,11 @@ def notify_order_event(event: str, order_id: int) -> Notification | None:
     context = order_context(order)
     if event == "order.cancelled":
         context.update(cancel_refund_lines(order))
-    return notify(order.user, notification_event, context, order_id=order.pk, dedupe_key=dedupe_key)
+    return notify(
+        order.user,
+        notification_event,
+        context,
+        order_id=order.pk,
+        dedupe_key=dedupe_key,
+        sms=order_sends_sms(order),
+    )

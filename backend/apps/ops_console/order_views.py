@@ -30,7 +30,7 @@ from apps.ops_console.access import is_htmx, ops_view
 from apps.ops_console.forms import AcceptingForm, CancelOrderForm, UnavailableForm
 from apps.ops_console.scoping import scope_to_stores
 from apps.ops_console.views import ops_context
-from apps.orders.choices import OrderStatus
+from apps.orders.choices import OrderStatus, StorePaymentMode
 from apps.orders.models import Order
 
 DEFAULT_POLL_SECONDS = 10  # 05 §1.2 "falls back to HTMX polling every 10 s"
@@ -161,6 +161,7 @@ def _console_context(request, store) -> dict:
         "console": packing.build(store),
         "low_stock": packing.low_stock_count(store),
         "cancel_form": CancelOrderForm(reasons=order_actions.cancel_reasons() or ()),
+        "store_payment_modes": StorePaymentMode.choices,
         **_common(request),
     }
 

@@ -50,7 +50,7 @@ from apps.core.errors import ErrorCode
 from apps.core.exceptions import ApiError
 from apps.core.money import ZERO, money_str, round_money, rupees
 from apps.inventory.services import availability
-from apps.orders.choices import FreeSource, PaymentMethod
+from apps.orders.choices import FreeSource, Fulfilment, PaymentMethod
 from apps.payments.switch import MSG_ONLINE_DISABLED, online_payments_enabled
 from apps.promotions import services as promotions
 from apps.promotions.choices import CouponIneligibleReason
@@ -197,6 +197,7 @@ def compute_bill(
     fixed_coupon_discount: Decimal | None = None,
     fee_caps: Bill | None = None,
     free_lines: Sequence[BillLine] = (),
+    fulfilment: str = Fulfilment.RIDER,
 ) -> Bill:
     """08 §6.2. `coupon` is a coupon already found applicable (promotions.check_coupon), or
     None. Fee thresholds compare against `item_total`, before the coupon (D-09). An empty cart's
@@ -205,7 +206,10 @@ def compute_bill(
     Recalculation after items were found unavailable (08 §6.3, T8a): `fixed_coupon_discount` is
     the order's original coupon discount, kept but capped at the new `item_total`, and
     `fee_caps` is the order's bill before the change: each fee is recalculated but never above
-    what it was, so the amount payable never increases."""
+    what it was, so the amount payable never increases.
+
+    `fulfilment` SELF (08 §2.2, a no-rider order placed by staff): no delivery fee, no
+    small-cart fee and no handling fee. The only place that rule lives."""
     if not lines:
         return EMPTY_BILL
     mrp_total = round_money(sum((line.line_mrp_total for line in lines), ZERO))
@@ -218,6 +222,8 @@ def compute_bill(
     delivery_fee = ZERO if items_total >= rules.free_delivery_threshold else rules.delivery_fee
     small_cart_fee = rules.small_cart_fee if items_total < rules.small_cart_threshold else ZERO
     handling_fee = rules.handling_fee
+    if fulfilment == Fulfilment.SELF:
+        delivery_fee = small_cart_fee = handling_fee = ZERO
     if fee_caps is not None:
         delivery_fee = min(delivery_fee, fee_caps.delivery_fee)
         small_cart_fee = min(small_cart_fee, fee_caps.small_cart_fee)
@@ -421,6 +427,12 @@ def load_lines(cart: Cart, store_id: int) -> list[CartLine]:
     """The cart's lines priced and checked at `store_id` (a fixed number of queries). An
     unsaved cart (a reader with no cart yet) has none."""
     items = list(cart.items.all()) if cart.pk is not None else []
+    return price_lines(items, store_id)
+
+
+def price_lines(items: Sequence[CartItem], store_id: int) -> list[CartLine]:
+    """`items` (cart lines, or unsaved `CartItem`s for a staff order, 08 §2.2) priced and checked
+    at `store_id`, volume tiers applied. Every item's variant must exist."""
     variants = store_variants(store_id, [item.variant_id for item in items])
     lines = []
     for item in items:
@@ -901,6 +913,27 @@ def evaluate(cart: Cart, store: StoreArea, user, *, now: datetime | None = None)
         free_lines=[line.bill_line for line in free_lines],
     )
     return CartState(lines, rules, check, bill, free_lines, offer, fixed, size_id)
+
+
+def evaluate_lines(
+    items: Sequence[CartItem], store_id: int, *, fulfilment: str = Fulfilment.RIDER
+) -> CartState:
+    """08 §2.2 (T2s): a staff order's lines priced like a cart at `store_id`: the same prices,
+    tiers, stock checks and volume offer (free cartons), no coupon and no tip, billed by
+    `compute_bill()` with the order's `fulfilment` (SELF: no delivery, small-cart or handling
+    fee). `items` are unsaved `CartItem`s (variant id and quantity); nothing is saved."""
+    lines = price_lines(items, store_id)
+    rules = pricing_rules(store_id)
+    earned = bool(rules.free_unit_every) and paid_units(lines) >= rules.free_unit_every
+    fixed = fixed_free_variant(store_id, rules, lines, full=earned)
+    free_lines, offer = free_cartons(lines, rules, fixed=fixed)
+    bill = compute_bill(
+        [line.bill_line for line in lines],
+        rules,
+        free_lines=[line.bill_line for line in free_lines],
+        fulfilment=fulfilment,
+    )
+    return CartState(lines, rules, None, bill, free_lines, offer, fixed, None)
 
 
 def _thresholds(state: CartState) -> dict:

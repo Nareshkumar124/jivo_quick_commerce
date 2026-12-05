@@ -11,19 +11,25 @@
     <script src="{% static 'ops/js/slip.js' %}" defer></script>
 </head>
 <body>
-    {# Order slip and bag label (05 §1.3 "Print"): order number, 4-character pickup code, QR of that code, item count (free cartons included and counted, ADR 0002). No customer phone or address. #}
+    {# Order slip and bag label (05 §1.3 "Print"): store (with its GSTIN when set), order number, 4-character pickup code, QR of that code, item count (free cartons included and counted, ADR 0002). A store sale (08 §2.2, no rider) shows "Store sale" instead of the code. No customer phone or address. #}
     <div class="slip-actions"><button type="button" data-print>Print</button></div>
 
     <section class="slip" aria-label="Bag label" data-testid="bag-label">
-        <div class="slip__store">{{ store.code }} · {{ store.name }}</div>
+        <div class="slip__store">{{ store.code }} · {{ store.name }}{% if store.gstin %} · <span data-testid="store-gstin">GSTIN {{ store.gstin }}</span>{% endif %}</div>
         <div class="slip__number">{{ order.order_number }}</div>
-        <div class="slip__code" data-testid="pickup-code">{{ order.pickup_code|default:"-" }}</div>
-        {% if order.pickup_code %}<div class="slip__qr" data-qr="{{ order.pickup_code }}" role="img" aria-label="QR code of the pickup code"></div>{% endif %}
-        <div class="slip__count" data-testid="item-count">{{ order.units }} item{{ order.units|pluralize }}{% if order.free_units %} (incl. {{ order.free_units }} free){% endif %} · {% if order.payment_method == "COD" %}Cash on delivery{% else %}Paid online{% endif %}</div>
+        {% if order.fulfilment == "SELF" %}
+            {# 08 §2.2: a store sale has no rider, so no pickup code or QR; the order number identifies the bag. #}
+            <div class="slip__code" data-testid="store-sale">Store sale</div>
+        {% else %}
+            <div class="slip__code" data-testid="pickup-code">{{ order.pickup_code|default:"-" }}</div>
+            {% if order.pickup_code %}<div class="slip__qr" data-qr="{{ order.pickup_code }}" role="img" aria-label="QR code of the pickup code"></div>{% endif %}
+        {% endif %}
+        <div class="slip__count" data-testid="item-count">{{ order.units }} item{{ order.units|pluralize }}{% if order.free_units %} (incl. {{ order.free_units }} free){% endif %} · {% if order.fulfilment == "SELF" %}Store sale: pay at the store{% elif order.payment_method == "COD" %}Cash on delivery{% else %}Paid online{% endif %}</div>
     </section>
 
     <section class="slip slip--list" aria-label="Order slip">
-        <h1>Order slip {{ order.order_number }}</h1>
+        <h1>Order slip {{ order.order_number }}{% if order.fulfilment == "SELF" %} · Store sale{% endif %}</h1>
+        <p class="slip__store-line">{{ store.name }}{% if store.gstin %} · GSTIN {{ store.gstin }}{% endif %}</p>
         <table>
             <thead><tr><th scope="col">Item</th><th scope="col">SKU</th><th scope="col">Pack</th><th scope="col"></th></tr></thead>
             <tbody>

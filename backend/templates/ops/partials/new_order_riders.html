@@ -1,0 +1,12 @@
+{# "New order": optional rider for a rider order (online riders of the store with no delivery and no pending offer, nearest first). Only for staff who may dispatch (05 §3 "Manual dispatch"). Context: store, riders, rider_select (rendered select), can_dispatch. #}
+{% if not can_dispatch %}
+    <p class="ops-text-subtle text-xs" data-testid="rider-note">Dispatch finds a rider once the order is packed.</p>
+{% elif not store %}
+    <p class="ops-text-subtle text-xs" data-testid="rider-note">Choose a store to see its free riders.</p>
+{% else %}
+    <div class="ops-field flex flex-col">
+        <label for="id_rider" class="block font-semibold mb-1.5 text-font-important-light text-xs dark:text-font-important-dark">Rider (optional)</label>
+        {{ rider_select }}
+        <p class="mt-1 text-xs text-font-subtle-light dark:text-font-subtle-dark" data-testid="rider-note">{% if riders %}Assigned at once when you place the order. Leave it empty and dispatch finds a rider.{% else %}No free rider is online at this store now. Dispatch finds one once the order is packed.{% endif %}</p>
+    </div>
+{% endif %}
