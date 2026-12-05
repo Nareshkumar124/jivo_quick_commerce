@@ -26,6 +26,12 @@ refund services, never through this form.
   the server's refundable amount, posts once (one-time token + `submit_once.js`) and calls
   `order_refunds.manual_refund` through `ops_console.order_actions`; refusals (role limit, cap,
   not paid online, state) are form errors.
+- Manual orders (08 §2.2): the order shows how it is fulfilled ("Store sale / No rider" badge in
+  the list and on the order), who placed it from the Ops Console and how a store sale was paid.
+  "Complete order" (T15, a detail action `/<id>/complete/`) appears only on a PACKED no-rider
+  order for `orders.create_staff_order` (Super Admin, Ops, Store Manager own stores); it asks
+  how the customer paid (Cash / UPI at the store) and calls `orders.services.complete_self_order`
+  through `ops_console.order_actions`.
 - QA BUG-0011: CSV / Excel export (django-import-export, the project's formula-escaping
   formats) of the store-scoped, filtered list. Roles without full PII get the masked phone and
   no address. Money is written as plain numbers ("300.00"); Excel cells are text because of the
@@ -56,7 +62,7 @@ from apps.ops_console.money import inr
 from apps.ops_console.params import parse_ascii_id
 from apps.ops_console.pii import address_lines, can_view_full_phone, customer_label, person_label
 from apps.ops_console.scoping import ScopedStoreFilter, StoreScopedAdminMixin
-from apps.orders.choices import ActorType
+from apps.orders.choices import ActorType, Fulfilment, OrderStatus, StorePaymentMode
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
 from apps.orders.presenters import free_items_value
 from apps.payments.models import Payment, Refund
@@ -419,6 +425,7 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
         "store_code",
         "customer_short",
         "status_badge",
+        "fulfilment_badge",
         "payment_method",
         "payment_badge",
         "total",
@@ -426,13 +433,14 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
     list_display_links = ("order_number",)
     list_filter = (
         "status",
+        "fulfilment",
         ScopedStoreFilter,
         "payment_method",
         "payment_status",
         ("created_at", OrderDateFilter),
         CustomerFilter,
     )
-    list_select_related = ("store", "user")
+    list_select_related = ("store", "user", "created_by_staff")
     search_help_text = (
         "Order number or coupon code; customer phone (any part) for roles that see phones"
     )
@@ -440,7 +448,7 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
     list_per_page = 50
     show_full_result_count = False
     inlines = [OrderItemInline, PaymentInline, RefundInline, StatusHistoryInline]
-    actions_detail = ["issue_refund"]
+    actions_detail = ["complete_order", "issue_refund"]
     resource_classes = [OrderResource]
     export_form_class = ExportForm
     fieldsets = (
@@ -450,6 +458,8 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
                 "fields": (
                     "order_number",
                     "status_badge",
+                    "fulfilment_badge",
+                    "placed_by_staff",
                     "store_label",
                     "created_at",
                     "placed_at",
@@ -462,7 +472,10 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
             "Customer and delivery",
             {"fields": ("customer", "delivery_address", "delivery_instructions")},
         ),
-        ("Payment", {"fields": ("payment_method", "payment_badge", "coupon_used")}),
+        (
+            "Payment",
+            {"fields": ("payment_method", "payment_badge", "store_payment", "coupon_used")},
+        ),
         ("Bill (as charged at placement)", {"fields": ("bill",)}),
         (
             "Timeline",
@@ -533,6 +546,77 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
         kwargs = super().get_export_resource_kwargs(request, **kwargs)
         kwargs["full_pii"] = can_view_full_phone(request.user)
         return kwargs
+
+    # ---------------------------------------------------------------- complete (08 T15)
+
+    def has_complete_order_permission(self, request, object_id=None) -> bool:
+        """Shown only on a PACKED no-rider order of the user's stores, for staff who may
+        complete store sales; the service re-checks the role, the scope and the state."""
+        if not (
+            self.has_view_permission(request)
+            and capabilities.allowed(request.user, capabilities.NEW_ORDER)
+            and order_actions.available(order_actions.COMPLETE_SELF_ORDER)
+        ):
+            return False
+        if object_id is None:
+            return True
+        order_id = parse_ascii_id(str(object_id))
+        state = (
+            self.get_queryset(request)
+            .filter(pk=order_id)
+            .values_list("fulfilment", "status")
+            .first()
+            if order_id is not None
+            else None
+        )
+        # An order outside the user's stores: the view answers 404 (IDOR rule), not 403.
+        return state is None or state == (Fulfilment.SELF, OrderStatus.PACKED)
+
+    @action(description="Complete order", url_path="complete", permissions=["complete_order"])
+    def complete_order(self, request, object_id):
+        if not self.has_complete_order_permission(request):
+            raise PermissionDenied
+        # Scoped first: another store's order is a 404, never fetched and then checked.
+        order = get_object_or_404(self.get_queryset(request), pk=unquote(object_id))
+        back = reverse("admin:orders_order_change", args=[order.pk])
+        error = ""
+        modes = StorePaymentMode.choices
+        chosen = order.store_payment_mode or StorePaymentMode.CASH
+        if request.method == "POST":
+            chosen = request.POST.get("payment_mode", "")
+            if chosen not in StorePaymentMode.values:
+                error = "Choose how the customer paid: cash or UPI at the store."
+            else:
+                from apps.core.net import client_ip
+
+                try:
+                    order_actions.complete_self_order(
+                        order, actor=request.user, payment_mode=chosen, ip=client_ip(request)
+                    )
+                except order_actions.ActionRefused as refusal:
+                    error = refusal.message
+                else:
+                    self.message_user(
+                        request,
+                        f"Order {order.order_number} completed: handed over and paid at the store.",
+                        messages.SUCCESS,
+                    )
+                    return HttpResponseRedirect(back)
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.opts,
+            "title": f"Complete {order.order_number}",
+            "order": order,
+            "grand_total": inr(order.grand_total),
+            "modes": modes,
+            "chosen": chosen,
+            "error": error,
+            "can_complete": order.fulfilment == Fulfilment.SELF
+            and order.status == OrderStatus.PACKED,
+            "back": back,
+        }
+        request.current_app = self.admin_site.name
+        return TemplateResponse(request, "admin/orders/order/complete.html", context)
 
     # ---------------------------------------------------------------- refund (BUG-0010)
 
@@ -643,6 +727,12 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
     def payment_badge(self, obj) -> str:
         return status.badge_for(status.ORDER_PAYMENT, obj.payment_status).label
 
+    @display(
+        description="Fulfilment", ordering="fulfilment", label=status.label_tones(status.FULFILMENT)
+    )
+    def fulfilment_badge(self, obj) -> str:
+        return status.badge_for(status.FULFILMENT, obj.fulfilment).label
+
     @display(description="Grand total", ordering="grand_total")
     def total(self, obj) -> str:
         return inr(obj.grand_total)
@@ -652,6 +742,18 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
     @display(description="Store")
     def store_label(self, obj) -> str:
         return f"{obj.store.code} {obj.store.name}"
+
+    @display(description="Placed by staff")
+    def placed_by_staff(self, obj) -> str:
+        if obj.created_by_staff_id is None:
+            return "-"  # placed by the customer in the app
+        return person_label(obj.created_by_staff, full=_full(obj))
+
+    @display(description="Paid at the store by")
+    def store_payment(self, obj) -> str:
+        if obj.fulfilment != Fulfilment.SELF:
+            return "-"
+        return status.badge_for(status.STORE_PAYMENT, obj.store_payment_mode).label
 
     @display(description="Customer")
     def customer(self, obj) -> str:

@@ -22,11 +22,13 @@ from apps.orders.choices import (
     ACTIVE_STATUSES,
     ActorType,
     FreeSource,
+    Fulfilment,
     OrderCancelReason,
     OrderStatus,
     PaymentMethod,
     PaymentStatus,
     RatingTarget,
+    StorePaymentMode,
 )
 
 MONEY = {"max_digits": 12, "decimal_places": 2}
@@ -131,6 +133,31 @@ class Order(TimeStampedModel):
     client_app_version = models.CharField(max_length=32, blank=True)
     client_platform = models.CharField(max_length=16, blank=True)
 
+    # Manual orders (08 §2.2, 2026-12-05).
+    fulfilment = models.CharField(
+        max_length=5,
+        choices=Fulfilment.choices,
+        default=Fulfilment.RIDER,
+        db_default=Fulfilment.RIDER,
+        help_text="RIDER: delivered by a rider (every app order). SELF: no rider (T15).",
+    )
+    created_by_staff = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="staff_created_orders",
+        help_text="The staff member who placed the order from the Ops Console (T2s).",
+    )
+    store_payment_mode = models.CharField(
+        max_length=4,
+        choices=StorePaymentMode.choices,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="SELF orders: how the store was paid (a record only). Empty otherwise.",
+    )
+
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -175,6 +202,11 @@ class Order(TimeStampedModel):
                 condition=Q(amount_refunded__lte=Greatest(F("amount_paid"), F("grand_total"))),
                 name="order_refund_within_paid",
             ),
+            # 08 §2.2: only a no-rider order records how the store was paid.
+            models.CheckConstraint(
+                condition=Q(store_payment_mode="") | Q(fulfilment=Fulfilment.SELF),
+                name="order_store_payment_mode_self_only",
+            ),
         ]
         indexes = [
             models.Index(fields=["user", "-created_at"], name="order_user_recent_idx"),
@@ -187,6 +219,10 @@ class Order(TimeStampedModel):
         permissions = [
             ("process_order", "Can accept and pack orders (packing console)"),
             ("cancel_order", "Can cancel orders as store, ops or support"),
+            (
+                "create_staff_order",
+                "Can create orders for customers and complete no-rider orders",
+            ),
         ]
 
     def __str__(self) -> str:

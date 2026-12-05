@@ -17,6 +17,7 @@ Side effects (notifications from Phase 4/6, refunds) run after commit (`events.e
 import hashlib
 import json
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -24,6 +25,8 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.contrib.gis.geos import Point
+from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ValidationError as FormError
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
@@ -44,9 +47,11 @@ from apps.orders.choices import (
     ActorType,
     CancelReason,
     FreeSource,
+    Fulfilment,
     OrderStatus,
     PaymentMethod,
     PaymentStatus,
+    StorePaymentMode,
 )
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
 from apps.orders.serializers import ORDER_ADDRESS_FIELDS
@@ -103,6 +108,15 @@ ALLOWED_TRANSITIONS: dict[tuple[str, str], str] = {
     (OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED): "T10",
     (OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERY_FAILED): "T13",
     (OrderStatus.DELIVERY_FAILED, OrderStatus.RETURNED): "T14",
+    # Manual orders (08 §2.2; `complete_self_order`). Creation by staff (T2s) is
+    # `place_staff_order()`, like T1/T2.
+    (OrderStatus.PACKED, OrderStatus.DELIVERED): "T15",
+}
+# 08 §2.2: moves allowed only for one fulfilment. A no-rider order is never picked up by a rider
+# (T9) and a rider order is never completed at the store (T15).
+FULFILMENT_ONLY: dict[tuple[str, str], str] = {
+    (OrderStatus.PACKED, OrderStatus.OUT_FOR_DELIVERY): Fulfilment.RIDER,
+    (OrderStatus.PACKED, OrderStatus.DELIVERED): Fulfilment.SELF,
 }
 TIMESTAMP_FIELDS = {
     OrderStatus.PLACED: "placed_at",
@@ -136,8 +150,15 @@ def transition(
     if not connection.in_atomic_block:
         raise RuntimeError("transition() runs inside the caller's transaction (order row locked).")
     from_status = order.status
-    if (from_status, to_status) not in ALLOWED_TRANSITIONS:
+    move = (from_status, to_status)
+    if move not in ALLOWED_TRANSITIONS:
         raise ApiError(ErrorCode.INVALID_STATE_TRANSITION, details={"status": from_status})
+    only = FULFILMENT_ONLY.get(move)
+    if only is not None and order.fulfilment != only:
+        raise ApiError(
+            ErrorCode.INVALID_STATE_TRANSITION,
+            details={"status": from_status, "fulfilment": order.fulfilment},
+        )
     now = now or timezone.now()
     order.status = to_status
     stamp = TIMESTAMP_FIELDS[to_status]
@@ -349,6 +370,28 @@ def _store_point(store) -> StoreArea:
 
 def _check_cart(state, *, user, payment_method: str, expected: Decimal) -> None:
     """The 08 T1/T2 guards on the priced cart (the cart's checkout blockers, as errors)."""
+    _check_lines(state)
+    if state.coupon_check is not None and not state.coupon_check.ok:
+        raise state.coupon_check.as_error()
+    cart_services.ensure_expected_total(state.bill, expected)
+    if payment_method == PaymentMethod.COD:
+        _check_cod(state, user)
+
+
+def _check_cod(state, user) -> None:
+    """08 T2: COD enabled for the store, within `cod_max_order_value`, customer not blocked."""
+    rules = state.rules
+    cod = cart_services.cod_unavailable(rules, user, state.bill.grand_total)
+    if cod is not None:
+        details = {"reason": str(cod[0])}
+        if cod[0] == PaymentUnavailableReason.ABOVE_LIMIT:
+            details["cod_max_order_value"] = money_str(rules.cod_max_order_value)
+        raise ApiError(ErrorCode.COD_NOT_AVAILABLE, cod[1], details=details)
+
+
+def _check_lines(state) -> None:
+    """The line guards of T1/T2 (and T2s): not empty, stock, minimum per line, minimum order
+    value, minimum units."""
     if not state.lines:
         raise ValidationError({"non_field_errors": [MSG_EMPTY_CART]})
     short = [
@@ -394,16 +437,6 @@ def _check_cart(state, *, user, payment_method: str, expected: Decimal) -> None:
                 "order_unit_label": rules.order_unit_label,
             },
         )
-    if state.coupon_check is not None and not state.coupon_check.ok:
-        raise state.coupon_check.as_error()
-    cart_services.ensure_expected_total(state.bill, expected)
-    if payment_method == PaymentMethod.COD:
-        cod = cart_services.cod_unavailable(rules, user, state.bill.grand_total)
-        if cod is not None:
-            details = {"reason": str(cod[0])}
-            if cod[0] == PaymentUnavailableReason.ABOVE_LIMIT:
-                details["cod_max_order_value"] = money_str(rules.cod_max_order_value)
-            raise ApiError(ErrorCode.COD_NOT_AVAILABLE, cod[1], details=details)
 
 
 def address_snapshot(address) -> dict:
@@ -1252,3 +1285,459 @@ def cancel_active(order: Order, *, actor, actor_type: str, reason: str, note: st
         )
         order_refunds.alert_if_not_refunded(order, refund, context=f"{label} cancel")
     events.emit(events.CANCELLED, order.pk)
+
+
+# ------------------------------------------------------------------- manual orders (T2s, T15)
+
+MSG_STORE_NOT_FOUND = "Store not found."
+MSG_NO_LINES = "Add at least one product."
+MSG_BAD_LINE = "Each line needs a product and a quantity of at least 1."
+MSG_UNKNOWN_VARIANT = "This product does not exist."
+MSG_BAD_FULFILMENT = "Choose rider delivery or no rider."
+MSG_SELF_PAYMENT = "Choose how the customer pays at the store: cash or UPI."
+MSG_RIDER_PAYMENT = "Rider orders are cash on delivery: the rider collects the payment."
+MSG_SELF_NO_ADDRESS = "An order without a rider has no delivery address."
+MSG_SELF_NO_RIDER = "An order without a rider cannot have a rider assigned."
+MSG_ADDRESS_REQUIRED = "Choose a saved address or enter a new one."
+MSG_ONE_ADDRESS = "Choose a saved address or enter a new one, not both."
+MSG_KEY_REUSED = "This form was already used for another order. Reload the page."
+MSG_NOT_SELF = "Only an order without a rider is completed at the store."
+MSG_NOT_PACKED = "Mark the order packed before completing it."
+MSG_STAFF_NO_PERMISSION = "You do not have permission to do this."
+STORE_PICKUP_LABEL = "Store pickup"
+STAFF_KEY_PREFIX = "staff:"
+
+
+def can_create_staff_orders(user) -> bool:
+    """08 §2.2 (user decision 2026-12-05): Super Admin, Ops and Store Managers (own stores)."""
+    from apps.accounts.roles import ORDER_STAFF_CREATE
+
+    return bool(user and user.is_active and user.is_staff and user.has_perm(ORDER_STAFF_CREATE))
+
+
+def _require_staff_orders(user) -> None:
+    if not can_create_staff_orders(user):
+        raise PermissionDenied(MSG_STAFF_NO_PERMISSION)
+
+
+def _scoped_store(user, store) -> StoreArea:
+    """The active store `store` (a `DarkStore` or its id) if it is one of the user's stores
+    (`stores_for`); another store looks the same as an unknown one."""
+    from apps.stores.services import active_store, stores_for
+
+    store_id = getattr(store, "pk", store)
+    valid = isinstance(store_id, int) and not isinstance(store_id, bool)
+    if not valid or not stores_for(user).filter(pk=store_id).exists():
+        raise FormError({"store": [MSG_STORE_NOT_FOUND]})
+    return active_store(store_id)  # 404 STORE_NOT_FOUND when deactivated
+
+
+def _staff_items(lines) -> list[CartItem]:
+    """`lines` (`[{"variant_id", "quantity"}]` or `(variant_id, quantity)` pairs) as unsaved
+    `CartItem`s, one per variant (repeats added up), in variant-id order."""
+    from apps.catalog.models import ProductVariant
+
+    wanted: dict[int, int] = {}
+    for line in lines or ():
+        if isinstance(line, dict):
+            variant_id, quantity = line.get("variant_id"), line.get("quantity")
+        else:
+            try:
+                variant_id, quantity = line
+            except (TypeError, ValueError):
+                raise FormError({"lines": [MSG_BAD_LINE]}) from None
+        valid = all(
+            isinstance(value, int) and not isinstance(value, bool) and value >= 1
+            for value in (variant_id, quantity)
+        )
+        if not valid:
+            raise FormError({"lines": [MSG_BAD_LINE]})
+        wanted[variant_id] = wanted.get(variant_id, 0) + quantity
+    if not wanted:
+        raise FormError({"lines": [MSG_NO_LINES]})
+    known = set(ProductVariant.objects.filter(pk__in=wanted).values_list("pk", flat=True))
+    if set(wanted) - known:
+        raise FormError({"lines": [MSG_UNKNOWN_VARIANT]})
+    return [CartItem(variant_id=pk, quantity=quantity) for pk, quantity in sorted(wanted.items())]
+
+
+def _check_fulfilment(fulfilment: str) -> None:
+    if fulfilment not in Fulfilment.values:
+        raise FormError({"fulfilment": [MSG_BAD_FULFILMENT]})
+
+
+def staff_order_bill(user, store, lines, *, fulfilment: str):
+    """The live bill for the Ops Console's "New order" form (08 §2.2): `lines` priced at the
+    store by `cart.services.evaluate_lines()` (no coupon, no tip; SELF: no delivery, handling
+    or small-cart fee). Returns the `CartState` (`bill`, `lines` with their stock `issue`,
+    `free_lines`, `free_offer`). No lines yet (an empty form): an empty bill. Nothing is locked
+    or saved; placement re-checks everything."""
+    _require_staff_orders(user)
+    _check_fulfilment(fulfilment)
+    area = _scoped_store(user, store)
+    items = _staff_items(lines) if lines else []
+    return cart_services.evaluate_lines(items, area.pk, fulfilment=fulfilment)
+
+
+def staff_request_fingerprint(
+    store_id: int, phone: str, fulfilment: str, payment_mode: str, address, items
+) -> str:
+    """What makes two staff placements with one form token "the same"."""
+    data = {
+        "store_id": store_id,
+        "phone": phone,
+        "fulfilment": fulfilment,
+        "payment_mode": payment_mode,
+        "address": address,
+        "lines": [[item.variant_id, item.quantity] for item in items],
+    }
+    return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _check_staff_options(fulfilment, payment_mode, address_id, new_address, rider_id) -> None:
+    if fulfilment == Fulfilment.SELF:
+        if payment_mode not in StorePaymentMode.values:
+            raise FormError({"payment_mode": [MSG_SELF_PAYMENT]})
+        if address_id is not None or new_address:
+            raise FormError({"address": [MSG_SELF_NO_ADDRESS]})
+        if rider_id is not None:
+            raise FormError({"rider": [MSG_SELF_NO_RIDER]})
+        return
+    if payment_mode:
+        raise FormError({"payment_mode": [MSG_RIDER_PAYMENT]})
+    if address_id is None and not new_address:
+        raise FormError({"address": [MSG_ADDRESS_REQUIRED]})
+    if address_id is not None and new_address:
+        raise FormError({"address": [MSG_ONE_ADDRESS]})
+
+
+def place_staff_order(
+    by,
+    store,
+    *,
+    customer_phone: str,
+    customer_name: str,
+    lines,
+    fulfilment: str,
+    payment_mode: str | None = None,
+    address_id: int | None = None,
+    new_address: dict | None = None,
+    rider_id: int | None = None,
+    expected_grand_total: Decimal | None = None,
+    idempotency_key: str | None = None,
+    ip: str | None = None,
+) -> Placement:
+    """08 T2s (manual orders, §2.2): ops or a store manager (own stores) places an order for a
+    customer from the Ops Console. It goes straight to PLACED (payment_method COD,
+    payment_status COD_PENDING) with the stock reserved exactly like T2 (rows locked in
+    variant-id order, free cartons re-checked under the locks), then follows the normal flow.
+
+    - The customer is found by `customer_phone` or created without OTP (`customer_name` is kept
+      on the order's address snapshot; a new user also gets it as their name).
+    - `fulfilment` SELF: no address, no rider, `payment_mode` CASH or UPI (a record only); the
+      bill has no delivery, handling or small-cart fee; never dispatched; completed by
+      `complete_self_order()` (T15) once PACKED.
+    - `fulfilment` RIDER: `address_id` (a live address of the customer) or `new_address` (the
+      Address API fields, saved to the customer) served by the store, store open, the T2 COD
+      checks; no `payment_mode` (the rider collects COD at T10). `rider_id`: the rider is
+      assigned at once with the manual-assign service, in the same transaction (if that fails,
+      nothing is created).
+    - Money only from `compute_bill()`; `expected_grand_total` (the total the form showed), when
+      sent, must match (else 409 PRICE_CHANGED). No coupon, no tip.
+    - `idempotency_key` (the form's one-time token): a repeat returns the first order
+      (`created=False`); the same key with other data is refused.
+
+    Raises `PermissionDenied` (role), `ValidationError` (input; a store outside the user's
+    stores is "not found") or `ApiError` (the T2 guards, with a readable `.message`)."""
+    from apps.accounts.services import customers
+
+    _require_staff_orders(by)
+    _check_fulfilment(fulfilment)
+    payment_mode = payment_mode or ""
+    _check_staff_options(fulfilment, payment_mode, address_id, new_address, rider_id)
+    area = _scoped_store(by, store)
+    items = _staff_items(lines)
+    phone = customers.normalise_mobile(customer_phone)
+    name = customers.clean_customer_name(customer_name)
+    key = f"{STAFF_KEY_PREFIX}{idempotency_key or uuid.uuid4().hex}"[:64]
+    fingerprint = staff_request_fingerprint(
+        area.pk, phone, fulfilment, payment_mode, address_id or new_address, items
+    )
+    try:
+        with transaction.atomic():
+            customer, new_customer = customers.find_or_create_walk_in(phone, name)
+            replay = _staff_replay(customer, key, fingerprint)
+            if replay is not None:
+                return Placement(replay, created=False)
+            order = _place_staff(
+                by,
+                area,
+                customer,
+                name=name,
+                items=items,
+                fulfilment=fulfilment,
+                payment_mode=payment_mode,
+                address=(address_id, new_address),
+                expected=expected_grand_total,
+                key=key,
+                fingerprint=fingerprint,
+                new_customer=new_customer,
+                ip=ip,
+            )
+            if rider_id is not None:
+                from apps.delivery.services.dispatch import manual_assign
+
+                manual_assign(order.pk, rider_id, by=by, ip=ip)
+    except IntegrityError:
+        # The same form token placed concurrently: the winner's order.
+        customer = customers.find_or_create_walk_in(phone, name)[0]
+        replay = _staff_replay(customer, key, fingerprint)
+        if replay is None:
+            raise
+        return Placement(replay, created=False)
+    return Placement(order, created=True)
+
+
+def _staff_replay(customer, key: str, fingerprint: str) -> Order | None:
+    order = Order.objects.filter(user=customer, idempotency_key=key).first()
+    if order is not None and order.request_fingerprint != fingerprint:
+        raise FormError(MSG_KEY_REUSED)
+    return order
+
+
+def _staff_address(customer, address_id: int | None, new_address: dict | None):
+    """RIDER: the customer's live address `address_id`, or `new_address` validated by the
+    Address API serializer and saved to the customer."""
+    from apps.accounts.services.addresses import create_address, live_addresses
+
+    if address_id is not None:
+        address = live_addresses(customer).filter(pk=address_id).first()
+        if address is None:
+            raise FormError({"address": [cart_services.MSG_ADDRESS_NOT_FOUND]})
+        return address
+    serializer = AddressSerializer(data=new_address)
+    if not serializer.is_valid():
+        raise FormError(
+            {
+                f"address.{field}": [str(e) for e in errors]
+                for field, errors in serializer.errors.items()
+            }
+        )
+    return create_address(customer, serializer.validated_data)
+
+
+def store_pickup_snapshot(store_id: int, name: str, phone: str) -> tuple[dict, Point]:
+    """08 §2.2: a SELF order's address snapshot (the store's own address, "Store pickup", with
+    the customer's name and phone) and its location (the store's)."""
+    from apps.accounts.choices import AddressLabel
+    from apps.accounts.models import Address
+    from apps.stores.models import DarkStore
+
+    store = DarkStore.objects.get(pk=store_id)
+    point = store.location
+    address = Address(
+        label=AddressLabel.OTHER,
+        custom_label=STORE_PICKUP_LABEL,
+        receiver_name=name,
+        receiver_phone=phone,
+        house=store.name[:120],
+        building_street=store.address[:200],
+        city=store.city,
+        state=store.state,
+        pincode=store.pincode,
+        lat=Decimal(str(round(point.y, 6))),
+        lng=Decimal(str(round(point.x, 6))),
+    )
+    return address_snapshot(address), Point(point.x, point.y, srid=4326)
+
+
+def _rider_drop(area: StoreArea, customer, address, now) -> tuple[dict, Point]:
+    """RIDER: the delivery address (served by the store) while the store is open."""
+    address = _staff_address(customer, *address)
+    if not cart_services.serves(area, address):
+        raise ApiError(
+            ErrorCode.NOT_SERVICEABLE,
+            cart_services.not_served_message(area, address, cart_services.MSG_ADDRESS_NOT_SERVED),
+            details={"address_id": address.pk},
+        )
+    status = store_status(area, now)
+    if not status.is_open:
+        raise ApiError(
+            ErrorCode.STORE_CLOSED,
+            status_message(status, now),
+            details={"store_id": area.pk, "opens_at": status.opens_at},
+        )
+    return address_snapshot(address), Point(float(address.lng), float(address.lat), srid=4326)
+
+
+def _place_staff(
+    by,
+    area: StoreArea,
+    customer,
+    *,
+    name: str,
+    items: list[CartItem],
+    fulfilment: str,
+    payment_mode: str,
+    address: tuple[int | None, dict | None],
+    expected: Decimal | None,
+    key: str,
+    fingerprint: str,
+    new_customer: bool,
+    ip: str | None,
+) -> Order:
+    from apps.core import audit
+    from apps.orders.store_ops import actor_type_for
+
+    now = timezone.now()
+    self_order = fulfilment == Fulfilment.SELF
+    if self_order:
+        snapshot, location = store_pickup_snapshot(area.pk, name, customer.phone)
+    else:
+        snapshot, location = _rider_drop(area, customer, address, now)
+    state = cart_services.evaluate_lines(items, area.pk, fulfilment=fulfilment)
+    _check_lines(state)
+    if expected is not None:
+        cart_services.ensure_expected_total(state.bill, expected)
+    if not self_order:
+        _check_cod(state, customer)  # the rider carries the cash: the T2 COD rules
+
+    bill = state.bill
+    order_id = _next_order_id()
+    order = Order.objects.create(
+        id=order_id,
+        order_number=order_number(order_id, now),
+        user=customer,
+        store_id=area.pk,
+        address_snapshot=snapshot,
+        delivery_location=location,
+        status=OrderStatus.PLACED,
+        payment_method=PaymentMethod.COD,
+        payment_status=PaymentStatus.COD_PENDING,
+        mrp_total=bill.mrp_total,
+        item_total=bill.item_total,
+        product_discount=bill.product_discount,
+        coupon_discount=bill.coupon_discount,
+        delivery_fee=bill.delivery_fee,
+        small_cart_fee=bill.small_cart_fee,
+        handling_fee=bill.handling_fee,
+        tip=bill.tip,
+        grand_total=bill.grand_total,
+        instructions=empty_instructions(),
+        placed_at=now,
+        eta_at=_eta_at(area, location.y, location.x, now),
+        idempotency_key=key,
+        request_fingerprint=fingerprint,
+        fulfilment=fulfilment,
+        created_by_staff=by,
+        store_payment_mode=payment_mode,
+    )
+    OrderStatusHistory.objects.create(
+        order=order,
+        from_status="",
+        to_status=OrderStatus.PLACED,
+        actor=by,
+        actor_type=actor_type_for(by),
+        note="T2s: placed by staff, no rider" if self_order else "T2s: placed by staff, rider",
+    )
+    # Stock rows in variant-id order; the volume-offer cartons re-checked on the locked stock.
+    free_lines = _free_lines_on_locked_stock(order, area.pk, state)
+    OrderItem.objects.bulk_create(
+        [*_order_items(order, state.lines), *_free_order_items(order, free_lines)]
+    )
+    inventory.reserve(order, area.pk, reservation_lines(state.lines, free_lines))
+    audit.record(
+        by,
+        "order.staff_create",
+        order,
+        {
+            "fulfilment": fulfilment,
+            "store_payment_mode": payment_mode,
+            "grand_total": money_str(order.grand_total),
+            "new_customer": new_customer,
+        },
+        ip=ip,
+    )
+    events.emit(events.PLACED, order.pk)
+    return order
+
+
+def complete_self_order(
+    by, order_id: int, *, payment_mode: str | None = None, ip: str | None = None
+) -> Order:
+    """08 T15 (manual orders, §2.2): ops or a store manager (own stores) hands a PACKED no-rider
+    order over and takes the payment at the store. In one transaction, under the order row
+    lock: DELIVERED through `transition()`, the stock committed exactly as at T9
+    (`on_hand -= qty`, `reserved -= qty`, `StockMovement(SALE)`), payment_status COD_COLLECTED
+    (no rider cash ledger, no rider earnings, no delivery OTP), `payment_mode` (CASH or UPI,
+    optional) corrects how the store was paid, audit log; after commit the invoice, the
+    customer's notification (push only with the app) and the board (event `order.delivered`).
+
+    Double-click safe: an order already DELIVERED is returned unchanged (the payment mode of the
+    first completion wins; a different `payment_mode` on a repeat is ignored). A RIDER order,
+    or one not PACKED: 409 `INVALID_STATE_TRANSITION`. An order outside the user's stores:
+    `ValidationError` ("not found")."""
+    from apps.core import audit
+    from apps.orders.store_ops import actor_type_for, staff_orders
+
+    _require_staff_orders(by)
+    if payment_mode and payment_mode not in StorePaymentMode.values:
+        raise FormError({"payment_mode": [MSG_SELF_PAYMENT]})
+    with transaction.atomic():
+        order = (
+            staff_orders(by)
+            .select_for_update(of=("self",))
+            .select_related("store")
+            .filter(pk=order_id)
+            .first()
+        )
+        if order is None:
+            raise FormError(MSG_NOT_FOUND)
+        if order.fulfilment != Fulfilment.SELF:
+            raise ApiError(
+                ErrorCode.INVALID_STATE_TRANSITION,
+                MSG_NOT_SELF,
+                details={"status": order.status, "fulfilment": order.fulfilment},
+            )
+        if order.status == OrderStatus.DELIVERED:
+            return order  # a repeat (double click): nothing more to do
+        if order.status != OrderStatus.PACKED:
+            raise ApiError(
+                ErrorCode.INVALID_STATE_TRANSITION, MSG_NOT_PACKED, details={"status": order.status}
+            )
+        mode = payment_mode or order.store_payment_mode or StorePaymentMode.CASH
+        transition(
+            order,
+            OrderStatus.DELIVERED,
+            actor=by,
+            actor_type=actor_type_for(by),
+            note=f"T15: completed at the store ({mode})",
+            payment_status=PaymentStatus.COD_COLLECTED,
+            store_payment_mode=mode,
+        )
+        committed = inventory.commit_reservations(
+            order, actor=by, reason=f"Order {order.order_number} completed at the store"
+        )
+        if not committed and order.items.exists():  # the stock ledger would miss this sale
+            logger.warning("Order %s completed with no active stock reservation", order.pk)
+        audit.record(
+            by,
+            "order.complete_self",
+            order,
+            {
+                "status": [OrderStatus.PACKED, OrderStatus.DELIVERED],
+                "store_payment_mode": mode,
+                "grand_total": money_str(order.grand_total),
+            },
+            ip=ip,
+        )
+        events.emit(events.DELIVERED, order.pk)
+        order_pk = order.pk
+
+        def invoice() -> None:
+            from apps.orders.tasks import generate_invoice
+
+            generate_invoice.delay(order_pk)
+
+        transaction.on_commit(invoice)
+    return order

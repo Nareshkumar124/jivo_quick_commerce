@@ -17,10 +17,12 @@ Permission checks belong to the caller (the admin action requires `accounts.chan
 "Anonymise now" requires `accounts.anonymise_customer`, DL-35: Super Admin only).
 """
 
+import re
+
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import Customer, Device, User
@@ -158,3 +160,57 @@ def set_cod_blocked(user_id: int, blocked: bool, *, by: User) -> bool:
         _record(by, user, LOG_COD_BLOCKED if blocked else LOG_COD_ALLOWED)
         audit.record(by, AUDIT_COD_BLOCKED if blocked else AUDIT_COD_ALLOWED, user, {})
     return True
+
+
+# --------------------------------------------------------------------------- walk-in customers
+
+MSG_PHONE_INVALID = "Enter a 10-digit Indian mobile number."
+MSG_NAME_REQUIRED = "Enter the customer's name."
+MSG_STAFF_PHONE = "This number belongs to a staff account. Use the customer's own number."
+MSG_INACTIVE = "This customer's account is blocked or being deleted."
+_TEN_DIGITS = re.compile(r"^[6-9][0-9]{9}\Z")
+NAME_MAX_LENGTH = User._meta.get_field("name").max_length
+
+
+def normalise_mobile(phone: str | None) -> str:
+    """An Indian mobile typed by staff (`98765 43210`, `+91 98765-43210`, `09876543210`) as
+    E.164 (`+919876543210`), or `ValidationError`."""
+    digits = re.sub(r"[\s\-()]", "", phone or "")
+    if digits.startswith("+91"):
+        digits = digits[3:]
+    elif len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if not _TEN_DIGITS.match(digits):
+        raise ValidationError({"customer_phone": [MSG_PHONE_INVALID]})
+    return f"+91{digits}"
+
+
+def clean_customer_name(name: str | None) -> str:
+    name = " ".join((name or "").split())
+    if not name:
+        raise ValidationError({"customer_name": [MSG_NAME_REQUIRED]})
+    return name[:NAME_MAX_LENGTH]
+
+
+def find_or_create_walk_in(phone: str, name: str) -> tuple[User, bool]:
+    """08 §2.2 (manual orders): the customer with this login phone, or a new one created with it
+    and `name` (no OTP, no password; they can sign in to the app later with the same number).
+    An existing customer's name is never changed. Refuses (`ValidationError` on
+    `customer_phone`) a staff account and a blocked, deleted or anonymised one. `phone` is
+    E.164 (`normalise_mobile`). Safe against a concurrent create (savepoint + re-read)."""
+    user = User.objects.filter(phone=phone).first()
+    created = False
+    if user is None:
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(phone=phone, name=name)
+                created = True
+        except IntegrityError:  # created concurrently by another request
+            user = User.objects.get(phone=phone)
+    if user.is_staff or user.is_superuser:
+        raise ValidationError({"customer_phone": [MSG_STAFF_PHONE]})
+    if not user.is_active or user.deleted_at is not None or user.anonymised_at is not None:
+        raise ValidationError({"customer_phone": [MSG_INACTIVE]})
+    return user, created

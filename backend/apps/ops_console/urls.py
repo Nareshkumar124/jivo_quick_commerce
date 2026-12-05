@@ -6,6 +6,7 @@ from apps.ops_console import (
     dispatch_views,
     live_map,
     mfa,
+    new_order_views,
     order_views,
     report_views,
     store_management_views,
@@ -88,6 +89,13 @@ urlpatterns = [
     path("mfa/verify/", mfa.verify, name="mfa-verify"),
     path("mfa/recovery/", mfa.recovery, name="mfa-recovery"),
     path("csp-report/", csp.csp_report, name="csp-report"),
+    # Manual orders (05 §1.6, 08 §2.2 T2s / T15)
+    path("orders/new/", new_order_views.new_order_page, name="new-order"),
+    path("orders/new/bill/", new_order_views.new_order_bill, name="new-order-bill"),
+    path("orders/new/products/", new_order_views.new_order_products, name="new-order-products"),
+    path("orders/new/customer/", new_order_views.new_order_customer, name="new-order-customer"),
+    path("orders/new/riders/", new_order_views.new_order_riders, name="new-order-riders"),
+    path("orders/<int:order_id>/complete/", new_order_views.order_complete, name="order-complete"),
     # Live order board (05 §1.2)
     path("orders/live/", order_views.live_board, name="live-board"),
     path("orders/live/columns/", order_views.live_board_columns, name="live-board-columns"),

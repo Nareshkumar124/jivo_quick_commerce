@@ -12,7 +12,7 @@ This is the **behavioural contract** of the system. Backend services enforce it,
 | `PACKING` | Store staff are picking and packing | "Packing your order" | No |
 | `PACKED` | Packed and waiting for rider pickup | "Packed, rider on the way to store" / "Ready for pickup" | No |
 | `OUT_FOR_DELIVERY` | Rider picked up the order | "On the way" | No |
-| `DELIVERED` | Delivered with OTP | "Delivered" | **Yes** |
+| `DELIVERED` | Delivered with OTP (rider orders), or completed at the store (no-rider orders, T15) | "Delivered" | **Yes** |
 | `CANCELLED` | Cancelled before pickup | "Cancelled" | **Yes** |
 | `PAYMENT_FAILED` | Payment not completed within the window | "Payment failed" | **Yes** |
 | `DELIVERY_FAILED` | Rider could not deliver. Items are returning to the store. | "Delivery unsuccessful" | No |
@@ -22,6 +22,7 @@ This is the **behavioural contract** of the system. Backend services enforce it,
 stateDiagram-v2
     [*] --> PAYMENT_PENDING: place (ONLINE)
     [*] --> PLACED: place (COD)
+    [*] --> PLACED: staff places (T2s)
     PAYMENT_PENDING --> PLACED: payment captured
     PAYMENT_PENDING --> PAYMENT_FAILED: failed / window expired
     PAYMENT_PENDING --> CANCELLED: customer cancels
@@ -33,6 +34,7 @@ stateDiagram-v2
     PACKING --> CANCELLED: store / ops cancels (all items unavailable, etc.)
     PACKED --> OUT_FOR_DELIVERY: rider pickup (order code)
     PACKED --> CANCELLED: ops cancels
+    PACKED --> DELIVERED: completed at the store (no rider, T15)
     OUT_FOR_DELIVERY --> DELIVERED: rider enters correct OTP
     OUT_FOR_DELIVERY --> DELIVERY_FAILED: rider marks failed / ops
     DELIVERY_FAILED --> RETURNED: store receives returned items
@@ -64,6 +66,8 @@ Every transition goes through `orders.services.transition()`. Anything not liste
 | T12 | `PLACED`/`ACCEPTED`/`PACKING`/`PACKED` → `CANCELLED` | Store manager / ops / support cancels (reason required) | Role permission | Same as T11. If already PACKED, store staff put items back (stock is still only reserved, so no restock movement is needed). Audit log. |
 | T13 | `OUT_FOR_DELIVERY` → `DELIVERY_FAILED` | Rider marks failed (reason; "not reachable" requires call attempts + the 10-min wait timer) or ops marks it | | Task → `RETURNING`; notify the customer and ops; refund policy applies (§6.4) |
 | T14 | `DELIVERY_FAILED` → `RETURNED` | Store staff "Receive return" | Rider is at the store | Good items → `StockMovement(RETURN)`, `on_hand += qty`; damaged → `StockMovement(DAMAGE)` record only; COD → nothing to collect; task `RETURNED`; rider freed |
+| T2s | (new) → `PLACED` | Ops or a store manager places an order for a customer from the Ops Console (§2.2) | Permission `orders.create_staff_order` and the store in the staff member's stores; customer name + valid Indian mobile; all lines available; min per order ≤ qty ≤ max per order; item total ≥ min order; units ≥ the store's min units per order (if set); bill matches the total the panel showed (if sent, else `PRICE_CHANGED`). **RIDER only:** an address of the customer (saved, or typed and saved now) served by the store; store open and accepting; the T2 COD checks (COD enabled, `grand_total ≤ cod_max_order_value`, customer not COD-blocked) | Customer user found by phone or created (no OTP); create Order (`created_by_staff`, `fulfilment`) + items (price snapshots), no coupon, no tip; **reserve stock** (no expiry); payment_method `COD`, payment_status `COD_PENDING`; history (actor = the staff user) + audit log; then exactly as T2: notify store + customer, SLA alert, dispatch at the trigger (RIDER only). RIDER with a rider chosen: the existing manual assign (§5 step 7) in the same transaction |
+| T15 | `PACKED` → `DELIVERED` | Ops or a store manager "Complete order" | `fulfilment = SELF` only; permission `orders.create_staff_order` and the order's store in the staff member's stores | **Commit stock** (`on_hand −= qty`, `reserved −= qty`, `StockMovement(SALE)`, the same helper as T9); payment_status `COD_COLLECTED` (cash or UPI taken at the store; **no** rider cash ledger, no rider earnings, no delivery OTP); generate the invoice; history + audit log; notify the customer (push only if they have the app) and the board. A repeat on a DELIVERED order changes nothing |
 
 **Phase 5 implementation notes (slice 5.3):**
 - **T13 refund mapping (D-10 default, ⚠ to confirm):** "customer fault" (delivery fee kept) = CUSTOMER_NOT_REACHABLE and CUSTOMER_REFUSED; WRONG_ADDRESS and OTHER are refunded in full, following the §6.4 table literally.
@@ -79,6 +83,19 @@ Every transition goes through `orders.services.transition()`. Anything not liste
 
 ### 2.1 Dispatch trigger
 Setting `DISPATCH_TRIGGER` = `ACCEPTED` (default) or `PLACED`. Dispatching in parallel with packing keeps the overall time low. The rider usually arrives as packing finishes.
+
+### 2.2 Fulfilment: staff-placed orders (feature "manual orders", user decisions 2026-12-05)
+Every order has `fulfilment` = `RIDER` (default: every app order and every order before this feature) or `SELF` (no rider: a counter sale or the store hands it over itself). Only a staff-placed order (T2s) can be `SELF`.
+- **Who:** Super Admin, Ops and Store Managers (their own stores, `StaffStoreAccess`) place them (T2s) and complete them (T15): permission `orders.create_staff_order`. An order of another store is "not found".
+- **Customer:** name + phone. The user is found by phone or created without OTP (no app needed); the name typed is kept on the order's address snapshot (`receiver_name`). A new user also gets it as `User.name`; an existing user's name is never changed. A staff, blocked, deleted or anonymised account is refused.
+- **Address:** needed only for `RIDER` (and checked for serviceability). A `SELF` order's address snapshot is the store's own address (label `other`, custom label "Store pickup") with the customer's name and phone, and its `delivery_location` is the store's location.
+- **Payment:** always `payment_method = COD` (pay at handover, never online from the panel). `RIDER` orders keep normal COD (the rider collects cash or the UPI QR at T10). `SELF` orders record how the store was paid in `store_payment_mode`: `CASH` or `UPI` ("UPI at the store": a record only, no Razorpay, no QR). It can be corrected when the order is completed; the server marks the order paid (`COD_COLLECTED`) only at T15.
+- **Bill:** only `compute_bill()`, with the `fulfilment` flag: `SELF` has **no delivery fee, no handling fee and no small-cart fee**. No coupons and no tip from the panel. The store's volume offer (free cartons, ADR 0002/0003) applies exactly as for an app order. ⚠ PM default, to confirm: the min order value and min units per order apply to staff orders too.
+- **No shortcut:** `SELF` orders still go PLACED → ACCEPTED (T6) → PACKING (T7) → PACKED (T8) with the normal packing console actions (T8a and T12 work unchanged; T12 releases the reservation). "Complete order" (T15) exists only for `PACKED` `SELF` orders.
+- **Never dispatched:** a `SELF` order never gets a delivery task: dispatch (the trigger, the sweep, retries, "order packed" priority) skips it and manual assign refuses it (409 `INVALID_STATE_TRANSITION`). T9 (pickup) is `RIDER` only and T15 is `SELF` only, enforced by `transition()`.
+- **`RIDER` staff orders** follow T6–T10 unchanged (fees as for any order).
+- **Referrals (user decision 2026-12-05):** a delivered `SELF` order (a store sale) never counts toward the referral program: it does not trigger or unlock the referrer's or the customer's reward, and the "first delivered order" check skips it, so the customer's later delivered app (or staff `RIDER`) order still rewards a pending referral.
+- **No SMS:** `SELF` orders never queue an order SMS (push and the inbox as for any order). `RIDER` staff orders keep the normal notifications.
 
 ## 3. Delivery task states
 
@@ -158,6 +175,7 @@ v2 ideas (not v1): batching two orders on one trip, predictive ETA, multi-store 
 | Order placed (T1/T2) | – | + qty (paid + free cartons, ADR 0002) | – |
 | Payment failed / order cancelled before pickup / item marked unavailable | – | − qty | – |
 | Picked up (T9) | − qty (paid + free) | − qty | `SALE` |
+| Completed at the store, no rider (T15) | − qty (paid + free) | − qty | `SALE` |
 | Returned, good (T14) | + qty | – | `RETURN` |
 | Returned, damaged | – | – | `DAMAGE` (record) |
 | Store inward / audit / damage adjustment | ± qty | – | `INWARD` / `AUDIT_ADJUSTMENT` / `DAMAGE` |
@@ -186,6 +204,7 @@ free_items_value = Σ mrp × free qty                (free cartons, ADR 0002; ne
 total_savings    = product_discount + coupon_discount + free_items_value
 ```
 - Thresholds compare against `item_total` (before the coupon). This must be confirmed with Jivo (D-09).
+- **No-rider orders** (§2.2, `fulfilment = SELF`): `delivery_fee = small_cart_fee = handling_fee = 0`. `compute_bill(..., fulfilment=SELF)` applies it, so the rule lives only there (also for the T8a recalculation).
 - **Volume (slab) prices** (added 2026-11-13, ADR 0001; Jivo Water per-box rates): a variant may have price tiers `{min_order_units, price}`. The tier is chosen once for the whole order by the **tier units** = Σ min(qty, orderable qty) over every line whose variant has tiers (any mix of sizes; units the store cannot supply do not count). Each tiered line then takes its own variant's price at the highest tier reached; below the lowest tier it keeps the normal price. A tier never raises a price (a lower store override stays). The unit price is fixed before `compute_bill`, in one place (`cart.services.load_lines`), so the cart, checkout and order placement agree; `item_total`, fee thresholds, the minimum order value and coupons all use it. Variants without tiers are priced exactly as before. The order line snapshots the unit price; §6.3 recalculation uses that snapshot and never re-tiers. Since ADR 0002 (2026-11-25) Jivo Water uses flat rates and its tiers are removed (`manage.py set_flat_rates`); the tier code stays, unused.
 - **Minimum units per order** (added 2026-11-13; e.g. 5 water cartons): a store's `min_order_units` (0 = off) counts every line together, any mix of items, as Σ min(qty, orderable qty), so units that cannot be supplied do not count. Below it, the cart shows `units_to_min_order`, checkout is blocked and order placement (T1/T2) is refused with `MIN_UNITS_NOT_MET`, exactly like the minimum order value. It is not money and does not change the bill.
 - **Free cartons** (added 2026-11-25, ADR 0002; Jivo Water by the carton at flat rates, MRP = selling price; amended 2026-11-26 by **ADR 0003**):
@@ -246,6 +265,7 @@ eta_minutes = store.avg_prep_minutes
 | T9 OUT_FOR_DELIVERY | Push (+SMS) with OTP | Handover done | – | Board |
 | AT_CUSTOMER | Push "Rider has arrived" | – | – | – |
 | T10 DELIVERED | Push + rating prompt | – | Earnings shown | Board |
+| T15 DELIVERED (no rider) | Push + rating prompt (only with the app) | – | – | Board |
 | T11/T12 CANCELLED | Push + SMS (+ refund info) | Alert | Offer withdrawn / task cancelled | Board |
 | T13 DELIVERY_FAILED | Push | Expect return | Return instructions | **Alert** |
 | Dispatch UNASSIGNED | – | – | – | **Alert** |

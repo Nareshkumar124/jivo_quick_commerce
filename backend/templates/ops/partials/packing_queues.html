@@ -28,14 +28,18 @@
                                 {# Header row: order number, pickup code, then the SLA badge and time text (PC-06). #}
                                 <div class="flex flex-wrap items-center gap-2" data-testid="badge-{{ order.order_number }}">
                                     <span class="ops-order-number">{{ order.order_number }}</span>
-                                    {% if order.pickup_code and order.status != "PLACED" %}
+                                    {% if order.fulfilment == "SELF" %}
+                                        {% status_badge "fulfilment" order.fulfilment %}
+                                    {% elif order.pickup_code and order.status != "PLACED" %}
                                         <span class="ops-pickup-code" title="Pickup code (the rider scans or types it)">{{ order.pickup_code }}</span>
                                     {% endif %}
                                     <span class="ml-auto">{% sla_badge timer console.generated_at %}</span>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1" data-testid="amounts-{{ order.order_number }}">
                                     <span>{{ ticket.units }} item{{ ticket.units|pluralize }}{% if ticket.free_units %} <span class="ops-free-count" data-testid="free-count-{{ order.order_number }}">(incl. {{ ticket.free_units }} free)</span>{% endif %}</span>
-                                    {% if ticket.cod %}
+                                    {% if order.fulfilment == "SELF" %}
+                                        <span data-testid="store-sale-{{ order.order_number }}">Store sale: customer pays <strong>{{ order.grand_total|inr }}</strong> at the store{% if order.store_payment_mode %} ({{ order.get_store_payment_mode_display }}){% endif %}</span>
+                                    {% elif ticket.cod %}
                                         <span>Cash on delivery: rider collects <strong>{{ order.grand_total|inr }}</strong></span>
                                     {% else %}
                                         <span>Paid online: bill <strong>{{ order.grand_total|inr }}</strong></span>
@@ -103,6 +107,25 @@
                                     {% elif order.status == "PACKING" %}
                                         <button type="button" id="step-{{ order.pk }}" class="ops-button ops-button--step" {% if actions.mark_packed %}hx-post="{% url 'ops:packing-step' store.code order.pk 'mark-packed' %}" hx-swap="none" hx-disabled-elt="this" x-bind:disabled="!complete({{ ticket.pick_ids }})" aria-describedby="ticked-{{ order.pk }}"{% else %}disabled title="Waiting for the order service (Phase 4)"{% endif %} data-testid="packed-{{ order.order_number }}">Mark packed</button>
                                         <span id="ticked-{{ order.pk }}" class="ops-text-secondary" x-text="pickedCount({{ ticket.pick_ids }}) + ' of {{ ticket.pick_ids|length }} items ticked'"></span>
+                                    {% elif order.status == "PACKED" and order.fulfilment == "SELF" %}
+                                        {# 08 T15: a store sale is handed over and paid at the store; no rider, no pickup code. #}
+                                        {% if caps.new_order and actions.complete_self_order %}
+                                            <form class="ops-store-sale" hx-post="{% url 'ops:order-complete' order.pk %}" hx-swap="none" hx-disabled-elt="find button"
+                                                  hx-confirm="Hand over order {{ order.order_number }} and confirm the customer paid {{ order.grand_total|inr }} at the store by the method chosen? Stock leaves the store now." data-confirm-title="Complete order" data-confirm-label="Complete order"
+                                                  data-testid="complete-box-{{ order.order_number }}">
+                                                <fieldset>
+                                                    <legend class="font-semibold">Customer paid by</legend>
+                                                    <div class="ops-store-sale__modes">
+                                                        {% for value, label in store_payment_modes %}
+                                                            <label class="flex gap-2 items-center"><input type="radio" name="payment_mode" value="{{ value }}" {% if order.store_payment_mode == value or not order.store_payment_mode and forloop.first %}checked{% endif %} data-testid="complete-mode-{{ order.order_number }}-{{ value }}"> {{ label }}</label>
+                                                        {% endfor %}
+                                                    </div>
+                                                </fieldset>
+                                                <button type="submit" id="step-{{ order.pk }}" class="ops-button ops-button--step" data-testid="complete-{{ order.order_number }}">Complete order</button>
+                                            </form>
+                                        {% else %}
+                                            <span class="ops-text-secondary" data-testid="complete-note-{{ order.order_number }}">Store sale: a store manager completes it when the customer collects and pays.</span>
+                                        {% endif %}
                                     {% elif order.status == "PACKED" %}
                                         <span class="ops-text-secondary">Hand over when the rider shows this code or scans the bag label. Rider assignment comes in the next phase.</span>
                                     {% endif %}

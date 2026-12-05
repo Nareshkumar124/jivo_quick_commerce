@@ -1,0 +1,24 @@
+{# "New order": who the typed phone belongs to, and their saved addresses for a rider order (radio name="address"; "new" opens the typed-address fields). Roles with limited PII see a masked phone and the locality only (05 §3). Context: lookup (new_order.CustomerLookup), phone_typed, new_value. Lives inside the form's x-data (fulfilment, address). #}
+{% if not phone_typed %}
+    <p class="ops-text-subtle text-xs" data-testid="customer-status">Type the customer's mobile number. A new number gets an account (no app needed).</p>
+{% elif not lookup.phone_ok %}
+    <p class="text-red-600 text-xs dark:text-red-400" role="alert" data-testid="customer-status">Enter a valid 10-digit mobile number.</p>
+{% elif lookup.customer %}
+    <p class="text-xs" data-testid="customer-status">Existing customer: <strong>{{ lookup.label }}</strong>. Their account name stays as it is; the name typed above goes on this order.</p>
+{% else %}
+    <p class="text-xs" data-testid="customer-status">New customer: an account is made with this number when you place the order.</p>
+{% endif %}
+
+<fieldset class="ops-sm-form mt-3" x-show="fulfilment === 'RIDER'" x-cloak data-testid="address-choice">
+    <legend class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">Delivery address</legend>
+    {% for address_id, lines in lookup.addresses %}
+        <label class="flex gap-2 items-start">
+            <input type="radio" name="address" value="{{ address_id }}" x-model="address" class="mt-1" data-testid="address-{{ address_id }}">
+            <span>{{ lines|join:", " }}</span>
+        </label>
+    {% endfor %}
+    <label class="flex gap-2 items-center">
+        <input type="radio" name="address" value="{{ new_value }}" x-model="address" data-testid="address-new">
+        <span>Enter a new address{% if lookup.customer %} (saved to the customer){% endif %}</span>
+    </label>
+</fieldset>

@@ -466,11 +466,13 @@ def release_units(order, variant_id: int, quantity: int) -> int:
 # ----------------------------------------------------------------------- pickup and returns (P5)
 
 
-def commit_reservations(order, actor=None) -> int:
-    """08 T9 / §6.1 "Picked up": for every ACTIVE reservation of the order, `on_hand -= qty`
-    and `reserved -= qty` with a `StockMovement(SALE)` linked to the order; the reservation
-    becomes COMMITTED. Rows are locked in variant-id order. Idempotent (0 the second time).
-    Must run inside the pickup transaction (the order row is locked by the caller)."""
+def commit_reservations(order, actor=None, *, reason: str = "") -> int:
+    """08 T9 / §6.1 "Picked up" (and T15, a no-rider order completed at the store): for every
+    ACTIVE reservation of the order, `on_hand -= qty` and `reserved -= qty` with a
+    `StockMovement(SALE)` linked to the order; the reservation becomes COMMITTED. Rows are locked
+    in variant-id order. Idempotent (0 the second time). Must run inside the pickup (or
+    completion) transaction (the order row is locked by the caller). `reason` is the movement's
+    text (default: picked up)."""
     from django.db import connection
 
     from apps.inventory.models import ReservationStatus, StockReservation
@@ -490,7 +492,7 @@ def commit_reservations(order, actor=None) -> int:
         .filter(store_id=active[0].store_id, variant_id__in=[r.variant_id for r in active])
         .order_by("variant_id")
     }
-    reason = f"Order {order.order_number} picked up"
+    reason = reason or f"Order {order.order_number} picked up"
     for reservation in active:
         row = rows[reservation.variant_id]
         quantity = reservation.quantity

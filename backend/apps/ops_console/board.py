@@ -61,6 +61,7 @@ CARD_FIELDS = (
     "eta_at",
     "payment_expires_at",
     "grand_total",
+    "fulfilment",  # 08 §2.2: "Store sale / No rider" badge
 )
 
 

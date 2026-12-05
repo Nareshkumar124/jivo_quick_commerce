@@ -21,7 +21,11 @@
                     <div class="mt-1" data-testid="badge-{{ order.order_number }}">{% sla_badge timer board.generated_at %}</div>
                     <div class="flex flex-wrap items-center gap-2 mt-1 ops-card-body">
                         <span>{{ card.units }} item{{ card.units|pluralize }}</span>
-                        <span>{% if order.payment_method == "COD" %}Cash on delivery{% else %}Paid online{% endif %}</span>
+                        {% if order.fulfilment == "SELF" %}
+                            <span data-testid="store-sale-{{ order.order_number }}">{% status_badge "fulfilment" order.fulfilment %}</span>
+                        {% else %}
+                            <span>{% if order.payment_method == "COD" %}Cash on delivery{% else %}Paid online{% endif %}</span>
+                        {% endif %}
                         {% status_badge "order_payment" order.payment_status %}
                     </div>
                     {% if caps.cancel_order and actions.cancel and card.cancellable %}

@@ -59,8 +59,15 @@ def fan_out(event: str, order_id: int) -> None:
 def queue_referral_reward(order_id: int) -> None:
     """Added 2026-11-13: a DELIVERED order may give its customer's referral reward
     (`referrals.reward_referral`, its own retried, idempotent task; never in the delivery
-    request). A failure to queue it never holds back the rest of this handler."""
+    request). A failure to queue it never holds back the rest of this handler. A store sale
+    (08 §2.2, `fulfilment` SELF) never counts toward a referral, so nothing is queued
+    (`reward_for_order` refuses it as well)."""
+    from apps.orders.choices import Fulfilment
+    from apps.orders.models import Order
     from apps.referrals.tasks import reward_referral
+
+    if Order.objects.filter(pk=order_id, fulfilment=Fulfilment.SELF).exists():
+        return
 
     try:
         reward_referral.delay(order_id)

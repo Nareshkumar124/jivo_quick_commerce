@@ -63,6 +63,10 @@ EXPECTED = {
     capabilities.SUPPORT_TICKETS: frozenset(
         {roles.SUPER_ADMIN, "superuser flag", roles.OPS, roles.SUPPORT}
     ),
+    # 05 §3 "Manual orders" (08 §2.2, user decision 2026-12-05).
+    capabilities.NEW_ORDER: frozenset(
+        {roles.SUPER_ADMIN, "superuser flag", roles.OPS, roles.STORE_MANAGER}
+    ),
 }
 
 

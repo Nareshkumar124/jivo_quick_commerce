@@ -48,6 +48,10 @@ REPORTS = "reports"
 PRODUCT_REPORT = "product_report"
 # 05 §3 "Support tickets" (Super Admin, Ops, Support; T-711 `support.handle_ticket`).
 SUPPORT_TICKETS = "support_tickets"
+# Manual orders (08 §2.2, user decision 2026-12-05; 05 §3 "Manual orders"): the "New order"
+# screen and "Complete order" (T15) for Super Admin, Ops and Store Manager (own stores). The
+# backend permission `orders.create_staff_order`; the services re-check it and the store scope.
+NEW_ORDER = "new_order"
 
 Rule = tuple[tuple[str, ...], ...]  # any of (all of (...))
 
@@ -92,6 +96,7 @@ DEDICATED: dict[str, Rule] = {
     REPORTS: _REPORTS,
     PRODUCT_REPORT: _PRODUCT_REPORT,
     SUPPORT_TICKETS: _SUPPORT,
+    NEW_ORDER: (("orders.create_staff_order",),),
 }
 
 

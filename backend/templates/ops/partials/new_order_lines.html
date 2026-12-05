@@ -1,0 +1,77 @@
+{% load ops %}
+{# "New order": the order lines (qty_<variant id> inputs, + / - buttons) and the live bill. Every amount is the server's (orders.services.staff_order_bill -> compute_bill; a store sale has no delivery, small-cart or handling fee); nothing is added up here. The hidden expected_total is the total shown, so placement is refused if prices moved. Context: lines (posted), state (CartState or None), bill_error, store. #}
+{% if bill_error %}
+    <p class="mb-2 text-red-600 dark:text-red-400" role="alert" data-testid="bill-error">{{ bill_error }}</p>
+{% endif %}
+
+{% if state and state.lines %}
+    <table class="w-full ops-picklist" data-testid="lines-table">
+        <thead><tr class="text-left text-xs ops-text-subtle"><th scope="col">Product</th><th scope="col">Price</th><th scope="col">Quantity</th><th scope="col" class="text-right">Total</th></tr></thead>
+        <tbody>
+            {% for line in state.lines %}
+                <tr class="ops-pickrow" data-testid="line-{{ line.variant.sku }}">
+                    <td class="ops-pickrow__item">
+                        <span class="ops-product">{{ line.variant.product.name }}</span>
+                        <span class="ops-variant">{{ line.variant.name }}</span>
+                        <span class="ops-sku">{{ line.variant.sku }}</span>
+                        {% if line.issue %}<span class="block ops-tone-danger text-xs" role="alert" data-testid="issue-{{ line.variant.sku }}">{{ line.issue.message }}</span>{% endif %}
+                    </td>
+                    <td class="ops-tabular">{{ line.unit_price|inr }}</td>
+                    <td>
+                        <div class="flex gap-1 items-center">
+                            <button type="button" class="ops-icon-button" aria-label="One less {{ line.variant.product.name }} {{ line.variant.name }}"
+                                    hx-post="{% url 'ops:new-order-bill' %}" hx-include="#new-order-form" hx-vals='{"minus": "{{ line.variant.pk }}"}'
+                                    hx-target="#new-order-lines" hx-swap="innerHTML" hx-disabled-elt="this" data-testid="minus-{{ line.variant.sku }}">
+                                <span class="material-symbols-outlined md-18" aria-hidden="true">remove</span>
+                            </button>
+                            <input type="number" name="qty_{{ line.variant.pk }}" value="{{ line.item.quantity }}" min="0" max="999" inputmode="numeric"
+                                   class="border border-base-200 bg-white rounded-default text-center w-16 px-1 py-1 dark:bg-base-900 dark:border-base-700"
+                                   aria-label="Quantity of {{ line.variant.product.name }} {{ line.variant.name }}"
+                                   hx-post="{% url 'ops:new-order-bill' %}" hx-trigger="change" hx-include="#new-order-form" hx-target="#new-order-lines" hx-swap="innerHTML"
+                                   x-on:keydown.enter.prevent="$el.dispatchEvent(new Event('change', { bubbles: true }))" data-testid="qty-{{ line.variant.sku }}">
+                            <button type="button" class="ops-icon-button" aria-label="One more {{ line.variant.product.name }} {{ line.variant.name }}"
+                                    hx-post="{% url 'ops:new-order-bill' %}" hx-include="#new-order-form" hx-vals='{"add": "{{ line.variant.pk }}"}'
+                                    hx-target="#new-order-lines" hx-swap="innerHTML" hx-disabled-elt="this" data-testid="plus-{{ line.variant.sku }}">
+                                <span class="material-symbols-outlined md-18" aria-hidden="true">add</span>
+                            </button>
+                        </div>
+                    </td>
+                    <td class="ops-tabular text-right">{{ line.bill_line.line_total|inr }}</td>
+                </tr>
+            {% endfor %}
+            {% for free in state.free_lines %}
+                <tr class="ops-pickrow ops-pickrow--free" data-testid="free-{{ free.variant.sku }}">
+                    <td class="ops-pickrow__item">
+                        <span class="ops-product">{{ free.variant.product.name }}</span>
+                        <span class="ops-variant">{{ free.variant.name }}</span>
+                        {% status_badge "free_source" free.source "md" %}
+                    </td>
+                    <td class="ops-tabular">₹0</td>
+                    <td class="ops-tabular">× {{ free.quantity }}</td>
+                    <td class="ops-tabular text-right">₹0</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% with bill=state.bill %}
+        <table class="mt-4 ml-auto text-sm" data-testid="order-bill">
+            <tbody>
+                <tr><th class="pr-6 py-0.5 text-left font-normal">MRP total</th><td class="ops-tabular py-0.5 text-right">{{ bill.mrp_total|inr }}</td></tr>
+                <tr><th class="pr-6 py-0.5 text-left font-normal">Product discount</th><td class="ops-tabular py-0.5 text-right">{{ bill.product_discount|inr }}</td></tr>
+                <tr><th class="pr-6 py-0.5 text-left font-normal">Item total</th><td class="ops-tabular py-0.5 text-right" data-testid="bill-item-total">{{ bill.item_total|inr }}</td></tr>
+                {% if bill.free_items_value %}<tr><th class="pr-6 py-0.5 text-left font-normal">Free cartons (MRP value, not charged)</th><td class="ops-tabular py-0.5 text-right">{{ bill.free_items_value|inr }}</td></tr>{% endif %}
+                <tr><th class="pr-6 py-0.5 text-left font-normal">Delivery fee</th><td class="ops-tabular py-0.5 text-right" data-testid="bill-delivery-fee">{{ bill.delivery_fee|inr }}</td></tr>
+                <tr><th class="pr-6 py-0.5 text-left font-normal">Small-cart fee</th><td class="ops-tabular py-0.5 text-right" data-testid="bill-small-cart-fee">{{ bill.small_cart_fee|inr }}</td></tr>
+                <tr><th class="pr-6 py-0.5 text-left font-normal">Handling fee</th><td class="ops-tabular py-0.5 text-right" data-testid="bill-handling-fee">{{ bill.handling_fee|inr }}</td></tr>
+                <tr class="font-semibold"><th class="pr-6 py-1 text-left">To pay</th><td class="ops-tabular py-1 text-right text-lg" data-testid="bill-grand-total">{{ bill.grand_total|inr }}</td></tr>
+            </tbody>
+        </table>
+        <input type="hidden" name="expected_total" value="{{ bill.grand_total }}">
+    {% endwith %}
+    <p class="mt-2 ops-text-subtle text-xs">Stock, minimums and prices are checked again when you place the order.</p>
+{% else %}
+    {# No priced lines (no store yet, or a refusal): keep what was posted so nothing typed is lost. #}
+    {% for line in lines %}<input type="hidden" name="qty_{{ line.variant_id }}" value="{{ line.quantity }}">{% endfor %}
+    <p class="py-4 text-center ops-text-secondary" data-testid="lines-empty">{% if lines %}{{ lines|length }} product{{ lines|length|pluralize }} chosen. Fix the problem above to see the bill.{% else %}No products yet. Search and add them on the left.{% endif %}</p>
+{% endif %}

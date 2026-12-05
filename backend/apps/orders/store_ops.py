@@ -432,6 +432,7 @@ def recompute_bill(order: Order, items: list[OrderItem]):
             handling_fee=order.handling_fee,
         ),
         free_lines=free_lines,
+        fulfilment=order.fulfilment,
     )
 
 

@@ -44,6 +44,14 @@ Designed for a tablet or desktop in the dark store. Store staff see only their s
 - Store Manager selects a rider, sees cash-in-hand, enters the amount received, and confirms. A ledger entry is created and the rider's balance is updated.
 - Day-end report per store: COD collected vs deposited, and the difference.
 
+### 1.6 New order (manual orders) [P8, 2026-12-05] (`/ops/orders/new/`)
+Staff place an order for a customer at the counter or on the phone (08 §2.2, T2s). Who: Super Admin, Ops and Store Managers (own stores), permission `orders.create_staff_order`.
+- **Store and customer:** pick one of your stores; type the customer's mobile and name. An existing customer is shown (masked phone and locality-only addresses for roles with limited PII); a new number gets an account when the order is placed (no OTP, no app needed).
+- **Assign a rider?** **No** = store sale: the customer pays at the store by **Cash** or **UPI at the store** (a record only). No delivery, handling or small-cart fee. **Yes** = rider delivery, cash on delivery: pick a saved address of the customer or type a new one (saved to the customer; map pin as latitude, longitude), and optionally a free online rider of the store (assigned at once with manual assign).
+- **Products:** search the store's products (name, size, SKU), add them, change quantities with + / −. The **live bill** is the server's (`staff_order_bill` → `compute_bill()`), never computed in the page; it is checked again at placement (prices moved → refused).
+- **Place order:** confirm dialog; a one-time form token makes a double submit return the first order. Opens the order page; the order then goes Accept → Packing → Packed in the packing console.
+- **Complete order** (T15): on a **packed store sale** only, in the packing console (Packed queue) and on the order page. Confirm how the customer paid (Cash / UPI at the store); the order becomes Delivered and paid and its stock leaves the store. Store sales show a "Store sale / No rider" badge on the live board, the packing console and the order list, have no pickup code, and the printed slip says "Store sale". The slip shows the store's GSTIN next to its name when the store has one.
+
 ## 2. Django Admin modules
 
 | Module | Features | Phase |
@@ -89,6 +97,7 @@ Implemented with Django Groups + model permissions + **store scoping**. Store st
 | Refund | ✔ | | | | | ✔ up to ₹500 per order, ₹5,000 per day (DL-59) | ✔ |
 | Rider approval / suspend | ✔ | ✔ | view own | | | | |
 | Manual dispatch | ✔ | ✔ | ✔ own | | | | |
+| Manual orders: create, complete store sale (§1.6) | ✔ | ✔ | ✔ own | | | | |
 | Cash deposit entry | ✔ | ✔ | ✔ own | | | | ✔ |
 | Payouts | ✔ | | | | | | ✔ |
 | Coupons | ✔ | | | | ✔ | view | view |

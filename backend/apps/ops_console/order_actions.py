@@ -28,6 +28,14 @@ Phase 5 (slice 5.3; 08 §5 step 7, §3, T14):
     orders.store_ops.receive_return(order_id, *, by, damaged=None, ip=None) -> Order       T14
         damaged: {order line id: damaged units}
 
+Manual orders (08 §2.2 T2s / T15, feature "manual orders"):
+
+    orders.services.staff_order_bill(user, store, lines, *, fulfilment) -> CartState  (read)
+    orders.services.place_staff_order(by, store, *, customer_phone, customer_name, lines,
+        fulfilment, payment_mode=None, address_id=None, new_address=None, rider_id=None,
+        expected_grand_total=None, idempotency_key=None, ip=None) -> Placement(order, created)
+    orders.services.complete_self_order(by, order_id, *, payment_mode=None, ip=None) -> Order
+
 The services check the role, scope the order to the caller's stores, lock, transition and
 audit. The panel still scopes first (another store's order is a 404 before any call). A service
 not on this branch makes `available(action)` False (button hidden or disabled) and a crafted
@@ -62,9 +70,13 @@ MANUAL_ASSIGN = "manual_assign"
 UNASSIGN = "unassign"
 RETRY_DISPATCH = "retry_dispatch"
 RECEIVE_RETURN = "receive_return"
+STAFF_ORDER_BILL = "staff_order_bill"
+PLACE_STAFF_ORDER = "place_staff_order"
+COMPLETE_SELF_ORDER = "complete_self_order"
 
 STORE_OPS = "apps.orders.store_ops"
 DISPATCH_SERVICES = "apps.delivery.services.dispatch"
+ORDER_SERVICES = "apps.orders.services"
 SERVICES: dict[str, tuple[str, str]] = {
     ACCEPT: (STORE_OPS, "accept_order"),
     START_PACKING: (STORE_OPS, "start_packing"),
@@ -79,6 +91,9 @@ SERVICES: dict[str, tuple[str, str]] = {
     UNASSIGN: (DISPATCH_SERVICES, "unassign"),
     RETRY_DISPATCH: (DISPATCH_SERVICES, "retry_dispatch"),
     RECEIVE_RETURN: (STORE_OPS, "receive_return"),
+    STAFF_ORDER_BILL: (ORDER_SERVICES, "staff_order_bill"),
+    PLACE_STAFF_ORDER: (ORDER_SERVICES, "place_staff_order"),
+    COMPLETE_SELF_ORDER: (ORDER_SERVICES, "complete_self_order"),
 }
 
 # Staff cancellation reasons (T12 "reason required"): an enum the backend owns.
@@ -106,12 +121,14 @@ class ActionUnavailable(NotImplementedError):
 
 
 class ActionRefused(Exception):
-    """The service refused. `message` is for staff; `code` picks the HTTP status."""
+    """The service refused. `message` is for staff; `code` picks the HTTP status; `fields`
+    (Django validation errors with a dict only) maps form fields to their messages."""
 
-    def __init__(self, message: str, code: str = STATE):
+    def __init__(self, message: str, code: str = STATE, fields: dict | None = None):
         super().__init__(message)
         self.message = message
         self.code = code
+        self.fields = fields or {}
 
     @property
     def status(self) -> int:
@@ -168,7 +185,9 @@ def refusal(error: Exception) -> ActionRefused:
         return ActionRefused(str(error) or "You do not have permission to do this.", FORBIDDEN)
     if isinstance(error, DjangoValidationError):
         message = " ".join(error.messages)
-        return ActionRefused(message, NOT_FOUND if message in NOT_FOUND_MESSAGES else INVALID)
+        fields = error.message_dict if hasattr(error, "error_dict") else None
+        code = NOT_FOUND if message in NOT_FOUND_MESSAGES else INVALID
+        return ActionRefused(message, code, fields)
     if isinstance(error, DrfNotFound):
         return ActionRefused(_detail_text(error.detail), NOT_FOUND)
     # ApiError (has .message) and other DRF errors.
@@ -257,3 +276,21 @@ def retry_dispatch(order_id: int, *, actor, ip: str | None = None):
 
 def receive_return(order, damaged: dict[int, int], *, actor, ip: str | None = None):
     return _call(RECEIVE_RETURN, order.pk, by=actor, damaged=damaged, ip=ip)
+
+
+# --------------------------------------------------------------------------- manual orders
+
+
+def staff_order_bill(store_id: int, lines: list[dict], *, actor, fulfilment: str):
+    """The live bill of the "New order" form (nothing saved): the service's `CartState`."""
+    return _call(STAFF_ORDER_BILL, actor, store_id, lines, fulfilment=fulfilment)
+
+
+def place_staff_order(store_id: int, *, actor, ip: str | None = None, **kwargs):
+    """T2s. `kwargs` are the service's keyword arguments (customer, lines, fulfilment, ...)."""
+    return _call(PLACE_STAFF_ORDER, actor, store_id, ip=ip, **kwargs)
+
+
+def complete_self_order(order, *, actor, payment_mode: str = "", ip: str | None = None):
+    """T15: a PACKED no-rider order handed over and paid at the store."""
+    return _call(COMPLETE_SELF_ORDER, actor, order.pk, payment_mode=payment_mode or None, ip=ip)
