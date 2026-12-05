@@ -8,6 +8,7 @@ from apps.ops_console import (
     mfa,
     new_order_views,
     order_views,
+    profit_views,
     report_views,
     store_management_views,
     support_views,
@@ -56,6 +57,14 @@ urlpatterns = [
     path("dashboard/signups/", views.dashboard_signups, name="dashboard-signups"),
     path("dashboard/operations/", views.dashboard_operations, name="dashboard-operations"),
     path("dashboard/orders/", views.dashboard_orders_partial, name="dashboard-orders"),
+    # Profit & loss (ADR 0005, 05 §1.7; Super Admin only)
+    path("profit/", profit_views.pnl_page, name="profit"),
+    path("profit/margins/", profit_views.margins_page, name="profit-margins"),
+    path("profit/costs/", profit_views.costs_page, name="costs"),
+    path("profit/costs/import/", profit_views.cost_import, name="cost-import"),
+    path("profit/costs/template.csv", profit_views.cost_template, name="cost-template"),
+    path("profit/costs/<int:variant_id>/", profit_views.cost_history_page, name="cost-history"),
+    path("profit/costs/<int:variant_id>/set/", profit_views.cost_set, name="cost-set"),
     # Reports (05 §4, P7)
     path("reports/", report_views.index, name="reports"),
     path(

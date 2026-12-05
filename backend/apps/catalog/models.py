@@ -8,6 +8,7 @@ public media (`apps.core.storage.public_storage`), processed on save (`apps.cata
 import re
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
@@ -299,6 +300,70 @@ class VariantPriceTier(TimeStampedModel):
         super().clean()
         if self.price is not None and self.variant_id is not None and self.price > self.variant.mrp:
             raise ValidationError({"price": "Cannot be above the MRP."})
+
+
+class CostSource(models.TextChoices):
+    MANUAL = "MANUAL", "Typed in the admin"
+    CSV = "CSV", "CSV upload"
+
+
+class VariantCostQuerySet(models.QuerySet):
+    """Append-only (ADR 0005): no bulk update or delete. A mistake is corrected by a new row."""
+
+    def update(self, **kwargs):
+        raise ValidationError("Cost history is append-only: add a new cost instead.")
+
+    def delete(self):
+        raise ValidationError("Cost history is append-only: add a new cost instead.")
+
+
+class VariantCost(models.Model):
+    """What one unit of a size costs Jivo, excluding GST (ADR 0005, 08 §10). The same for every
+    store. A history: the cost at a time is the row with the latest `effective_from` at or
+    before it (a tie: the newest row). Owners only (Super Admin): never shown to other roles.
+    Written only through `apps.catalog.costs`."""
+
+    variant = models.ForeignKey(ProductVariant, on_delete=models.PROTECT, related_name="costs")
+    unit_cost = models.DecimalField(
+        max_digits=12, decimal_places=2, help_text="Cost of one unit in rupees, excluding GST."
+    )
+    effective_from = models.DateTimeField(help_text="The cost applies from this moment on.")
+    source = models.CharField(max_length=6, choices=CostSource.choices, default=CostSource.MANUAL)
+    note = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = VariantCostQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["variant", "-effective_from", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(unit_cost__gt=0), name="variantcost_unit_cost_positive"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["variant", "-effective_from", "-id"], name="variantcost_lookup_idx"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.variant_id}: {self.unit_cost} from {self.effective_from:%Y-%m-%d %H:%M}"
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValidationError("Cost history is append-only: add a new cost instead.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Cost history is append-only: add a new cost instead.")
 
 
 class ProductImage(ProcessedImageMixin, TimeStampedModel):

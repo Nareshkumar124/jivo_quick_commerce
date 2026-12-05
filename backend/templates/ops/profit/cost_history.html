@@ -1,0 +1,45 @@
+{% extends "ops/base.html" %}
+{% load ops %}
+
+{% block content %}
+    {# Cost history of one size (catalog.costs.cost_history), newest first. Context: variant (with label), history (VariantCost rows), current_cost, now, can_manage. #}
+    {% include "ops/profit/_tabs.html" %}
+    <p class="mb-4"><a class="inline-flex gap-1 items-center ops-text-secondary underline" href="{% url 'ops:costs' %}"><span class="material-symbols-outlined md-18" aria-hidden="true">arrow_back</span>All cost prices</a></p>
+
+    <section class="bg-white border border-base-200 mb-4 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" data-testid="cost-summary">
+        <h2 class="font-semibold text-[15px]">{{ variant.label }} <span class="ops-text-subtle">{{ variant.sku }}</span></h2>
+        <p class="mt-1">Cost now: <strong data-testid="cost-now">{% if current_cost is None %}<span class="ops-tone-danger">cost missing</span>{% else %}{{ current_cost|inr }}{% endif %}</strong> · Selling price (with GST): {{ variant.selling_price|inr }}</p>
+        {% if can_manage %}
+            <div class="mt-3">
+                {% url 'ops:cost-history' variant.pk as back %}
+                {% include "ops/profit/_cost_form.html" with back=back %}
+            </div>
+        {% endif %}
+    </section>
+
+    <div id="costs-region" hx-get="{{ request.get_full_path }}" hx-select="#costs-region" hx-swap="outerHTML" hx-trigger="ops:refresh from:body" data-testid="cost-history">
+        {% if history %}
+            <div class="border border-base-200 overflow-x-auto rounded-default dark:border-base-800">
+                <table class="border-separate border-spacing-none ops-dispatch-table w-full">
+                    <thead><tr class="bg-base-50 dark:bg-base-900">
+                        <th scope="col">From (IST)</th><th scope="col" class="text-right">Cost</th><th scope="col">Source</th><th scope="col">By</th><th scope="col">Note</th><th scope="col">Added (IST)</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for row in history %}
+                            <tr data-testid="cost-history-row-{{ row.pk }}">
+                                <td class="whitespace-nowrap">{{ row.effective_from|date:"d M Y, H:i" }}{% if row.effective_from > now %} <span class="ops-sm-pill">future</span>{% endif %}</td>
+                                <td class="ops-tabular text-right whitespace-nowrap">{{ row.unit_cost|inr }}</td>
+                                <td>{{ row.get_source_display }}</td>
+                                <td>{% if row.created_by %}{{ row.created_by.name|default:row.created_by.email|default:"Staff" }}{% else %}-{% endif %}</td>
+                                <td>{{ row.note|default:"-" }}</td>
+                                <td class="whitespace-nowrap">{{ row.created_at|date:"d M Y, H:i" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            {% include "ops/components/empty_state.html" with title="No cost yet" message="This size has no cost price. Orders of it show as cost missing in the profit pages." icon="price_change" compact=1 %}
+        {% endif %}
+    </div>
+{% endblock %}

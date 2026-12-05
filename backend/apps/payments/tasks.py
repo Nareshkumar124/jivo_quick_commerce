@@ -204,3 +204,13 @@ def _made_before(gateway, refund: Refund, receipt: str) -> GatewayRefund | None:
         return None
     amount = to_paise(refund.amount)
     return next((item for item in found if item.amount_paise == amount), None)
+
+
+@shared_task(name="payments.record_gateway_fee")
+def record_gateway_fee(payment_id: int) -> str:
+    """ADR 0005: the Razorpay fee of a capture recorded by verify (no payment entity in hand).
+    Best effort and idempotent (a payment that has a fee is skipped); a gateway error is logged,
+    not retried: the `payment.captured` webhook also fills the fee."""
+    from apps.payments.fees import record_gateway_fee as record
+
+    return record(payment_id)

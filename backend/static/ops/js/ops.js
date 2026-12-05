@@ -199,6 +199,8 @@
 			primary: cssVar("--color-primary-600") || "#9333ea",
 			grid: cssVar(dark ? "--color-base-700" : "--color-base-200") || "#e5e7eb",
 			text: cssVar(dark ? "--color-base-400" : "--color-base-500") || "#6b7280",
+			muted: cssVar(dark ? "--color-base-600" : "--color-base-300") || "#d1d5db",
+			negative: cssVar("--color-red-600") || "#dc2626",
 		};
 	}
 
@@ -208,15 +210,23 @@
 		if (!source) return;
 		const spec = JSON.parse(source.textContent);
 		const colors = chartColors();
-		const datasets = spec.datasets.map((dataset) => ({
-			label: dataset.label,
-			data: dataset.data,
-			backgroundColor: colors.primary,
-			hoverBackgroundColor: colors.primary,
-			borderColor: colors.primary,
-			borderRadius: 4,
-			maxBarThickness: 32,
-		}));
+		// Optional per dataset: `tone: "muted"` (a grey series behind the main one) and
+		// `signed: true` (negative values in red, e.g. a loss on the P&L chart).
+		const datasets = spec.datasets.map((dataset) => {
+			const base = dataset.tone === "muted" ? colors.muted : colors.primary;
+			const color = dataset.signed
+				? (ctx) => (Number(ctx.raw) < 0 ? colors.negative : base)
+				: base;
+			return {
+				label: dataset.label,
+				data: dataset.data.map(Number),
+				backgroundColor: color,
+				hoverBackgroundColor: color,
+				borderColor: color,
+				borderRadius: 4,
+				maxBarThickness: 32,
+			};
+		});
 		canvas.dataset.opsChartReady = "1";
 		new Chart(canvas, {
 			type: spec.type || "bar",
@@ -231,7 +241,9 @@
 					y: {
 						beginAtZero: true,
 						grid: { color: colors.grid },
-						ticks: { color: colors.text, precision: 0 },
+						ticks: spec.money
+							? { color: colors.text, callback: (value) => "₹" + Number(value).toLocaleString("en-IN") }
+							: { color: colors.text, precision: 0 },
 					},
 				},
 			},

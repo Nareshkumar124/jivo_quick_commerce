@@ -1,0 +1,72 @@
+{% extends "ops/base.html" %}
+{% load ops %}
+
+{% block content %}
+    {# Cost CSV upload (catalog.costs.import_costs_csv): 1) upload -> dry run, row report; 2) confirm -> real import, all rows or none. Context: form (CostUploadForm), result (CostImportResult or None), content (the checked text, only when every row is fine), max_rows. #}
+    {% include "ops/profit/_tabs.html" %}
+    <p class="mb-4"><a class="inline-flex gap-1 items-center ops-text-secondary underline" href="{% url 'ops:costs' %}"><span class="material-symbols-outlined md-18" aria-hidden="true">arrow_back</span>All cost prices</a></p>
+
+    <section class="bg-white border border-base-200 max-w-2xl mb-4 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" data-testid="cost-upload">
+        <p class="mb-2 ops-text-secondary">A CSV file with the columns <code>sku,unit_cost,effective_from</code>. <code>sku</code> may also be a SAP item code; <code>unit_cost</code> is in rupees without GST (e.g. 112.50); <code>effective_from</code> is a date (YYYY-MM-DD, from the start of that day IST) or empty for now. Other columns are ignored. At most {{ max_rows }} rows.</p>
+        <p class="mb-3 ops-text-secondary">First you see a check of every row; nothing is saved until you confirm. If any row has an error, nothing is saved. <a class="underline" href="{% url 'ops:cost-template' %}">Download the template</a> (every active size; fill in the costs and delete the rows you don't change).</p>
+        <form class="ops-sm-form" method="post" action="{% url 'ops:cost-import' %}" enctype="multipart/form-data" data-testid="cost-upload-form">
+            {% csrf_token %}
+            <input type="hidden" name="step" value="preview">
+            {% include "ops/components/form_field.html" with field=form.file %}
+            <div><button type="submit" class="ops-button" data-testid="cost-preview">Check the file</button></div>
+        </form>
+    </section>
+
+    {% if result %}
+        <section data-testid="cost-import-report">
+            {% if result.error %}
+                <div class="mb-3 ops-consequence ops-consequence--danger" role="alert" data-testid="cost-import-file-error">
+                    <span class="material-symbols-outlined md-18" aria-hidden="true">error</span>
+                    <p>{{ result.error }}</p>
+                </div>
+            {% elif not result.ok %}
+                <div class="mb-3 ops-consequence ops-consequence--danger" role="alert" data-testid="cost-import-errors">
+                    <span class="material-symbols-outlined md-18" aria-hidden="true">error</span>
+                    <p>{{ result.error_count }} row{{ result.error_count|pluralize }} with errors. Nothing was saved. Fix the file and check it again.</p>
+                </div>
+            {% else %}
+                <div class="mb-3 ops-consequence" role="status" data-testid="cost-import-ready">
+                    <span class="material-symbols-outlined md-18" aria-hidden="true">check_circle</span>
+                    <p>All {{ result.rows|length }} row{{ result.rows|length|pluralize }} are fine. Check the list, then import.</p>
+                </div>
+                <form method="post" action="{% url 'ops:cost-import' %}" class="mb-4"
+                      data-ops-confirm="Import {{ result.rows|length }} cost row{{ result.rows|length|pluralize }}? They are added to the cost history; orders already placed keep their cost."
+                      data-confirm-title="Import the costs?" data-confirm-label="Import" data-testid="cost-confirm-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="step" value="confirm">
+                    <textarea name="content" hidden aria-hidden="true">{{ content }}</textarea>
+                    <button type="submit" class="ops-button" data-testid="cost-confirm">Import {{ result.rows|length }} row{{ result.rows|length|pluralize }}</button>
+                </form>
+            {% endif %}
+            {% if result.rows %}
+                <div class="border border-base-200 overflow-x-auto rounded-default dark:border-base-800">
+                    <table class="border-separate border-spacing-none ops-dispatch-table w-full">
+                        <thead><tr class="bg-base-50 dark:bg-base-900">
+                            <th scope="col" class="text-right">Line</th><th scope="col">SKU</th><th scope="col" class="text-right">Cost</th><th scope="col">From (IST)</th><th scope="col">Check</th>
+                        </tr></thead>
+                        <tbody>
+                            {% for row in result.rows %}
+                                <tr data-testid="cost-import-row-{{ row.line }}">
+                                    <td class="ops-tabular text-right">{{ row.line }}</td>
+                                    <td>{{ row.sku|default:"-" }}</td>
+                                    <td class="ops-tabular text-right whitespace-nowrap">{{ row.unit_cost|inr }}</td>
+                                    <td class="whitespace-nowrap">{% if row.effective_from %}{{ row.effective_from|date:"d M Y, H:i" }}{% else %}-{% endif %}</td>
+                                    <td>
+                                        {% if row.error %}<span class="ops-tone-danger" data-testid="row-error">{{ row.error }}</span>
+                                        {% elif row.warning %}<span class="ops-tone-warning" data-testid="row-warning">{{ row.warning }}</span>
+                                        {% else %}<span class="ops-tone-success">OK</span>{% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+    {% endif %}
+{% endblock %}

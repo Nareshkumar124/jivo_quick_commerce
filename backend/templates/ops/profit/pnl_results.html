@@ -1,0 +1,93 @@
+{% load ops %}
+{# P&L results region (swapped by the filters). Context: filter_error, report (PnlReport), lines (profit.formula_lines), notes, chart, rows (page of PnlRow), show_rows. #}
+<div id="profit-region" data-testid="pnl-results">
+    {% if filter_error %}
+        {% include "ops/components/error_state.html" with title="Check the filters" message=filter_error %}
+    {% elif report %}
+        {% include "ops/profit/_notes.html" %}
+        {% if not report.rows %}
+            {% include "ops/components/empty_state.html" with title="No sales or costs in this period" message="Try a longer period or another store." icon="query_stats" compact=1 %}
+        {% else %}
+            <div class="ops-pnl-grid">
+                <section class="bg-white border border-base-200 ops-card rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" data-testid="pnl-formula">
+                    <div class="border-b border-base-200 px-4 py-3 dark:border-base-800">
+                        <h2 class="font-semibold text-[15px] text-font-important-light dark:text-font-important-dark">{{ report.start|date:"d M Y" }} to {{ report.end|date:"d M Y" }}</h2>
+                        <p class="text-xs text-font-subtle-light dark:text-font-subtle-dark" data-testid="pnl-orders">{{ report.total.delivered_orders }} delivered order{{ report.total.delivered_orders|pluralize }}</p>
+                    </div>
+                    <table class="ops-pnl-formula w-full">
+                        <tbody>
+                            {% for line in lines %}
+                                <tr class="{% if line.total %}ops-pnl-total{% endif %}{% if line.final %} ops-pnl-final{% endif %}{% if line.warn %} ops-pnl-warn{% endif %}">
+                                    <td class="ops-pnl-sign" aria-hidden="true">{{ line.sign }}</td>
+                                    <th scope="row">{{ line.label }}{% if "margin" in line %} <span class="ops-text-subtle" data-testid="pnl-margin">{% if line.margin is None %}(no margin: no sales with a cost price){% else %}({{ line.margin|pct }} margin){% endif %}</span>{% endif %}</th>
+                                    <td class="ops-tabular text-right whitespace-nowrap" data-testid="pnl-amount">{{ line.amount|signed_inr }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </section>
+                {% if chart %}
+                    {% include "ops/components/chart_card.html" with title="Net sales and net profit" description="Per period, without GST. A loss shows in red." chart_id="pnl-chart" chart=chart summary="Bar chart of net sales and net profit per period" height=280 %}
+                {% endif %}
+            </div>
+
+            {% if show_rows and rows.object_list %}
+                <section class="mt-4" data-testid="pnl-rows">
+                    <h2 class="font-semibold mb-2 text-[15px] text-font-important-light dark:text-font-important-dark">{% if report.period == "total" %}Per store{% elif report.period == "month" %}Per month{% else %}Per day{% endif %}{% if report.by_store and report.period != "total" %} and store{% endif %}</h2>
+                    <div class="border border-base-200 overflow-x-auto rounded-default dark:border-base-800">
+                        <table class="border-separate border-spacing-none ops-dispatch-table w-full">
+                            <thead><tr class="bg-base-50 dark:bg-base-900">
+                                {% if report.period != "total" %}<th scope="col">Period</th>{% endif %}
+                                {% if report.by_store %}<th scope="col">Store</th>{% endif %}
+                                <th scope="col" class="text-right">Orders</th>
+                                <th scope="col" class="text-right">Net sales</th>
+                                <th scope="col" class="text-right">Cost of goods</th>
+                                <th scope="col" class="text-right">Gross profit</th>
+                                <th scope="col" class="text-right">Margin</th>
+                                <th scope="col" class="text-right">Customer fees</th>
+                                <th scope="col" class="text-right">Rider pay</th>
+                                <th scope="col" class="text-right">Gateway fees</th>
+                                <th scope="col" class="text-right">Stock losses</th>
+                                <th scope="col" class="text-right">Net profit</th>
+                                <th scope="col">Missing data</th>
+                            </tr></thead>
+                            <tbody>
+                                {% for row in rows.object_list %}
+                                    <tr data-testid="pnl-row">
+                                        {% if report.period != "total" %}<td class="whitespace-nowrap">{% if report.period == "month" %}{{ row.period|date:"M Y" }}{% else %}{{ row.period|date:"D d M" }}{% endif %}</td>{% endif %}
+                                        {% if report.by_store %}<td>{{ row.store|default:"-" }}</td>{% endif %}
+                                        <td class="ops-tabular text-right">{{ row.delivered_orders }}</td>
+                                        <td class="ops-tabular text-right whitespace-nowrap">{{ row.net_sales|signed_inr }}</td>
+                                        <td class="ops-tabular text-right whitespace-nowrap">{{ row.cogs|inr }}</td>
+                                        <td class="ops-tabular text-right whitespace-nowrap">{{ row.gross_profit|signed_inr }}</td>
+                                        <td class="ops-tabular text-right whitespace-nowrap">{{ row.gross_margin_pct|pct }}</td>
+                                        <td class="ops-tabular text-right whitespace-nowrap">{{ row.customer_fees|inr }}</td>
+                                        <td class="ops-tabular text-right whitespace-nowrap">{{ row.rider_pay|signed_inr }}</td>
+                                        <td class="ops-tabular text-right whitespace-nowrap">{{ row.gateway_fees|inr }}</td>
+                                        <td class="ops-tabular text-right whitespace-nowrap">{{ row.stock_losses|inr }}</td>
+                                        <td class="font-semibold ops-tabular text-right whitespace-nowrap">{{ row.net_profit|signed_inr }}</td>
+                                        <td class="text-xs">
+                                            {% if row.complete %}<span class="ops-text-subtle">-</span>{% else %}
+                                                {% if row.missing_cost_lines %}<span class="ops-sm-pill">{{ row.missing_cost_lines }} no cost</span>{% endif %}
+                                                {% if row.missing_cost_damage_units %}<span class="ops-sm-pill">{{ row.missing_cost_damage_units }} damaged, no cost</span>{% endif %}
+                                                {% if row.payments_missing_fee %}<span class="ops-sm-pill">{{ row.payments_missing_fee }} fee missing</span>{% endif %}
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% if rows.paginator.num_pages > 1 %}
+                        <nav class="flex flex-wrap gap-2 items-center mt-3" aria-label="Pagination">
+                            <span class="mr-auto ops-text-secondary">{{ rows.start_index }}&ndash;{{ rows.end_index }} of {{ rows.paginator.count }}</span>
+                            {% if rows.has_previous %}<a class="ops-page" href="{% url 'ops:profit' %}{% querystring page=rows.previous_page_number %}">Previous</a>{% endif %}
+                            {% if rows.has_next %}<a class="ops-page" href="{% url 'ops:profit' %}{% querystring page=rows.next_page_number %}">Next</a>{% endif %}
+                        </nav>
+                    {% endif %}
+                </section>
+            {% endif %}
+        {% endif %}
+        <p class="mt-4 ops-text-secondary" data-testid="pnl-downloads">CSV downloads: <a class="underline" href="{% url 'ops:report' 'pnl_summary' %}">daily</a>, <a class="underline" href="{% url 'ops:report' 'pnl_monthly' %}">monthly</a>, <a class="underline" href="{% url 'ops:report' 'product_margin' %}">product margins</a>.</p>
+    {% endif %}
+</div>

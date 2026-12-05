@@ -180,6 +180,8 @@ v2 ideas (not v1): batching two orders on one trip, predictive ETA, multi-store 
 | Returned, damaged | – | – | `DAMAGE` (record) |
 | Store inward / audit / damage adjustment | ± qty | – | `INWARD` / `AUDIT_ADJUSTMENT` / `DAMAGE` |
 
+**Cost snapshots** (ADR 0005, §10): order lines get `unit_cost` at placement (paid and free), DAMAGE and AUDIT_ADJUSTMENT movements get it when written. Owners only; no stock or money rule depends on it.
+
 Customers can add to the cart up to `available`. The cart **does not** reserve stock. Only order placement does.
 
 **Free cartons** (ADR 0002, 2026-11-25): free cartons (the volume offer and a free-carton reward) are reserved at order placement together with the paid units: the same transaction and `select_for_update`, rows locked in variant-id order, one reservation per variant for its paid + free units. They are committed at pickup (T9) with the paid units (`on_hand` and `reserved` drop by paid + free, one `StockMovement(SALE)` per variant) and released with them on payment failure or cancellation. A free carton is never limited by `max_qty_per_order`, only by the store's stock (`on_hand − reserved`). Placement re-checks the free cartons on the **locked** stock rows (a carton may have run out since the cart was read), and a free carton never blocks the order: the paid units must still fit (else 409 `STOCK_UNAVAILABLE` listing the paid quantities); a reward carton that no longer fits is left out and the reward is not used (its redemption is removed in the same transaction, so it stays AVAILABLE); the volume-offer carton is chosen again on the locked stock (the store's fixed free size, ADR 0003; else the cheapest size, then the fallback) or left out when no size fits. A reward of several cartons (ADR 0003) is reserved, committed, released or dropped as a whole. Never more free cartons than the cart showed.
@@ -271,3 +273,37 @@ eta_minutes = store.avg_prep_minutes
 | Dispatch UNASSIGNED | – | – | – | **Alert** |
 | Store not accepting within SLA (60 s) | – | Re-alert | – | **Alert** |
 | Refund processed | Push + SMS | – | – | – |
+
+## 10. Profit and loss (ADR 0005, user decisions 2026-12-05)
+
+**Cost snapshot rule.** Like the price snapshot (§6.2), cost is copied at the moment it matters and never changed later:
+- **Order placement** (T1, T2, T2s): every `OrderItem` (paid lines **and free cartons**) gets `unit_cost` = the variant's cost at that moment (`catalog.VariantCost`, the row with the latest `effective_from ≤ now`). No cost then → null ("cost missing"). T3 does not re-snapshot (the cost is the one at T1).
+- **Stock loss rows:** `StockMovement` rows of type DAMAGE (manual damage, and damaged units of a returned order at T14) and AUDIT_ADJUSTMENT get `unit_cost` the same way.
+- Costs are the same for every store and exclude GST. Nothing here changes prices, bills, stock or payment rules.
+- Only when a snapshot is null does the P&L look the cost up in the history at the event time (placement for a line, the movement time for a loss), so a cost entered later with an earlier `effective_from` fills old gaps. A line with no cost either way is **left out of the margin** and counted (`missing_cost_lines`), never valued at 0.
+
+**Gateway fee.** `Payment.gateway_fee` / `gateway_fee_tax` come from Razorpay's captured payment entity (`fee` includes GST, `tax` is its GST part): the `payment.captured` webhook (also when the verify call got there first), the expiry job's lookup and the COD UPI QR credit; after a verify, a best-effort `payments.record_gateway_fee` task asks `GET /payments/{id}`. Null for COD and old rows (counted as `payments_missing_fee`).
+
+**Formula** (`apps.reports.pnl`, Decimal only, every amount **excluding GST**, rounded half-up to the paisa per line):
+```
+gross_sales     = Σ delivered paid units × selling price, without GST          (DELIVERED orders)
+discounts       = the coupon share of those lines, without GST                  (invoice rule: pro rata to line value)
+refunds         = PROCESSED manual refunds of those orders, without GST         (pro rata to the order's invoice taxable/total)
+net_sales       = gross_sales − discounts − refunds
+cogs            = Σ delivered units (paid + free cartons) × unit_cost            (lines with a cost)
+gross_profit    = net_sales − missing_cost_sales − cogs
+gross_margin_%  = gross_profit / (net_sales − missing_cost_sales) × 100         (empty when the base is 0)
+customer_fees   = delivery + small-cart + handling fees of those orders, without GST (INVOICE_FEE_GST_RATE)
+rider_pay       = RiderEarning BASE + DISTANCE + INCENTIVE + PENALTY (tips excluded: passed to the rider)
+gateway_fees    = Σ (gateway_fee − gateway_fee_tax) of captured payments
+stock_losses    = Σ DAMAGE units × unit_cost
+net_profit      = gross_profit + customer_fees − rider_pay − gateway_fees − stock_losses
+```
+- **Which orders:** only `DELIVERED` orders (T10 and T15), on the IST day of `delivered_at`; units = `quantity − quantity_unavailable` (T8a units were never sold; the T8a refund is already in the lower bill, so `item_unavailable` refunds are not subtracted again). SELF orders (§2.2) count like any other (no fees, no rider pay).
+- **Tips** are neither income nor cost (passed to the rider).
+- **DELIVERY_FAILED / RETURNED:** no sale and no COGS (good units went back on the shelf at T14). Their real costs still count on the day they happen: the rider's pay (earned at pickup, kept, §2 notes), the gateway fee of their payment and the DAMAGE of damaged returned units. A delivery fee kept on a customer-fault failure (§6.4) is ⚠ not counted as income yet. CANCELLED and PAYMENT_FAILED orders: only their gateway fees (Razorpay keeps the fee on a refund).
+- **Dating:** each part on its own IST day: sales, COGS, discounts, refunds and fees by `delivered_at`; rider pay by `earned_at`; gateway fees by `captured_at`; stock losses by the movement's `created_at`. Month = the IST calendar month.
+- **Store:** the order's store; rider pay by the task's order store, else (an incentive or penalty without a task) the rider's home store, else the store applied for; a payment by its order's store.
+- **Missing data** is shown, never hidden: `missing_cost_lines` and `missing_cost_sales` (net sales of lines without a cost, left out of gross profit), `missing_cost_damage_units`, `payments_missing_fee`.
+- **Product margin:** per size (and per store when split): units delivered (incl. free cartons), net sales (after the coupon share, without GST; manual refunds are order-level and not spread over products), cost, profit and margin % on the lines with a cost, plus the units without a cost; lowest margin first.
+- **Who:** permission `reports.view_profit` (Super Admin and superusers only). ⚠ PM defaults to confirm: gateway fee without its GST (input tax credit assumed); AUDIT_ADJUSTMENT rows are snapshotted but not counted as stock loss.

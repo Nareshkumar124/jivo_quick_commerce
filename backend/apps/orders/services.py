@@ -36,6 +36,7 @@ from apps.accounts.services import contact
 from apps.cart import services as cart_services
 from apps.cart.choices import PaymentUnavailableReason
 from apps.cart.models import Cart, CartItem, empty_instructions
+from apps.catalog.costs import snapshot_unit_costs
 from apps.cms.models import AppConfig
 from apps.core.errors import ErrorCode
 from apps.core.exceptions import ApiError
@@ -55,6 +56,7 @@ from apps.orders.choices import (
 )
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
 from apps.orders.serializers import ORDER_ADDRESS_FIELDS
+from apps.payments import fees
 from apps.payments.gateways import PaymentGatewayError, get_gateway, to_paise
 from apps.payments.models import Payment, PaymentAttemptStatus
 from apps.payments.refunds import (
@@ -550,9 +552,7 @@ def _place(
     # Lock 3: stock rows, variant-id order. The free cartons are re-checked on the locked stock
     # (ADR 0002: a free carton never blocks an order).
     free_lines = _free_lines_on_locked_stock(order, store.pk, state)
-    OrderItem.objects.bulk_create(
-        [*_order_items(order, state.lines), *_free_order_items(order, free_lines)]
-    )
+    _create_items(order, state.lines, free_lines, now)
     inventory.reserve(  # paid + free units together, one reservation per variant
         order,
         store.pk,
@@ -563,6 +563,14 @@ def _place(
         _clear_ordered_lines(cart, order)
         events.emit(events.PLACED, order.pk)
     return order, True
+
+
+def _create_items(order: Order, paid_lines, free_lines, now) -> list[OrderItem]:
+    """The order lines (price snapshots), each with its cost snapshot (ADR 0005, 08 §10: the
+    variant's cost at placement, paid lines and free cartons alike; None = cost missing)."""
+    items = [*_order_items(order, paid_lines), *_free_order_items(order, free_lines)]
+    snapshot_unit_costs(items, now)
+    return OrderItem.objects.bulk_create(items)
 
 
 def _free_lines_on_locked_stock(order: Order, store_id: int, state) -> list:
@@ -742,7 +750,9 @@ def _record_capture(payment: Payment, payment_id: str, *, method: str, raw, amou
         payment.amount = amount
     if raw:
         payment.raw = {**(payment.raw or {}), **raw}
+    fees.apply_fee(payment, raw)  # ADR 0005: Razorpay's fee/tax from the payment entity
     payment.save()
+    fees.queue_fee_lookup(payment)  # verify: no entity in hand, ask the gateway after commit
 
 
 @dataclass(frozen=True, slots=True)
@@ -772,6 +782,8 @@ def capture_payment(
         order = _locked_order(order_id)  # Lock 1: order
         payment, already = _capture_row(order, gateway_order_id, payment_id)
         if already:
+            # ADR 0005: the webhook after a verify still brings Razorpay's fee.
+            fees.store_fee(payment.pk, raw)
             return CaptureResult(order, "already")
         amount = Decimal(amount_paise) / 100 if amount_paise is not None else None
         if amount_paise is not None and amount_paise != to_paise(order.grand_total):
@@ -1642,9 +1654,7 @@ def _place_staff(
     )
     # Stock rows in variant-id order; the volume-offer cartons re-checked on the locked stock.
     free_lines = _free_lines_on_locked_stock(order, area.pk, state)
-    OrderItem.objects.bulk_create(
-        [*_order_items(order, state.lines), *_free_order_items(order, free_lines)]
-    )
+    _create_items(order, state.lines, free_lines, now)
     inventory.reserve(order, area.pk, reservation_lines(state.lines, free_lines))
     audit.record(
         by,

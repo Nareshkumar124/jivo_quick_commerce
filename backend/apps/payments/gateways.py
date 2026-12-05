@@ -189,6 +189,10 @@ class PaymentGateway(ABC):
         failing an order, in case a capture webhook was missed (08 §4 rule 3)."""
 
     @abstractmethod
+    def fetch_payment(self, payment_id: str) -> GatewayPayment:
+        """One payment as the gateway reports it now (ADR 0005: its `fee`/`tax` in `raw`)."""
+
+    @abstractmethod
     def refund(
         self, *, payment_id: str, amount_paise: int, notes: dict, receipt: str
     ) -> GatewayRefund:
@@ -318,6 +322,17 @@ class RazorpayGateway(PaymentGateway):
             )
             for item in data.get("items", [])
         ]
+
+    def fetch_payment(self, payment_id: str) -> GatewayPayment:
+        item = self._call("GET", f"/payments/{urllib.parse.quote(payment_id)}")
+        return GatewayPayment(
+            id=item["id"],
+            order_id=item.get("order_id") or "",
+            amount_paise=item["amount"],
+            status=item["status"],
+            method=item.get("method") or "",
+            raw=item,
+        )
 
     def refund(
         self, *, payment_id: str, amount_paise: int, notes: dict, receipt: str
@@ -511,6 +526,23 @@ class FakeRazorpayGateway(PaymentGateway):
                 gateway_order_id=qr_id, status=PaymentAttemptStatus.CAPTURED
             ).exclude(gateway_payment_id=None)
         ]
+
+    def fetch_payment(self, payment_id: str) -> GatewayPayment:
+        """The payment the server recorded (the fake has no payment service and charges no
+        fee, so `raw` never has one)."""
+        from apps.payments.models import Payment
+
+        self._check_up()
+        payment = Payment.objects.filter(gateway_payment_id=payment_id).first()
+        if payment is None:
+            raise PaymentGatewayRejected(f"Fake payment {payment_id} not found", status=400)
+        return GatewayPayment(
+            id=payment_id,
+            order_id=payment.gateway_order_id,
+            amount_paise=to_paise(payment.amount),
+            status="captured" if payment.status == "CAPTURED" else payment.status.lower(),
+            method=payment.method,
+        )
 
     def refund(
         self, *, payment_id: str, amount_paise: int, notes: dict, receipt: str
