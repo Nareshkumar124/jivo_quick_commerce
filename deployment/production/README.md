@@ -241,6 +241,24 @@ Restyled staff two-step sign-in pages (`templates/ops/mfa/*`, `static/ops/css/op
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:c6e24fb && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo c6e24fb > DEPLOYED_SHA` (no schema change; no DB restore needed; the old static files are still in place).
 
+### 2026-12-04 staff account `sunnyji@gmail.com` (owner request)
+
+Dump before: `backups/pre-staff-sunnyji.dump` (600, checked with `pg_restore -l`: 105 table-data entries). In the web shell (`02501f3`, one transaction, existing manager and `grant_store_access`): user id 16, email `sunnyji@gmail.com`, phone `+919487600996` (random, checked unused), name `Sunnyji`, active, staff, not superuser, password set with `set_password` (given to the owner directly; not stored here). Group `Store Staff`; store access `JIVOMP01` (Jivo Wellness Pvt. Ltd., the only store). Extra user-level permissions (kept by role sync): `inventory.adjust_stock`, `inventory.toggle_availability`; `catalog.add/change/view` for `product`, `productvariant`, `productimage`; `catalog.view_category`. No `catalog.manage_prices`, no delete permission. Two-step sign-in: not needed (Store Staff is not in `BASE_MFA_ROLES`), so no setup was allowed. Checked in a rolled-back transaction: `/admin/`, `/admin/catalog/product/add/` (new variant rows take MRP and selling price), `/admin/inventory/storeinventory/` and `.../inward/` all 200. Saved prices and store price overrides stay locked without `manage_prices` (ADR 0004). `https://quick.jivo.in/admin/login/` 200. Staging, other sites, nginx, code and images not touched.
+
+**Undo:** in the web shell, `User.objects.filter(email="sunnyji@gmail.com").update(is_active=False)` (or delete user 16); or restore `backups/pre-staff-sunnyji.dump` with `pg_restore --clean` (also drops anything saved after it).
+
+### 2026-12-05 update 11: code `046e523` (owner approved: "going live now")
+
+Staff-created orders and store sales (manual orders), owner profit and loss with cost prices. **Migrations (all additive):** `catalog.0008_variantcost`, `inventory.0004_stockmovement_unit_cost`, `orders.0007_manual_orders`, `orders.0008_orderitem_unit_cost`, `payments.0005_payment_gateway_fee`, `reports.0003_view_profit_permission` (new columns have defaults or are nullable, so the two new check constraints hold for every existing row). No env change, no nginx or compose change. Staging (`jqc`) was updated and checked first (docs/deployment.md §14). Other sites checked before/after (names rebuilt from the current `nginx -T`, 27 names: `/srv/jqc/logs/server_names-046e523.txt`; `logs/sites-before-046e523.txt`, `logs/sites-after-046e523.txt`): identical status codes, `nginx -T` md5 unchanged (`3619c5c4…`), nginx untouched.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:046e523` built from pushed `main` (`git -c core.autocrlf=false archive`; source `src/046e523/`, log `logs/build-046e523.log`; static manifest present). The first two build tries failed on a short DNS/IPv6 outage reaching Docker Hub (`docker/dockerfile:1.7` lookup); the third built cleanly. Pre-deploy dump `backups/pre-046e523.dump` (+ `.sha256`, 600, checked with `pg_restore -l`: 105 table-data entries). `migrate --plan`: only the six migrations above. `release` (`logs/release-046e523.log`): `check --deploy` no issues, all six OK. Static copied additively. beat stopped, then web/worker/worker-slow/beat up on the new image (one beat). `compose/DEPLOYED_SHA` = `046e523`. |
+| Roles | post_migrate role sync ran: `orders.create_staff_order` → Super Admin, Ops / Dispatch, Store Manager; `reports.view_profit` and `catalog.view/change_variantcost` → Super Admin only; no direct user grants. |
+| Verify | All 7 `jqcprod` containers up, web healthy; `https://quick.jivo.in/health/ready` 200 (`database`/`redis` ok); `/admin/login/` 200; `/ops/` 302 to the login page (200); `GET /api/v1/config/app/` 200; Celery ping 2 nodes OK; no errors in the web log. Old images `02501f3`, `c6e24fb`, `2d01b81`, `48a9520`, `01e0016`, `1c7724d`, `2ff583f`, `1178306`, `a231672`, `ff30e9c`, `f1cb51e`, `56b778d` kept. |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:02501f3 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 02501f3 > DEPLOYED_SHA` (the migrations only add a table, nullable/defaulted columns and permissions, so the old code runs on the new schema; no DB restore needed. To undo the schema too, restore `backups/pre-046e523.dump` with `pg_restore --clean`, which also drops anything saved after it).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -249,14 +267,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:02501f3 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:046e523 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523
 sudo rm -rf /srv/jqc-prod
 ```
 
