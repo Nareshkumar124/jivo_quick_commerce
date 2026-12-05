@@ -40,6 +40,8 @@ NUMERIC = re.compile(r"^-?\d+(\.\d+)?$")
 # Column headings: the service's snake_case keys, humanised; acronyms kept upper case.
 ACRONYMS = {"gmv": "GMV", "aov": "AOV", "sku": "SKU", "hsn": "HSN", "gst": "GST", "cod": "COD"}
 ACRONYMS |= {"cgst": "CGST", "sgst": "SGST", "igst": "IGST", "id": "ID", "otp": "OTP"}
+# Profit reports (ADR 0005; owners only, listed by `available_reports` like every report).
+ACRONYMS |= {"cogs": "COGS", "pct": "%"}
 # Sales summary definitions (backend registry doc, docs/05 §4, DL-65), shown under the table.
 COLUMN_HELP = {
     "uncollected_cod": (

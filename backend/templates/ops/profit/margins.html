@@ -1,0 +1,13 @@
+{% extends "ops/base.html" %}
+
+{% block content %}
+    {# Product margins (ADR 0005, 08 §10 "Product margin", 05 §1.7). Owners only (reports.view_profit). Rows and their order (lowest margin first) are the service's. #}
+    {% include "ops/profit/_tabs.html" %}
+    <div class="mb-4 ops-sm-help" data-testid="margins-help">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">info</span>
+        <p>Per size, delivered orders, without GST, lowest margin first. Units include free cartons (they cost us but bring no sales). Sizes with no cost price come last, marked "cost missing".</p>
+    </div>
+    {% url 'ops:profit-margins' as action %}
+    {% include "ops/profit/_filters.html" with action=action %}
+    {% include "ops/profit/margins_results.html" %}
+{% endblock %}

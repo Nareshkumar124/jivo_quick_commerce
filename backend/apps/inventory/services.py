@@ -29,7 +29,9 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
+from apps.catalog.costs import cost_at, costs_at
 from apps.catalog.models import ProductVariant
 from apps.inventory.models import MovementType, StockMovement, StoreInventory, stock_write
 from apps.stores.models import DarkStore
@@ -80,6 +82,17 @@ def _check_manual(delta: int, movement_type: str, reason: str, *, bounded: bool 
         raise ValidationError({"reason": f"At most {MAX_REASON} characters."})
 
 
+# ADR 0005 (08 §10): movements whose cost is snapshotted (stock losses and audit corrections).
+COSTED_MOVEMENTS = frozenset({MovementType.DAMAGE, MovementType.AUDIT_ADJUSTMENT})
+
+
+def loss_cost(variant_id: int, movement_type: str):
+    """The variant's cost now for a DAMAGE / AUDIT_ADJUSTMENT row, else None (no lookup)."""
+    if movement_type not in COSTED_MOVEMENTS:
+        return None
+    return cost_at(variant_id, timezone.now())
+
+
 def _apply(inventory: StoreInventory, delta: int, movement_type: str, reason: str, actor):
     new_on_hand = inventory.on_hand + delta
     if new_on_hand < inventory.reserved:
@@ -104,6 +117,7 @@ def _apply(inventory: StoreInventory, delta: int, movement_type: str, reason: st
         reason=reason.strip(),
         created_by=actor if getattr(actor, "is_authenticated", False) else None,
         on_hand_after=new_on_hand,
+        unit_cost=loss_cost(inventory.variant_id, movement_type),
     )
     if inventory.available < inventory.low_stock_threshold:
         from apps.inventory.tasks import low_stock_alert
@@ -533,6 +547,8 @@ def receive_returned_units(order, returns: list[tuple[int, int, int]], actor=Non
     }
     reason = f"Order {order.order_number} returned"
     created_by = actor if getattr(actor, "is_authenticated", False) else None
+    # ADR 0005: the damaged units' costs, one lookup for every variant.
+    damaged_costs = costs_at((r[0] for r in returns if r[2]), timezone.now())
     for variant_id, good, damaged in returns:
         row = rows[variant_id]  # committed at T9, so the row exists
         for delta, kind in ((good + damaged, MovementType.RETURN), (-damaged, MovementType.DAMAGE)):
@@ -550,4 +566,5 @@ def receive_returned_units(order, returns: list[tuple[int, int, int]], actor=Non
                 created_by=created_by,
                 on_hand_after=row.on_hand,
                 order=order,
+                unit_cost=damaged_costs.get(variant_id) if kind == MovementType.DAMAGE else None,
             )

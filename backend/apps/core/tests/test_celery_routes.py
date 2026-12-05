@@ -33,6 +33,7 @@ URGENT = (
     "realtime.publish_notification_new",
     "payments.process_refund",
     "payments.sync_refund_status",
+    "payments.record_gateway_fee",
     "inventory.low_stock_alert",
     "referrals.reward_referral",
 )

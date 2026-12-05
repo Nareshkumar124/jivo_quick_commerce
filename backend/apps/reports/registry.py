@@ -781,3 +781,95 @@ REPORTS: dict[str, ReportSpec] = {
         ),
     ]
 }
+
+
+# --------------------------------------------------------------------------- profit (ADR 0005)
+# Owners only (`reports.view_profit`, Super Admin). Definitions: apps.reports.pnl, 08 §10.
+VIEW_PROFIT = "reports.view_profit"
+PNL_COLUMNS = (
+    "period",
+    "store",
+    "delivered_orders",
+    "gross_sales",
+    "discounts",
+    "refunds",
+    "net_sales",
+    "cogs",
+    "gross_profit",
+    "gross_margin_pct",
+    "customer_fees",
+    "rider_pay",
+    "gateway_fees",
+    "stock_losses",
+    "net_profit",
+    "missing_cost_lines",
+    "missing_cost_sales",
+    "missing_cost_damage_units",
+    "payments_missing_fee",
+)
+MARGIN_COLUMNS = (
+    "store",
+    "sku",
+    "product",
+    "variant",
+    "units",
+    "free_units",
+    "revenue",
+    "cost",
+    "profit",
+    "margin_pct",
+    "units_missing_cost",
+    "revenue_missing_cost",
+)
+
+
+def pnl_daily(query: ReportQuery) -> Iterator[tuple]:
+    from apps.reports.pnl import pnl_rows
+
+    return pnl_rows(query, "day")
+
+
+def pnl_monthly(query: ReportQuery) -> Iterator[tuple]:
+    from apps.reports.pnl import pnl_rows
+
+    return pnl_rows(query, "month")
+
+
+def product_margin(query: ReportQuery) -> Iterator[tuple]:
+    from apps.reports.pnl import margin_rows
+
+    return margin_rows(query)
+
+
+def _profit_specs() -> list[ReportSpec]:
+    return [
+        ReportSpec(
+            "pnl_summary",
+            "Profit & loss (daily)",
+            VIEW_PROFIT,
+            PNL_COLUMNS,
+            pnl_daily,
+            "Sales, cost of goods, gross and net profit per IST day and store, without GST "
+            "(delivered orders; lines without a cost are counted, not costed at 0).",
+        ),
+        ReportSpec(
+            "pnl_monthly",
+            "Profit & loss (monthly)",
+            VIEW_PROFIT,
+            PNL_COLUMNS,
+            pnl_monthly,
+            "The profit and loss per month and store, without GST.",
+        ),
+        ReportSpec(
+            "product_margin",
+            "Product margins",
+            VIEW_PROFIT,
+            MARGIN_COLUMNS,
+            product_margin,
+            "Units, sales, cost, profit and margin per size and store (delivered orders), "
+            "lowest margin first.",
+        ),
+    ]
+
+
+REPORTS.update({spec.key: spec for spec in _profit_specs()})

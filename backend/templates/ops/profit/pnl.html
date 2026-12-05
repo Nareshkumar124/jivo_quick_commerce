@@ -1,0 +1,13 @@
+{% extends "ops/base.html" %}
+
+{% block content %}
+    {# Profit & loss (ADR 0005, 08 §10, 05 §1.7). Owners only (reports.view_profit). Every number is the service's (apps.reports.pnl); nothing is added up here. #}
+    {% include "ops/profit/_tabs.html" %}
+    <div class="mb-4 ops-sm-help" data-testid="pnl-help">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">info</span>
+        <p>Delivered orders only, all amounts without GST, by IST day. Sales, cost of goods and customer fees count on the delivery day, rider pay on the day it was earned, gateway fees on the payment day and damage on the day it was recorded.</p>
+    </div>
+    {% url 'ops:profit' as action %}
+    {% include "ops/profit/_filters.html" with action=action show_period=1 %}
+    {% include "ops/profit/pnl_results.html" %}
+{% endblock %}

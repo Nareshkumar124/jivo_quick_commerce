@@ -52,6 +52,13 @@ Staff place an order for a customer at the counter or on the phone (08 §2.2, T2
 - **Place order:** confirm dialog; a one-time form token makes a double submit return the first order. Opens the order page; the order then goes Accept → Packing → Packed in the packing console.
 - **Complete order** (T15): on a **packed store sale** only, in the packing console (Packed queue) and on the order page. Confirm how the customer paid (Cash / UPI at the store); the order becomes Delivered and paid and its stock leaves the store. Store sales show a "Store sale / No rider" badge on the live board, the packing console and the order list, have no pickup code, and the printed slip says "Store sale". The slip shows the store's GSTIN next to its name when the store has one.
 
+### 1.7 Profit & loss [P8, 2026-12-05] (`/ops/profit/`)
+Owners only (ADR 0005): **Super Admin** and superusers. Every other role gets 403 on every page and button, no sidebar link (sidebar group "Profit"), no profit report in the report list, and no cost entry in the audit log. Three tabs; every number is the backend's (`apps.reports.pnl`, `apps.catalog.costs`, 08 §10), never computed in the page.
+- **Profit & loss** (`/ops/profit/`, `reports.view_profit`): date range (IST days, default this month), store (all or one), group by day / month / whole period, optional split by store. A formula table for the range (gross sales, discounts, refunds, net sales, sales with no cost price, cost of goods, gross profit and margin %, customer fees, rider pay, gateway fees, stock losses, net profit; all without GST), a bar chart of net sales and net profit per day or month (a loss in red), and a table per period (and store). Money as ₹ with 2 decimals, negative amounts in red. Plain warnings when data is missing: "N order lines have no cost price" (their sales are left out of gross profit, with a link to Cost prices), "N damaged units have no cost price", "N payments missing fee". Links to the CSV reports `pnl_summary`, `pnl_monthly`, `product_margin` (05 §4).
+- **Product margins** (`/ops/profit/margins/`, `reports.view_profit`): the same filters; per size (and store when split): units (free cartons shown), revenue, cost, profit, margin %, lowest margin first; sizes without any cost are marked "cost missing", sizes with some units missing a cost show how many.
+- **Cost prices** (`/ops/profit/costs/`, `catalog.view_variantcost`; changes `catalog.add_variantcost`): every size with its cost now and its selling price (with GST), searchable by product, size, SKU or SAP code; "cost missing" for sizes without one. **Change** opens a small form (cost in ₹ without GST, optional from-date, note) behind a confirm dialog (`set_variant_cost`; a new history row, old orders keep their snapshot). **History** per size (newest first, source, who, note). **Upload CSV** (`sku,unit_cost,effective_from`, at most 5000 rows, 1 MB): first a dry run with a row-by-row report (errors and warnings such as "cost not below the selling price"); nothing is saved until **Import** is confirmed, and any error saves nothing. **CSV template**: every active size with product and size names and an empty cost.
+- Admin: a read-only "Variant costs" list for owners (`/admin/catalog/variantcost/`); nothing can be added or changed there.
+
 ## 2. Django Admin modules
 
 | Module | Features | Phase |
@@ -108,6 +115,7 @@ Implemented with Django Groups + model permissions + **store scoping**. Store st
 | Store management: bottle prices (ADR 0004) | ✔ | | | | | | |
 | Store management: offers (ADR 0004) | ✔ | | | | | | |
 | Store management: delivery locations / pincodes (ADR 0004) | ✔ | | | | | | |
+| Profit & loss, product margins, cost prices and cost CSV upload (§1.7, ADR 0005; `reports.view_profit`, `catalog.*_variantcost`; cost entries in the audit log too) | ✔ | | | | | | |
 
 Refund limits and other thresholds are settings, not hard-coded.
 
@@ -155,6 +163,7 @@ All reports filter by date range and store, and export to CSV/Excel.
 | COD reconciliation | Collected vs deposited per rider/store/day |
 | Coupons | Redemptions, discount given, orders influenced |
 | Customers | New vs repeat, cohort retention (basic) |
+| Profit & loss (ADR 0005, owners only) | `pnl_summary` (day × store), `pnl_monthly` (month × store), `product_margin` (size × store): gross sales, discounts, refunds, net sales, COGS, gross profit and margin, customer fees, rider pay, gateway fees, stock losses, net profit, all without GST; missing costs and fees counted (08 §10) |
 
 ## 5. Panel non-functional notes
 - Responsive down to tablet width (packing console). The admin is desktop-first.

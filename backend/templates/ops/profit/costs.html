@@ -1,0 +1,75 @@
+{% extends "ops/base.html" %}
+{% load ops %}
+
+{% block content %}
+    {# Cost prices (ADR 0005 §1-§2, 05 §1.7). Owners only: catalog.view_variantcost; changes and upload also catalog.add_variantcost. Context: page (Paginator page of ProductVariant with product, label, current_cost), query, missing (active sizes without a cost), can_manage. #}
+    {% include "ops/profit/_tabs.html" %}
+    <div class="mb-4 ops-sm-help" data-testid="costs-help">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">info</span>
+        <p>What one unit of each size costs Jivo, without GST, the same for every store. A new cost is added to the history and applies to orders placed from its date; orders already placed keep their cost. Only owners see these prices.</p>
+    </div>
+
+    <div class="flex flex-wrap gap-2 items-center mb-4">
+        {% if can_manage %}<a class="ops-button" href="{% url 'ops:cost-import' %}" data-testid="cost-upload-link"><span class="material-symbols-outlined md-18" aria-hidden="true">upload_file</span> Upload CSV</a>{% endif %}
+        <a class="ops-button ops-button--secondary" href="{% url 'ops:cost-template' %}" data-testid="cost-template-link"><span class="material-symbols-outlined md-18" aria-hidden="true">download</span> CSV template</a>
+        {% if missing %}<span class="ops-sm-pill ops-tone-danger" data-testid="costs-missing-count">{{ missing }} active size{{ missing|pluralize }} without a cost</span>{% endif %}
+    </div>
+
+    <form id="cost-search" class="ops-table__filters" method="get" action="{% url 'ops:costs' %}" role="search"
+          hx-get="{% url 'ops:costs' %}" hx-target="#costs-region" hx-select="#costs-region" hx-swap="outerHTML" hx-push-url="true"
+          hx-trigger="input changed delay:400ms from:#cost-q, search from:#cost-q, submit">
+        <div class="ops-field">
+            <label class="block font-semibold mb-2 text-font-important-light dark:text-font-important-dark" for="cost-q">Search</label>
+            <input id="cost-q" type="search" name="q" value="{{ query }}" maxlength="60" placeholder="Product name, size, SKU or SAP code" autocomplete="off"
+                   class="bg-white border border-base-200 px-3 py-2 rounded-default w-full dark:bg-base-900 dark:border-base-700">
+        </div>
+        <noscript><button type="submit" class="ops-button ops-button--secondary">Search</button></noscript>
+    </form>
+
+    <div id="costs-region" hx-get="{{ request.get_full_path }}" hx-select="#costs-region" hx-swap="outerHTML" hx-trigger="ops:refresh from:body" data-testid="costs-table">
+        {% if page.object_list %}
+            <div class="border border-base-200 overflow-x-auto rounded-default dark:border-base-800">
+                <table class="border-separate border-spacing-none ops-dispatch-table w-full">
+                    <thead><tr class="bg-base-50 dark:bg-base-900">
+                        <th scope="col">Product</th><th scope="col">Size</th><th scope="col" class="text-right">Cost now</th><th scope="col" class="text-right">Selling price (with GST)</th><th scope="col">{% if can_manage %}Change cost{% else %}History{% endif %}</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for variant in page.object_list %}
+                            <tr data-testid="cost-row-{{ variant.pk }}">
+                                <td>{{ variant.product.name }}<span class="ops-sku">{{ variant.sku }}</span>{% if not variant.is_active %}<span class="ops-sm-pill">inactive</span>{% endif %}</td>
+                                <td>{{ variant.name }}</td>
+                                <td class="font-semibold ops-tabular text-right whitespace-nowrap" data-testid="cost-{{ variant.pk }}">{% if variant.current_cost is None %}<span class="ops-sm-pill ops-tone-danger">cost missing</span>{% else %}{{ variant.current_cost|inr }}{% endif %}</td>
+                                <td class="ops-tabular text-right whitespace-nowrap">{{ variant.selling_price|inr }}</td>
+                                <td>
+                                    <div x-data="{ open: false }" class="flex flex-col gap-2">
+                                        <div class="flex flex-wrap gap-3">
+                                            {% if can_manage %}<button type="button" class="ops-link-button underline" x-on:click="open = !open" x-bind:aria-expanded="open" data-testid="change-cost-{{ variant.pk }}">Change</button>{% endif %}
+                                            <a class="ops-link-button underline" href="{% url 'ops:cost-history' variant.pk %}">History</a>
+                                        </div>
+                                        {% if can_manage %}
+                                            <div x-show="open" x-cloak>
+                                                {% url 'ops:costs' as back %}
+                                                {% include "ops/profit/_cost_form.html" with back=back %}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if page.paginator.num_pages > 1 %}
+                <nav class="flex flex-wrap gap-2 items-center mt-3" aria-label="Pagination">
+                    <span class="mr-auto ops-text-secondary">{{ page.start_index }}&ndash;{{ page.end_index }} of {{ page.paginator.count }}</span>
+                    {% if page.has_previous %}<a class="ops-page" href="{% url 'ops:costs' %}{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
+                    {% if page.has_next %}<a class="ops-page" href="{% url 'ops:costs' %}{% querystring page=page.next_page_number %}">Next</a>{% endif %}
+                </nav>
+            {% endif %}
+        {% elif query %}
+            {% include "ops/components/empty_state.html" with title="No sizes match your search" message="Try another product name or SKU." icon="search_off" compact=1 %}
+        {% else %}
+            {% include "ops/components/empty_state.html" with title="No sizes yet" message="Products and sizes appear here once they are in the catalog." icon="inventory_2" compact=1 %}
+        {% endif %}
+    </div>
+{% endblock %}

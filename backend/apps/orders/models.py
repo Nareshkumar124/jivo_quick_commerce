@@ -271,6 +271,15 @@ class OrderItem(TimeStampedModel):
         choices=FreeSource.choices,
         help_text="Why the line is free (VOLUME_OFFER or REWARD); empty for a paid line.",
     )
+    # ADR 0005 (08 §10): the variant's cost (excl. GST) when the order was placed, paid and free
+    # lines alike; null = no cost then. Owners only: never in an API, serializer or other report.
+    unit_cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Cost of one unit (excl. GST) at placement. Empty: no cost was known.",
+    )
 
     class Meta:
         ordering = ["id"]

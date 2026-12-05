@@ -221,6 +221,16 @@ def refresh_for_rider(rider, task_id: int) -> None:
 # --------------------------------------------------------------------------- confirmation
 
 
+def _fee_fields(raw) -> dict:
+    """ADR 0005: Razorpay's fee/tax on the QR payment, when the entity has them."""
+    from apps.payments.fees import fee_from_entity
+
+    found = fee_from_entity(raw)
+    if found is None:
+        return {}
+    return {"gateway_fee": found[0], "gateway_fee_tax": found[1]}
+
+
 def record_credit(
     gateway_qr_id: str,
     *,
@@ -263,6 +273,7 @@ def record_credit(
             method=(method or "upi")[:20],
             raw=raw or {},
             captured_at=now,
+            **_fee_fields(raw),
         )
         # BUG-0025: a PENDING QR past `expires_at` is EXPIRED (as `display_status` shows the
         # rider), even when nobody asked for a new one: a late credit on it is refunded.

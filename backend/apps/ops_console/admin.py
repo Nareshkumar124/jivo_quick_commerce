@@ -5,7 +5,8 @@
    `core.view_auditlog` (Super Admin, Finance). Entries hold ids, statuses, amounts and reason
    codes only (no personal data by contract). The panel shows the actor as a staff name (a
    non-staff actor as "Customer 42"), never the IP address, and searches by record id only.
-   Registered only once the model is on this branch.
+   Registered only once the model is on this branch. Cost price entries (ADR 0005:
+   `catalog.cost_*`) are shown only to owners (`catalog.view_variantcost`).
 2. **Admin history** (Django's `LogEntry`): every admin add / change / delete plus what the
    services still record there (customer block / unblock and COD block, store pause / resume).
    Capability `audit_log`. Entries about people are masked for roles without full PII access:
@@ -28,6 +29,7 @@ from django.utils.html import format_html
 from unfold.admin import ModelAdmin
 from unfold.decorators import display
 
+from apps.catalog.costs import can_view_costs
 from apps.ops_console import capabilities
 from apps.ops_console.params import parse_ascii_id
 from apps.ops_console.pii import can_view_full_phone
@@ -43,6 +45,8 @@ PERSON_MODELS = frozenset(
     {("accounts", "user"), ("accounts", "customer"), ("stores", "staffstoreaccess")}
 )
 AUDIT_VIEW = "core.view_auditlog"
+COST_ACTIONS = "catalog.cost_"
+COST_OBJECT = "catalog.variantcost"
 
 
 class ReadOnlyModelAdmin(ModelAdmin):
@@ -238,6 +242,16 @@ class AuditLogAdmin(ReadOnlyModelAdmin):
     def _allowed(self, request) -> bool:
         user = request.user
         return bool(user.is_active and user.is_staff and user.has_perm(AUDIT_VIEW))
+
+    def get_queryset(self, request):
+        # ADR 0005: cost price entries (`catalog.cost_set` / `catalog.cost_import`, with the
+        # amounts) are for owners only, not for every audit log reader (Finance).
+        queryset = super().get_queryset(request)
+        if not can_view_costs(request.user):
+            queryset = queryset.exclude(action__startswith=COST_ACTIONS).exclude(
+                object_type=COST_OBJECT
+            )
+        return queryset
 
     def has_module_permission(self, request) -> bool:
         return self._allowed(request)

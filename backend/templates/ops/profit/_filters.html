@@ -1,0 +1,15 @@
+{# P&L filters. Params: form (PnlFilterForm), action (URL), show_period (bool). HTMX swaps #profit-region only. #}
+<form id="profit-filters" class="flex flex-wrap gap-3 items-end mb-4" method="get" action="{{ action }}"
+      hx-get="{{ action }}" hx-target="#profit-region" hx-swap="outerHTML" hx-trigger="change" hx-push-url="true" hx-indicator="#profit-loading"
+      data-testid="profit-filters">
+    {% include "ops/components/form_field.html" with field=form.date_from %}
+    {% include "ops/components/form_field.html" with field=form.date_to %}
+    {% include "ops/components/form_field.html" with field=form.store %}
+    {% if show_period %}{% include "ops/components/form_field.html" with field=form.period %}{% endif %}
+    <div class="flex gap-2 items-center ops-field pb-2">
+        {{ form.by_store }}
+        <label for="{{ form.by_store.id_for_label }}" class="font-semibold text-xs">{{ form.by_store.label }}</label>
+    </div>
+    <noscript><button type="submit" class="ops-button ops-button--secondary">Apply</button></noscript>
+    {% include "ops/components/loading.html" with id="profit-loading" label="Updating" %}
+</form>

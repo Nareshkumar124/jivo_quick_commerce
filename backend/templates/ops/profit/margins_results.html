@@ -1,0 +1,55 @@
+{% load ops %}
+{# Margins results region. Context: filter_error, margins (page of ProductMarginRow), by_store, missing (rows with units missing a cost). #}
+<div id="profit-region" data-testid="margins-results">
+    {% if filter_error %}
+        {% include "ops/components/error_state.html" with title="Check the filters" message=filter_error %}
+    {% elif margins is not None %}
+        {% if missing %}
+            <div class="mb-3 ops-consequence" role="status" data-testid="margins-warning">
+                <span class="material-symbols-outlined md-18" aria-hidden="true">warning</span>
+                <p>{{ missing }} row{{ missing|pluralize }} sold without a cost price for some or all units. <a class="underline" href="{% url 'ops:costs' %}">Enter cost prices</a></p>
+            </div>
+        {% endif %}
+        {% if margins.object_list %}
+            <div class="border border-base-200 overflow-x-auto rounded-default dark:border-base-800">
+                <table class="border-separate border-spacing-none ops-dispatch-table w-full">
+                    <thead><tr class="bg-base-50 dark:bg-base-900">
+                        <th scope="col">Size</th>
+                        {% if by_store %}<th scope="col">Store</th>{% endif %}
+                        <th scope="col" class="text-right">Units</th>
+                        <th scope="col" class="text-right">Revenue</th>
+                        <th scope="col" class="text-right">Cost</th>
+                        <th scope="col" class="text-right">Profit</th>
+                        <th scope="col" class="text-right">Margin</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for row in margins.object_list %}
+                            <tr data-testid="margin-row-{{ row.variant_id }}{% if row.store %}-{{ row.store }}{% endif %}">
+                                <td>{{ row.product }} {{ row.variant }}<span class="ops-sku">{{ row.sku }}</span></td>
+                                {% if by_store %}<td>{{ row.store }}</td>{% endif %}
+                                <td class="ops-tabular text-right">{{ row.units }}{% if row.free_units %}<span class="ops-sku">{{ row.free_units }} free</span>{% endif %}</td>
+                                <td class="ops-tabular text-right whitespace-nowrap">{{ row.revenue|inr }}</td>
+                                {% if row.profit is None %}
+                                    <td class="text-right" colspan="3"><span class="ops-sm-pill ops-tone-danger" data-testid="cost-missing">cost missing</span></td>
+                                {% else %}
+                                    <td class="ops-tabular text-right whitespace-nowrap">{{ row.cost|inr }}{% if row.units_missing_cost %}<span class="ops-sku ops-tone-danger" data-testid="cost-partly-missing">{{ row.units_missing_cost }} unit{{ row.units_missing_cost|pluralize }}: cost missing</span>{% endif %}</td>
+                                    <td class="ops-tabular text-right whitespace-nowrap">{{ row.profit|signed_inr }}</td>
+                                    <td class="font-semibold ops-tabular text-right whitespace-nowrap">{{ row.margin_pct|pct }}</td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if margins.paginator.num_pages > 1 %}
+                <nav class="flex flex-wrap gap-2 items-center mt-3" aria-label="Pagination">
+                    <span class="mr-auto ops-text-secondary">{{ margins.start_index }}&ndash;{{ margins.end_index }} of {{ margins.paginator.count }}</span>
+                    {% if margins.has_previous %}<a class="ops-page" href="{% url 'ops:profit-margins' %}{% querystring page=margins.previous_page_number %}">Previous</a>{% endif %}
+                    {% if margins.has_next %}<a class="ops-page" href="{% url 'ops:profit-margins' %}{% querystring page=margins.next_page_number %}">Next</a>{% endif %}
+                </nav>
+            {% endif %}
+        {% else %}
+            {% include "ops/components/empty_state.html" with title="No sizes sold in this period" message="Try a longer period or another store." icon="query_stats" compact=1 %}
+        {% endif %}
+    {% endif %}
+</div>

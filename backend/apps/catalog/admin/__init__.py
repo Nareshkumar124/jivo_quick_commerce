@@ -620,3 +620,6 @@ class TrendingSearchAdmin(ModelAdmin):
     list_filter = ("is_active",)
     search_fields = ("term",)
     ordering = ("sort_order", "term")
+
+
+from apps.catalog.admin import costs as _costs  # noqa: E402, F401  (VariantCost, owners only)

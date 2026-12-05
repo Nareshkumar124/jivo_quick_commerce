@@ -1,0 +1,26 @@
+{# New cost for one size (catalog.costs.set_variant_cost), behind the confirm dialog. Params: variant (with .label), back (URL the plain POST returns to), testid_suffix. #}
+<form class="flex flex-wrap gap-2 items-end" method="post" action="{% url 'ops:cost-set' variant.pk %}"
+      hx-post="{% url 'ops:cost-set' variant.pk %}" hx-swap="none"
+      hx-confirm="Save this cost for {{ variant.label }}? It is added to the cost history; orders already placed keep their cost."
+      data-confirm-title="Save the cost?" data-confirm-label="Save cost"
+      data-testid="cost-form-{{ variant.pk }}">
+    {% csrf_token %}
+    <input type="hidden" name="back" value="{{ back }}">
+    <div class="ops-field">
+        <label class="block font-semibold mb-1 text-xs" for="cost-{{ variant.pk }}">Cost (₹, no GST)</label>
+        <span class="ops-sm-inline"><span class="ops-sm-rupee" aria-hidden="true">₹</span>
+        <input id="cost-{{ variant.pk }}" name="unit_cost" required inputmode="decimal" maxlength="16" autocomplete="off"
+               class="bg-white border border-base-200 ops-sm-price ops-tabular px-3 py-2 rounded-default dark:bg-base-900 dark:border-base-700"></span>
+    </div>
+    <div class="ops-field">
+        <label class="block font-semibold mb-1 text-xs" for="cost-from-{{ variant.pk }}">From date <span class="ops-text-subtle">(empty = now)</span></label>
+        <input id="cost-from-{{ variant.pk }}" name="effective_from" type="date"
+               class="bg-white border border-base-200 px-3 py-2 rounded-default dark:bg-base-900 dark:border-base-700">
+    </div>
+    <div class="ops-field">
+        <label class="block font-semibold mb-1 text-xs" for="cost-note-{{ variant.pk }}">Note</label>
+        <input id="cost-note-{{ variant.pk }}" name="note" maxlength="200" autocomplete="off"
+               class="bg-white border border-base-200 px-3 py-2 rounded-default dark:bg-base-900 dark:border-base-700">
+    </div>
+    <button type="submit" class="ops-button ops-button--secondary" data-testid="save-cost-{{ variant.pk }}">Save</button>
+</form>

@@ -203,6 +203,15 @@ class StockMovement(models.Model):
         related_name="stock_movements",
         help_text="The order behind a SALE or RETURN (Phase 3+).",
     )
+    # ADR 0005 (08 §10): the variant's cost (excl. GST) when a DAMAGE or AUDIT_ADJUSTMENT row was
+    # written (stock losses). Null otherwise. Owners only.
+    unit_cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Cost of one unit (excl. GST) then (damage and audit rows).",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = StockMovementQuerySet.as_manager()

@@ -58,3 +58,30 @@ def sla_badge(timer, now=None) -> dict:
         "text": sla.time_text(timer, now),
         "aria": sla.aria_text(timer, now),
     }
+
+
+@register.filter
+def signed_inr(value) -> str:
+    """`{{ row.net_profit|signed_inr }}`: like `inr`, a negative amount in red (display only)."""
+    from decimal import Decimal, InvalidOperation
+
+    from django.utils.html import format_html
+
+    from apps.ops_console.money import inr as format_inr
+
+    text = format_inr(value)
+    try:
+        negative = value is not None and value != "" and Decimal(value) < 0
+    except (InvalidOperation, TypeError, ValueError):
+        negative = False
+    if negative:
+        return format_html('<span class="ops-tone-danger" data-negative="1">{}</span>', text)
+    return text
+
+
+@register.filter
+def pct(value) -> str:
+    """`{{ row.gross_margin_pct|pct }}`: "12.50%", or "-" when the service gives none."""
+    if value is None or value == "":
+        return "-"
+    return f"{value}%"

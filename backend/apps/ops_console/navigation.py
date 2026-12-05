@@ -436,6 +436,34 @@ MODULES: tuple[NavSection, ...] = (
             ),
         ),
     ),
+    # ADR 0005: owners only (`reports.view_profit` and the `catalog.VariantCost` permissions are
+    # given only to the Super Admin group).
+    NavSection(
+        "Profit",
+        (
+            NavItem(
+                "Profit & loss",
+                "account_balance",
+                "ops:profit",
+                ("reports.view_profit",),
+                surface=OPS,
+            ),
+            NavItem(
+                "Product margins",
+                "percent",
+                "ops:profit-margins",
+                ("reports.view_profit",),
+                surface=OPS,
+            ),
+            NavItem(
+                "Cost prices",
+                "price_change",
+                "ops:costs",
+                ("catalog.view_variantcost",),
+                surface=OPS,
+            ),
+        ),
+    ),
     NavSection(
         "Admin settings",
         (

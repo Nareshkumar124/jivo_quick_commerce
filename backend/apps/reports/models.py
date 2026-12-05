@@ -42,6 +42,8 @@ class ReportExport(models.Model):
             ("view_reports", "Can view sales, order and operations reports and the dashboard"),
             ("view_catalog_reports", "Can view product sales and inventory reports"),
             ("view_finance_reports", "Can view GST and rider earnings / payout reports"),
+            # ADR 0005: owners only (Super Admin). Never given to another role.
+            ("view_profit", "Can view profit and loss, product margins and cost prices"),
         ]
 
     def __str__(self) -> str:

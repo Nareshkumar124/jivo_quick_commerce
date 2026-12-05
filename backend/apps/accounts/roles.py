@@ -283,3 +283,16 @@ def sync_roles(**kwargs) -> list[Group]:
 ORDER_STAFF_CREATE = "orders.create_staff_order"
 for _role in (OPS, STORE_MANAGER):
     ROLE_PERMISSIONS[_role] = [*ROLE_PERMISSIONS[_role], ORDER_STAFF_CREATE]
+
+# Profit and loss (ADR 0005, user decision 2026-12-05): only owners see cost prices, gateway fees
+# in the P&L and profit. `reports.view_profit` and the `catalog.VariantCost` model permissions
+# reach Super Admin through SUPER_ADMIN_APPS ("reports", "catalog") and superusers through
+# is_superuser. They must never be added to another role (accounts/tests/test_profit_roles).
+PROFIT_VIEW = "reports.view_profit"
+COST_PERMISSIONS = (
+    PROFIT_VIEW,
+    "catalog.view_variantcost",
+    "catalog.add_variantcost",
+    "catalog.change_variantcost",
+    "catalog.delete_variantcost",
+)

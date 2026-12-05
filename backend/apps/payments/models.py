@@ -10,7 +10,7 @@
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 from apps.core.models import TimeStampedModel
 
@@ -52,6 +52,22 @@ class Payment(TimeStampedModel):
         help_text="When `raw` lost its personal data (PAYMENT_PAYLOAD_RETENTION_DAYS, DL-60).",
     )
     captured_at = models.DateTimeField(null=True, blank=True)
+    # ADR 0005 (08 §10): what Razorpay kept on this capture, from the payment entity. `fee`
+    # includes GST; `tax` is its GST part. Null: COD, the fake gateway, or not known (yet).
+    gateway_fee = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Razorpay fee on this payment (incl. GST).",
+    )
+    gateway_fee_tax = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="The GST part of the Razorpay fee.",
+    )
     idempotency_key = models.CharField(
         max_length=64, blank=True, help_text="The retry-payment Idempotency-Key, if any."
     )
@@ -74,6 +90,17 @@ class Payment(TimeStampedModel):
                 name="payment_order_idempotency_key_unique",
             ),
             models.CheckConstraint(condition=Q(amount__gt=0), name="payment_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(gateway_fee__isnull=True)
+                | (
+                    Q(gateway_fee__gte=0)
+                    & (
+                        Q(gateway_fee_tax__isnull=True)
+                        | (Q(gateway_fee_tax__gte=0) & Q(gateway_fee_tax__lte=F("gateway_fee")))
+                    )
+                ),
+                name="payment_gateway_fee_valid",
+            ),
         ]
         indexes = [models.Index(fields=["order", "-created_at"], name="payment_order_idx")]
 

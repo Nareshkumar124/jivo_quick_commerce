@@ -414,3 +414,14 @@
 #new-order-hits-loading.htmx-request { display: inline-flex; }
 .ops-store-sale { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 6px; border: 1px solid var(--color-base-200); }
 .ops-store-sale__modes { display: flex; flex-wrap: wrap; gap: 16px; }
+
+/* ------------------------------------------------------------------ profit & loss (05 §1.7) */
+.ops-pnl-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); align-items: start; }
+@media (max-width: 1023.98px) { .ops-pnl-grid { grid-template-columns: minmax(0, 1fr); } }
+.ops-pnl-formula th, .ops-pnl-formula td { padding: 6px 12px; text-align: left; font-weight: 400; }
+.ops-pnl-formula td.text-right { text-align: right; }
+.ops-pnl-sign { width: 1.5rem; color: var(--ops-color-text-secondary); text-align: center !important; }
+.ops-pnl-total th, .ops-pnl-total td { font-weight: 600; border-top: 1px solid var(--color-base-200); }
+.dark .ops-pnl-total th, .dark .ops-pnl-total td { border-top-color: var(--color-base-800); }
+.ops-pnl-final th, .ops-pnl-final td { font-size: 1rem; border-top-width: 2px; }
+.ops-pnl-warn th, .ops-pnl-warn td { color: var(--ops-tone-warning-text); }

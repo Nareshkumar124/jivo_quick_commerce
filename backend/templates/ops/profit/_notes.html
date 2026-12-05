@@ -1,0 +1,12 @@
+{% load ops %}
+{# Missing-data notes (08 §10 "Missing data is shown, never hidden"). Param: notes (profit.warnings). #}
+{% for note in notes %}
+    <div class="mb-3 ops-consequence" role="status" data-testid="pnl-warning-{{ note.key }}">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">warning</span>
+        <div>
+            <p class="font-semibold">{{ note.text }}</p>
+            <p>{{ note.detail }}{% if note.amount %} Left out: {{ note.amount|inr }}.{% endif %}
+                {% if note.costs_link %}<a class="underline" href="{% url 'ops:costs' %}">Enter cost prices</a>{% endif %}</p>
+        </div>
+    </div>
+{% endfor %}
