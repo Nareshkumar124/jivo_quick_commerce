@@ -480,7 +480,7 @@ def test_cost_change_without_htmx_redirects_back(client, books):
 
 @pytest.mark.parametrize(
     ("value", "message"),
-    [("-5", "above 0"), ("abc", "as a number"), ("1.234", "at most 2 decimals")],
+    [("0", "above 0"), ("abc", "as a number"), ("1.234", "at most 2 decimals")],
 )
 def test_bad_cost_is_refused_with_the_service_message(client, books, value, message):
     login_as(client, roles.SUPER_ADMIN)
@@ -667,3 +667,54 @@ def test_variant_cost_admin_owners_only_and_read_only(client, principal, leak_da
             reverse("admin:catalog_variantcost_change", args=[row.pk]), {"unit_cost": "1"}
         )
         assert response.status_code == 403
+
+
+# --------------------------------------------------------------------------- CSRF, query counts
+
+
+def test_cost_changes_need_the_csrf_token(books):
+    from django.test import Client
+
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(make_principal(roles.SUPER_ADMIN))
+    oil = books["oil"]
+    before = VariantCost.objects.count()
+    content = f"sku,unit_cost\n{oil.sku},1.00\n"
+    responses = [
+        client.post(reverse("ops:cost-set", args=[oil.pk]), {"unit_cost": "1.00"}, **HX),
+        client.post(reverse("ops:cost-set", args=[oil.pk]), {"unit_cost": "1.00"}),
+        client.post(reverse("ops:cost-import"), {"step": "preview", "file": upload(content)}),
+        client.post(reverse("ops:cost-import"), {"step": "confirm", "content": content}),
+    ]
+    assert [response.status_code for response in responses] == [403] * 4
+    assert VariantCost.objects.count() == before
+
+
+def more_orders(books, count: int) -> None:
+    for index in range(count):
+        order = delivered(books["store"], at(DAY1 if index % 2 else DAY2, 14), "315.00")
+        line(order, books["oil"], 1, "210.00", cost="100.00")
+        line(order, books["chia"], 1, "105.00")
+        pay(order, at(DAY1, 13), fee="5.90", tax="0.90")
+
+
+@pytest.mark.parametrize(
+    ("url_name", "params"),
+    [
+        ("ops:profit", {**RANGE, "period": "day"}),
+        ("ops:profit", {**RANGE, "period": "month", "by_store": "on"}),
+        ("ops:profit-margins", {**RANGE, "by_store": "on"}),
+    ],
+)
+def test_profit_pages_query_count_does_not_grow_with_orders(client, books, url_name, params):
+    login_as(client, roles.SUPER_ADMIN)
+    more_orders(books, 3)
+    with CaptureQueriesContext(connection) as small:
+        assert client.get(reverse(url_name), params).status_code == 200
+    more_orders(books, 6)
+    with CaptureQueriesContext(connection) as big:
+        response = client.get(reverse(url_name), params)
+        assert response.status_code == 200
+    assert len(big) == len(small)
+    if url_name == "ops:profit":
+        assert response.context["report"].total.delivered_orders == 11

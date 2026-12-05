@@ -4,7 +4,8 @@ copied onto `Payment.gateway_fee` / `gateway_fee_tax` (rupees) by every capture 
 - `orders.services.capture_payment` (webhook entity, the expiry job's lookup), also when the
   verify call had already recorded the capture without them;
 - `delivery.services.cod_qr.record_credit` (COD UPI QR);
-- after a verify (no entity in hand): the best-effort `payments.record_gateway_fee` task.
+- after a verify (no entity in hand): the `payments.record_gateway_fee` task (a few short
+  retries while Razorpay has no fee yet).
 A fee once stored is never overwritten. Nothing here changes an amount, a status or a refund."""
 
 import logging

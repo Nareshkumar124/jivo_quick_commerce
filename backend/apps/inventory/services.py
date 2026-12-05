@@ -31,7 +31,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.catalog.costs import cost_at
+from apps.catalog.costs import cost_at, costs_at
 from apps.catalog.models import ProductVariant
 from apps.inventory.models import MovementType, StockMovement, StoreInventory, stock_write
 from apps.stores.models import DarkStore
@@ -547,6 +547,8 @@ def receive_returned_units(order, returns: list[tuple[int, int, int]], actor=Non
     }
     reason = f"Order {order.order_number} returned"
     created_by = actor if getattr(actor, "is_authenticated", False) else None
+    # ADR 0005: the damaged units' costs, one lookup for every variant.
+    damaged_costs = costs_at((r[0] for r in returns if r[2]), timezone.now())
     for variant_id, good, damaged in returns:
         row = rows[variant_id]  # committed at T9, so the row exists
         for delta, kind in ((good + damaged, MovementType.RETURN), (-damaged, MovementType.DAMAGE)):
@@ -564,5 +566,5 @@ def receive_returned_units(order, returns: list[tuple[int, int, int]], actor=Non
                 created_by=created_by,
                 on_hand_after=row.on_hand,
                 order=order,
-                unit_cost=loss_cost(variant_id, kind),
+                unit_cost=damaged_costs.get(variant_id) if kind == MovementType.DAMAGE else None,
             )

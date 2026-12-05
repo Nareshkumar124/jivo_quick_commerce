@@ -24,11 +24,12 @@ Every write is audited (`catalog.cost_set` / `catalog.cost_import`).
 
 import csv
 import io
+import re
 from bisect import bisect_right
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -43,6 +44,9 @@ MANAGE_COSTS = "catalog.add_variantcost"
 MAX_UNIT_COST = Decimal("1000000.00")
 MAX_IMPORT_ROWS = 5000
 MAX_NOTE = 200
+COST_PATTERN = re.compile(r"[0-9]+(\.[0-9]{1,2})?", re.ASCII)
+DECIMALS_PATTERN = re.compile(r"[0-9]+\.[0-9]{3,}", re.ASCII)
+DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
 MSG_NO_PERMISSION = "You do not have permission to see or change product costs."
 COLUMNS = ("sku", "unit_cost", "effective_from")
 
@@ -152,17 +156,16 @@ def _ist() -> ZoneInfo:
 
 
 def parse_unit_cost(value) -> Decimal:
-    """A cost in rupees: above 0, at most 2 decimals, at most MAX_UNIT_COST."""
-    try:
-        amount = Decimal(str(value).strip().replace(",", ""))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValidationError("Enter the cost as a number, e.g. 112.50.") from exc
-    if not amount.is_finite():
+    """A cost in rupees: plain ASCII digits with at most 2 decimals (thousands commas allowed;
+    no sign, exponent or non-ASCII digits), above 0, at most MAX_UNIT_COST."""
+    text = str(value).strip().replace(",", "")
+    if not COST_PATTERN.fullmatch(text):
+        if DECIMALS_PATTERN.fullmatch(text):
+            raise ValidationError("Use at most 2 decimals.")
         raise ValidationError("Enter the cost as a number, e.g. 112.50.")
+    amount = Decimal(text)
     if amount <= 0:
         raise ValidationError("The cost must be above 0.")
-    if amount.as_tuple().exponent < -2:
-        raise ValidationError("Use at most 2 decimals.")
     if amount > MAX_UNIT_COST:
         raise ValidationError(f"The cost must be at most {MAX_UNIT_COST}.")
     return amount.quantize(Decimal("0.01"))
@@ -180,6 +183,8 @@ def parse_effective_from(value) -> datetime | None:
     if not text:
         return None
     try:
+        if not DATE_PATTERN.fullmatch(text):
+            raise ValueError(text)
         day = date.fromisoformat(text)
     except ValueError as exc:
         raise ValidationError("Write the date as YYYY-MM-DD, e.g. 2026-12-01.") from exc
@@ -278,14 +283,19 @@ def _read_rows(content: bytes | str) -> list[dict]:
         except UnicodeDecodeError as exc:
             raise ValidationError("Save the file as CSV UTF-8.") from exc
     reader = csv.DictReader(io.StringIO(content.lstrip("﻿")))
-    header = [name.strip().lower() for name in (reader.fieldnames or [])]
-    if "sku" not in header or "unit_cost" not in header:
-        raise ValidationError(f"The first row must name the columns: {', '.join(COLUMNS)}.")
-    rows = []
-    for raw in reader:
-        row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items() if k}
-        if any(row.values()):
-            rows.append(row)
+    try:
+        header = [name.strip().lower() for name in (reader.fieldnames or [])]
+        if "sku" not in header or "unit_cost" not in header:
+            raise ValidationError(f"The first row must name the columns: {', '.join(COLUMNS)}.")
+        rows = []
+        for raw in reader:
+            row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw.items() if k}
+            if any(row.values()):
+                rows.append(row)
+    except csv.Error as exc:  # e.g. a field over the csv module's size limit, a stray NUL
+        raise ValidationError(
+            f"The file could not be read as CSV (line {reader.line_num})."
+        ) from exc
     return rows
 
 

@@ -139,6 +139,14 @@ class TestSetCost:
             ("NaN", "unit_cost"),
             ("10.555", "unit_cost"),
             ("2000000", "unit_cost"),
+            ("".join(map(chr, (0x661, 0x662, 0x660))), "unit_cost"),  # Arabic-Indic 120
+            ("".join(map(chr, (0xFF11, 0xFF12, 0xFF10))), "unit_cost"),  # fullwidth 120
+            ("1e2", "unit_cost"),
+            ("1E+2", "unit_cost"),
+            ("+5", "unit_cost"),
+            ("5.", "unit_cost"),
+            (".5", "unit_cost"),
+            ("Infinity", "unit_cost"),
         ],
     )
     def test_bad_cost(self, owner, value, field):
@@ -147,6 +155,22 @@ class TestSetCost:
             costs.set_variant_cost(owner, variant.pk, value)
         assert field in caught.value.message_dict
         assert not VariantCost.objects.exists()
+
+    def test_plain_amounts_are_accepted(self, owner):
+        """Review fix: ASCII digits, optional thousands commas, up to 2 decimals."""
+        variant = VariantFactory()
+        assert costs.parse_unit_cost(" 1,200.5 ") == D("1200.50")
+        assert costs.parse_unit_cost(D("125.00")) == D("125.00")
+        assert costs.parse_unit_cost(7) == D("7.00")
+        with pytest.raises(ValidationError, match="2 decimals"):
+            costs.parse_unit_cost("10.555")
+        assert costs.set_variant_cost(owner, variant.pk, "99").unit_cost == D("99.00")
+
+    @pytest.mark.parametrize("value", ["20261201", "2026-12-1", "2026-W49-1", "2026-12-01T00:00"])
+    def test_only_yyyy_mm_dd_dates(self, value):
+        """Review fix: compact and other ISO forms are refused."""
+        with pytest.raises(ValidationError, match="YYYY-MM-DD"):
+            costs.parse_effective_from(value)
 
     def test_bad_date_note_and_variant(self, owner):
         variant = VariantFactory()
@@ -271,6 +295,14 @@ class TestCsvImport:
         result = costs.import_costs_csv(owner, content)
         assert not result.ok
         assert message in result.error
+
+    def test_unreadable_csv_is_a_file_error(self, owner):
+        """Review fix: a field over the csv module's size limit is a file-level error (no 500)."""
+        content = "sku,unit_cost\n" + "A" * 200_000 + ",1\n"
+        result = costs.import_costs_csv(owner, content)
+        assert not result.ok
+        assert "could not be read as CSV" in result.error
+        assert not VariantCost.objects.exists()
 
     def test_too_many_rows(self, owner, monkeypatch):
         monkeypatch.setattr(costs, "MAX_IMPORT_ROWS", 2)

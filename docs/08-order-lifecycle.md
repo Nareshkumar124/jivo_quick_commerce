@@ -282,16 +282,16 @@ eta_minutes = store.avg_prep_minutes
 - Costs are the same for every store and exclude GST. Nothing here changes prices, bills, stock or payment rules.
 - Only when a snapshot is null does the P&L look the cost up in the history at the event time (placement for a line, the movement time for a loss), so a cost entered later with an earlier `effective_from` fills old gaps. A line with no cost either way is **left out of the margin** and counted (`missing_cost_lines`), never valued at 0.
 
-**Gateway fee.** `Payment.gateway_fee` / `gateway_fee_tax` come from Razorpay's captured payment entity (`fee` includes GST, `tax` is its GST part): the `payment.captured` webhook (also when the verify call got there first), the expiry job's lookup and the COD UPI QR credit; after a verify, a best-effort `payments.record_gateway_fee` task asks `GET /payments/{id}`. Null for COD and old rows (counted as `payments_missing_fee`).
+**Gateway fee.** `Payment.gateway_fee` / `gateway_fee_tax` come from Razorpay's captured payment entity (`fee` includes GST, `tax` is its GST part): the `payment.captured` webhook (also when the verify call got there first), the expiry job's lookup and the COD UPI QR credit; after a verify, the `payments.record_gateway_fee` task asks `GET /payments/{id}` (retried 3 times, 60/120/180 s, while Razorpay has no fee yet or cannot be reached). Null for COD and old rows (counted as `payments_missing_fee`).
 
 **Formula** (`apps.reports.pnl`, Decimal only, every amount **excluding GST**, rounded half-up to the paisa per line):
 ```
 gross_sales     = Σ delivered paid units × selling price, without GST          (DELIVERED orders)
 discounts       = the coupon share of those lines, without GST                  (invoice rule: pro rata to line value)
-refunds         = PROCESSED manual refunds of those orders, without GST         (pro rata to the order's invoice taxable/total)
+refunds         = PROCESSED manual refunds of those orders, without GST         (pro rata to the order's invoice taxable/total; then shared over the order's lines)
 net_sales       = gross_sales − discounts − refunds
 cogs            = Σ delivered units (paid + free cartons) × unit_cost            (lines with a cost)
-gross_profit    = net_sales − missing_cost_sales − cogs
+gross_profit    = net_sales − missing_cost_sales − cogs                          (missing_cost_sales: after those lines' refund share)
 gross_margin_%  = gross_profit / (net_sales − missing_cost_sales) × 100         (empty when the base is 0)
 customer_fees   = delivery + small-cart + handling fees of those orders, without GST (INVOICE_FEE_GST_RATE)
 rider_pay       = RiderEarning BASE + DISTANCE + INCENTIVE + PENALTY (tips excluded: passed to the rider)
@@ -304,6 +304,7 @@ net_profit      = gross_profit + customer_fees − rider_pay − gateway_fees �
 - **DELIVERY_FAILED / RETURNED:** no sale and no COGS (good units went back on the shelf at T14). Their real costs still count on the day they happen: the rider's pay (earned at pickup, kept, §2 notes), the gateway fee of their payment and the DAMAGE of damaged returned units. A delivery fee kept on a customer-fault failure (§6.4) is ⚠ not counted as income yet. CANCELLED and PAYMENT_FAILED orders: only their gateway fees (Razorpay keeps the fee on a refund).
 - **Dating:** each part on its own IST day: sales, COGS, discounts, refunds and fees by `delivered_at`; rider pay by `earned_at`; gateway fees by `captured_at`; stock losses by the movement's `created_at`. Month = the IST calendar month.
 - **Store:** the order's store; rider pay by the task's order store, else (an incentive or penalty without a task) the rider's home store, else the store applied for; a payment by its order's store.
+- **Refund share:** an order's manual refund (without GST) is shared over its lines pro rata to their net sales (after the coupon share; the last line with sales takes the rounding remainder). So a line without a cost is left out of the margin together with its part of the refund, and a refund never lowers the margin base of the costed lines for a sale that was excluded.
 - **Missing data** is shown, never hidden: `missing_cost_lines` and `missing_cost_sales` (net sales of lines without a cost, left out of gross profit), `missing_cost_damage_units`, `payments_missing_fee`.
-- **Product margin:** per size (and per store when split): units delivered (incl. free cartons), net sales (after the coupon share, without GST; manual refunds are order-level and not spread over products), cost, profit and margin % on the lines with a cost, plus the units without a cost; lowest margin first.
+- **Product margin:** per size (and per store when split): units delivered (incl. free cartons), net sales (after the coupon and refund shares, without GST), cost, profit and margin % on the lines with a cost, plus the units without a cost; lowest margin first.
 - **Who:** permission `reports.view_profit` (Super Admin and superusers only). ⚠ PM defaults to confirm: gateway fee without its GST (input tax credit assumed); AUDIT_ADJUSTMENT rows are snapshotted but not counted as stock loss.

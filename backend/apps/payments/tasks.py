@@ -206,11 +206,24 @@ def _made_before(gateway, refund: Refund, receipt: str) -> GatewayRefund | None:
     return next((item for item in found if item.amount_paise == amount), None)
 
 
-@shared_task(name="payments.record_gateway_fee")
-def record_gateway_fee(payment_id: int) -> str:
+FEE_LOOKUP_RETRIES = 3
+FEE_LOOKUP_RETRY_SECONDS = 60
+
+
+@shared_task(bind=True, name="payments.record_gateway_fee", max_retries=FEE_LOOKUP_RETRIES)
+def record_gateway_fee(self, payment_id: int) -> str:
     """ADR 0005: the Razorpay fee of a capture recorded by verify (no payment entity in hand).
-    Best effort and idempotent (a payment that has a fee is skipped); a gateway error is logged,
-    not retried: the `payment.captured` webhook also fills the fee."""
+    Idempotent: a payment that has a fee is skipped and a stored fee is never overwritten. When
+    the gateway has no fee yet ("missing") or cannot be reached ("error"), the lookup is tried
+    again a few times (60 s, 120 s, 180 s), then given up: the `payment.captured` webhook also
+    fills the fee. Never retried when run eagerly (tests)."""
     from apps.payments.fees import record_gateway_fee as record
 
-    return record(payment_id)
+    result = record(payment_id)
+    if (
+        result in ("missing", "error")
+        and not self.request.is_eager
+        and self.request.retries < FEE_LOOKUP_RETRIES
+    ):
+        raise self.retry(countdown=FEE_LOOKUP_RETRY_SECONDS * (self.request.retries + 1))
+    return result

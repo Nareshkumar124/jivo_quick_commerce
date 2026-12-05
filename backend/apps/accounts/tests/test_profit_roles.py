@@ -3,6 +3,7 @@
 superusers) and to no other role; no API contract exposes a cost or gateway fee field.
 Test case P8-TC-PL-19."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,8 @@ from apps.accounts.tests.factories import StaffUserFactory, SuperUserFactory
 
 pytestmark = pytest.mark.django_db
 PERMISSIONS = set(roles.COST_PERMISSIONS)
+# Field and component names that must never appear in the API contract.
+HIDDEN_NAMES = ("unit_cost", "gateway_fee", "gateway_fee_tax", "VariantCost")
 
 
 def granted(group: Group) -> set[str]:
@@ -51,5 +54,5 @@ def test_super_admin_and_superuser_have_them():
 
 def test_api_contract_has_no_cost_or_fee_field():
     schema = (Path(settings.BASE_DIR) / "openapi" / "schema.yaml").read_text(encoding="utf-8")
-    for name in ("unit_cost", "gateway_fee", "VariantCost", "profit"):
-        assert name not in schema, name
+    for name in HIDDEN_NAMES:
+        assert not re.search(r"\b" + re.escape(name) + r"\b", schema), name

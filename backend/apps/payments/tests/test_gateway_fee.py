@@ -192,3 +192,46 @@ def test_razorpay_fetch_payment(monkeypatch, settings):
         "card",
     )
     assert fees.fee_from_entity(found.raw) == (D("6.59"), D("1.00"))
+
+
+class TestFeeTaskRetry:
+    """Review fix: the task retries a few times while Razorpay has no fee yet (or is down),
+    never when run eagerly, and stops after FEE_LOOKUP_RETRIES."""
+
+    def run(self, monkeypatch, outcome, *, retries=0, eager=False):
+        from apps.payments import tasks
+
+        monkeypatch.setattr(fees, "record_gateway_fee", lambda payment_id: outcome)
+        asked = []
+
+        class Retrying(Exception):
+            pass
+
+        def retry(countdown):
+            asked.append(countdown)
+            return Retrying()
+
+        monkeypatch.setattr(tasks.record_gateway_fee, "retry", retry)
+        tasks.record_gateway_fee.push_request(retries=retries, is_eager=eager)
+        try:
+            try:
+                return tasks.record_gateway_fee.run(1), asked
+            except Retrying:
+                return "retrying", asked
+        finally:
+            tasks.record_gateway_fee.pop_request()
+
+    @pytest.mark.parametrize("outcome", ["missing", "error"])
+    def test_retries_with_growing_delay(self, monkeypatch, outcome):
+        assert self.run(monkeypatch, outcome) == ("retrying", [60])
+        assert self.run(monkeypatch, outcome, retries=2) == ("retrying", [180])
+
+    def test_gives_up_after_the_last_retry(self, monkeypatch):
+        assert self.run(monkeypatch, "missing", retries=3) == ("missing", [])
+
+    @pytest.mark.parametrize("outcome", ["stored", "skipped"])
+    def test_done_outcomes_are_not_retried(self, monkeypatch, outcome):
+        assert self.run(monkeypatch, outcome) == (outcome, [])
+
+    def test_eager_runs_never_retry(self, monkeypatch):
+        assert self.run(monkeypatch, "missing", eager=True) == ("missing", [])

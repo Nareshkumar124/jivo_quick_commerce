@@ -159,3 +159,31 @@ def _picked_up_order(shop):
         inventory.reserve(order, shop.store_model.pk, [reserve])
         inventory.commit_reservations(order)
     return order
+
+
+def test_damaged_returns_look_costs_up_once(shop):
+    """Review fix: T14 damaged units of several sizes get their costs from one batched lookup."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    cost(shop.canola_1l, "180.00")
+    cost(shop.chia, "60.00")
+    from apps.orders.tests.factories import OrderFactory
+
+    order = OrderFactory(store=shop.store_model)
+    lines = [
+        inventory.ReservationLine(shop.canola_1l.pk, 2, 5, 1),
+        inventory.ReservationLine(shop.chia.pk, 2, 5, 1),
+    ]
+    with transaction.atomic():
+        inventory.reserve(order, shop.store_model.pk, lines)
+        inventory.commit_reservations(order)
+    with CaptureQueriesContext(connection) as queries, transaction.atomic():
+        inventory.receive_returned_units(order, [(shop.canola_1l.pk, 0, 1), (shop.chia.pk, 0, 2)])
+    cost_queries = [q for q in queries.captured_queries if "catalog_variantcost" in q["sql"]]
+    assert len(cost_queries) == 1
+    damaged = StockMovement.objects.filter(order=order, type=MovementType.DAMAGE)
+    assert {(row.variant_id, row.unit_cost) for row in damaged} == {
+        (shop.canola_1l.pk, D("180.00")),
+        (shop.chia.pk, D("60.00")),
+    }

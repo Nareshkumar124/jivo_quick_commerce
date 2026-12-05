@@ -7,7 +7,8 @@ Store A, 1 Dec (IST):
 - O1 ONLINE delivered 10:00. Oil 2 x ₹210 (snapshot cost ₹95; the history says ₹100: the
   snapshot wins), chia 1 x ₹105 (no cost anywhere: missing). Coupon ₹52.50 -> shares 42.00 /
   10.50. Handling ₹11.80, tip ₹20. Gross 400.00 + 100.00; net 360.00 + 90.00; COGS 190.00.
-  Manual refund ₹48.43 -> 48.43 x 460.00 / 484.30 = 46.00. Fee ₹11.80 (tax 1.80) -> 10.00.
+  Manual refund ₹48.43 -> 48.43 x 460.00 / 484.30 = 46.00, shared over the lines pro rata
+  to net sales: oil 36.80, chia 9.20. Fee ₹11.80 (tax 1.80) -> 10.00.
   Rider: base 30 + distance 10 (+ tip 20, excluded).
 - O2 SELF (store sale) delivered 12:00: water 10 x ₹110 (18 %, snapshot ₹60) + 1 free carton
   (no snapshot: the history at placement gives ₹60). Gross 932.20, COGS 660.00. No fees.
@@ -16,8 +17,8 @@ Store A, 1 Dec (IST):
 - O6 cancelled: fee ₹2.36 (tax 0.36) -> 2.00 (Razorpay keeps it).
 - Rider incentive ₹50 without a task (home store A).
   => delivered 2, gross 1432.20, discounts 50.00, refunds 46.00, net 1336.20, missing sales
-  90.00, COGS 850.00, gross profit 396.20 (31.79 %), fees 10.00, rider 120.00, gateway 17.00,
-  losses 60.00, net profit 209.20.
+  80.80 (90.00 less its refund share 9.20), COGS 850.00, gross profit 405.40 (32.29 %), fees 10.00,
+  rider 120.00, gateway 17.00, losses 60.00, net profit 218.40.
 Store B, 1 Dec: O4 oil 2 ordered, 1 unavailable (T8a refund ₹210, not subtracted again); cost
   100; payment without a known fee; rider penalty -10.
   => gross 200.00, COGS 100.00, gross profit 100.00 (50.00 %), rider -10.00, net 110.00.
@@ -281,17 +282,17 @@ STORE_A_DAY1 = {
     "net_sales": D("1336.20"),
     "cogs": D("850.00"),
     "missing_cost_lines": 1,
-    "missing_cost_sales": D("90.00"),
-    "costed_sales": D("1246.20"),
-    "gross_profit": D("396.20"),
-    "gross_margin_pct": D("31.79"),
+    "missing_cost_sales": D("80.80"),
+    "costed_sales": D("1255.40"),
+    "gross_profit": D("405.40"),
+    "gross_margin_pct": D("32.29"),
     "customer_fees": D("10.00"),
     "rider_pay": D("120.00"),
     "gateway_fees": D("17.00"),
     "payments_missing_fee": 0,
     "stock_losses": D("60.00"),
     "missing_cost_damage_units": 2,
-    "net_profit": D("209.20"),
+    "net_profit": D("218.40"),
     "complete": False,
 }
 
@@ -324,7 +325,7 @@ class TestFigures:
             D("121.19"),
             True,
         )
-        assert report.total.net_profit == D("440.39")
+        assert report.total.net_profit == D("449.59")
         assert report.total.delivered_orders == 4
 
     def test_month_and_total_grouping(self, books, owner):
@@ -334,20 +335,20 @@ class TestFigures:
             (date(2026, 12, 1), "PLA"),
             (date(2026, 12, 1), "PLB"),
         ]
-        assert months.rows[0].net_profit == D("330.39")  # 209.20 + 121.19
+        assert months.rows[0].net_profit == D("339.59")  # 218.40 + 121.19
         total = pnl.profit_and_loss(owner, start=DAY1, end=DAY2, period="total")
         (row,) = total.rows
         assert (row.period, row.store) == (None, None)
         assert (row.gross_sales, row.cogs, row.gross_profit, row.net_profit) == (
             D("1832.20"),
             D("1050.00"),
-            D("596.20"),
-            D("440.39"),
+            D("605.40"),
+            D("449.59"),
         )
-        assert row.gross_margin_pct == D("36.22")  # 596.20 / 1646.20
+        assert row.gross_margin_pct == D("36.57")  # 605.40 / 1655.40
         days = pnl.profit_and_loss(owner, start=DAY1, end=DAY2)
         assert [(r.period, r.store) for r in days.rows] == [(DAY1, None), (DAY2, None)]
-        assert days.rows[0].net_profit == D("319.20")  # 209.20 + 110.00
+        assert days.rows[0].net_profit == D("328.40")  # 218.40 + 110.00
 
     def test_one_store(self, books, owner):
         """P8-TC-PL-13: a store filter keeps only that store's sales and costs."""
@@ -367,14 +368,68 @@ class TestFigures:
             (r.sku, r.units, r.free_units, r.revenue, r.cost, r.profit, r.margin_pct) for r in rows
         ] == [
             ("PL-WATER", 11, 1, D("932.20"), D("660.00"), D("272.20"), D("29.20")),
-            ("PL-OIL", 4, 0, D("760.00"), D("390.00"), D("370.00"), D("48.68")),
-            ("PL-CHIA", 1, 0, D("90.00"), D("0.00"), None, None),
+            ("PL-OIL", 4, 0, D("723.20"), D("390.00"), D("333.20"), D("46.07")),
+            ("PL-CHIA", 1, 0, D("80.80"), D("0.00"), None, None),
         ]
         by_store = pnl.product_margins(owner, start=DAY1, end=DAY2, by_store=True)
         assert {(r.store, r.sku, r.units) for r in by_store} >= {
             ("PLA", "PL-OIL", 3),
             ("PLB", "PL-OIL", 1),
         }
+
+    def test_refund_share_of_a_missing_cost_line_is_left_out_too(self, books, owner):
+        """Review fix (08 §10): the manual refund is shared over the order's lines, so the line
+        without a cost leaves out its refund share with its sale; the costed lines' margin base
+        is lowered only by their own share (oil 36.80 of 46.00)."""
+        report = pnl.profit_and_loss(owner, start=DAY1, end=DAY1, store_id=books["a"].pk)
+        row = report.rows[0]
+        assert row.refunds == D("46.00")
+        assert row.missing_cost_sales == D("80.80")  # 90.00 - 9.20
+        # costed base = oil 360.00 - 36.80 + water 932.20 (the free carton has no sales)
+        assert row.costed_sales == D("1255.40")
+        margins = {r.sku: r for r in pnl.product_margins(owner, start=DAY1, end=DAY1)}
+        assert margins["PL-CHIA"].revenue_missing_cost == D("80.80")
+        assert margins["PL-OIL"].revenue == D("523.20")  # 360.00 - 36.80 + O4 200.00
+
+    def test_refund_spread_rounding_goes_to_the_last_line(self):
+        lines = [
+            pnl._SaleLine(DAY1, "S", n, "s", "p", "v", 1, False, D("1"), D(net), None)
+            for n, net in enumerate(("10.00", "10.00", "10.00"))
+        ]
+        lines.append(pnl._SaleLine(DAY1, "S", 9, "s", "p", "v", 1, True, D("0"), D("0"), None))
+        pnl._spread_refund(lines, D("10.00"))
+        assert [line.refund for line in lines] == [D("3.33"), D("3.33"), D("3.34"), D("0.00")]
+
+    def test_query_count_does_not_grow_with_orders(self, books):
+        """Review fix: build_pnl and build_margins use a fixed number of queries (N vs 2N)."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from apps.reports.registry import ReportQuery
+        from apps.stores.models import DarkStore
+
+        query = ReportQuery(stores=DarkStore.objects.all(), start=DAY1, end=DAY2, all_stores=True)
+
+        def counts():
+            with CaptureQueriesContext(connection) as pnl_queries:
+                pnl.build_pnl(query, period="day", by_store=True)
+            with CaptureQueriesContext(connection) as margin_queries:
+                pnl.build_margins(query, by_store=True)
+            return len(pnl_queries), len(margin_queries)
+
+        before = counts()
+        for hour in range(10, 15):  # 5 more delivered orders with lines, refunds and payments
+            order = delivered(
+                books["a"],
+                at(DAY2, hour),
+                mrp_total=D("210.00"),
+                item_total=D("210.00"),
+                product_discount=D("0.00"),
+                grand_total=D("210.00"),
+            )
+            line(order, books["oil"], 1, "210.00", cost="100.00")
+            line(order, books["chia"], 1, "105.00")
+        assert counts() == before
 
     def test_empty_range(self, books, owner):
         report = pnl.profit_and_loss(owner, start=date(2026, 10, 1), end=date(2026, 10, 2))
@@ -457,8 +512,8 @@ class TestRegistryAndCsv:
         first = rows[0]
         assert (first["net_sales"], first["gross_margin_pct"], first["net_profit"]) == (
             "1336.20",
-            "31.79",
-            "209.20",
+            "32.29",
+            "218.40",
         )
         assert first["missing_cost_lines"] == "1"
         monthly = services.run_report(owner, "pnl_monthly", start=DAY1, end=DAY2)

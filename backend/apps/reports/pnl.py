@@ -19,7 +19,8 @@ Definitions (08 §10):
   unavailable. Gross sales = units x price without GST; discounts = the coupon share (the
   invoice rule: pro rata to line value, the last line takes the remainder) without GST;
   refunds = PROCESSED `manual` refunds of those orders, without GST pro rata to the order's
-  invoice (taxable / total). `item_unavailable` refunds are already in the lower bill.
+  invoice (taxable / total), then shared over the order's lines pro rata to their net sales.
+  `item_unavailable` refunds are already in the lower bill.
 - **COGS** = units (paid + free cartons) x the line's `unit_cost` snapshot, else the cost in the
   history at placement. Lines with no cost are counted (`missing_cost_lines`) and their net sales
   (`missing_cost_sales`) are left out of gross profit and margin, never costed at 0.
@@ -189,7 +190,7 @@ class ProductMarginRow:
     units: int = 0  # delivered, paid + free cartons
     free_units: int = 0
     units_missing_cost: int = 0
-    revenue: Decimal = ZERO  # net sales without GST (after the coupon share)
+    revenue: Decimal = ZERO  # net sales without GST, after the coupon and refund shares
     revenue_missing_cost: Decimal = ZERO
     cost: Decimal = ZERO  # lines with a cost
 
@@ -225,6 +226,12 @@ class _SaleLine:
     gross: Decimal  # without GST, before the coupon share
     net: Decimal  # without GST, after the coupon share
     cost: Decimal | None  # units x unit cost; None = cost missing
+    refund: Decimal = ZERO  # this line's share of the order's manual refunds, without GST
+
+    @property
+    def revenue(self) -> Decimal:
+        """Net sales of the line after its refund share (without GST)."""
+        return self.net - self.refund
 
 
 @dataclass
@@ -335,7 +342,21 @@ def _sale_orders(query: ReportQuery, book) -> Iterator[_SaleOrder]:
             refund = (
                 round_money(refund * invoice_taxable / invoice_total) if invoice_total else refund
             )
+            _spread_refund(lines, refund)
         yield _SaleOrder(day=day, store=order.store.code, fees=fees, refunds=refund, lines=lines)
+
+
+def _spread_refund(lines: list[_SaleLine], refund: Decimal) -> None:
+    """08 §10: an order's manual refund (without GST) is shared over its lines pro rata to their
+    net sales (the last line with sales takes the rounding remainder), so a line left out of the
+    margin (no cost) also leaves out its part of the refund."""
+    selling = [line for line in lines if line.net > ZERO]
+    total = sum((line.net for line in selling), ZERO)
+    left = refund
+    for index, line in enumerate(selling):
+        last = index == len(selling) - 1
+        share = left if last else round_money(refund * line.net / total)
+        line.refund, left = share, left - share
 
 
 def _store_codes() -> dict[int, str]:
@@ -454,7 +475,7 @@ def build_pnl(query: ReportQuery, *, period: str = "day", by_store: bool = False
             target.discounts += line.gross - line.net
             if line.cost is None:
                 target.missing_cost_lines += 1
-                target.missing_cost_sales += line.net
+                target.missing_cost_sales += line.revenue
             else:
                 target.cogs += line.cost
     for day, store, amount in _rider_pay(query):
@@ -493,12 +514,12 @@ def build_margins(query: ReportQuery, *, by_store: bool = False) -> list[Product
                     variant=line.variant,
                 )
             target.units += line.units
-            target.revenue += line.net
+            target.revenue += line.revenue
             if line.is_free:
                 target.free_units += line.units
             if line.cost is None:
                 target.units_missing_cost += line.units
-                target.revenue_missing_cost += line.net
+                target.revenue_missing_cost += line.revenue
             else:
                 target.cost += line.cost
 
