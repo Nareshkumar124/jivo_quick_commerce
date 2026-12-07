@@ -19,6 +19,10 @@
                         <span class="ml-auto text-xs" title="{{ order.store.name }}">{{ order.store.code }}</span>
                     </div>
                     <div class="mt-1" data-testid="badge-{{ order.order_number }}">{% sla_badge timer board.generated_at %}</div>
+                    {% if order.eta_at and order.status != "PAYMENT_PENDING" %}
+                        {# 08 §8: the promise can be a day or more away, so date and time (IST); change it on the order page. #}
+                        <div class="mt-1 text-xs" data-testid="eta-{{ order.order_number }}">Delivery by <strong>{{ order.eta_at|ist_when }}</strong></div>
+                    {% endif %}
                     <div class="flex flex-wrap items-center gap-2 mt-1 ops-card-body">
                         <span>{{ card.units }} item{{ card.units|pluralize }}</span>
                         {% if order.fulfilment == "SELF" %}

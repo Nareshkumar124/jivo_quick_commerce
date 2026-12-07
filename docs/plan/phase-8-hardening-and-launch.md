@@ -141,6 +141,27 @@ Sources: `docs/task-tracker.md`, `plan/00-roadmap.md`, `release-checklist.md`. T
 | P8-EOTP-32 | `STORE_REVIEW_LOGINS` email entries: fixed code on the email OTP path, no email, masked audit, `accounts.E011` rules (`accounts/tests/test_review_login.py`) | BE |
 | P8-EOTP-31 | `me/delete/` accepts a `delete_account` OTP sent to the verified email of an account that has a phone; newest code wins | BE |
 
+**Promised delivery time (added 2026-12-07, branch `feature/delivery-time`, 08 §8).** Backend-only ids `P8-ETA-nn` (QA owns `P8-TC`), automated in `backend/apps/orders/tests/test_delivery_promise.py`.
+
+| Id | Case | Layer |
+|---|---|---|
+| P8-ETA-01 | `AppConfig.delivery_promise_minutes` defaults to 1440 (24 h) | BE |
+| P8-ETA-02 | COD order (T2): `eta_at` = `placed_at` + 24 h | BE |
+| P8-ETA-03 | Online order: no promise at T1; T3 sets `placed_at` + 24 h | BE |
+| P8-ETA-04 | Staff order (T2s): same promise | BE |
+| P8-ETA-05 | A changed setting applies to new orders | BE |
+| P8-ETA-06 | Home header text ("Delivery in 24 hours", "45 mins", "3 days", ...) | BE |
+| P8-ETA-07 | `GET /serviceability/` returns `delivery_promise_minutes` / `_text`, `eta_minutes` the same minutes | BE |
+| P8-ETA-08 | `set_eta` allowed in PLACED, ACCEPTED, PACKING, PACKED; audited without free text | BE |
+| P8-ETA-09 | `set_eta` refused before PLACED and from pickup on (`INVALID_STATE_TRANSITION`) | BE |
+| P8-ETA-10 | Past / now / more than 7 days ahead refused (`eta_at` field error) | BE |
+| P8-ETA-11 | Staff of another store: "Order not found." (IDOR) | BE |
+| P8-ETA-12 | Role without `orders.process_order` refused | BE |
+| P8-ETA-13 | `accept_order(eta_at=)` sets the time in the same step; a bad time accepts nothing | BE |
+| P8-ETA-14 | Change sends `order.status` with the new `eta_at` on the order socket and the customer push | BE |
+| P8-ETA-15 | Push once per promised time (idempotent), push only | BE |
+| P8-ETA-16 | `orders.services.set_eta(order, eta_at, *, by_user, reason)` wrapper | BE |
+
 Reference open cases: P5 (21 not run, including P0 TC-12, 42, 45, 51, 110), P6 (3 failed, 9 not run) and P7 (4 not run) must be closed before this gate (see the phase 5, 6 and 7 files).
 
 ## 4. Exit criteria

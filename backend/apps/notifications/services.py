@@ -21,6 +21,7 @@ import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
@@ -503,6 +504,17 @@ def _amount(value) -> str:
     return rupees(value).lstrip("-").lstrip("₹")
 
 
+def eta_display(value) -> str:
+    """A promised time for customer text, in IST (08 §8): "2:30 PM" today, "2:30 PM, 9 Dec"
+    on another day."""
+    zone = ZoneInfo(settings.STORE_TIME_ZONE)
+    local = value.astimezone(zone)
+    clock = f"{local:%I:%M %p}".lstrip("0")
+    if local.date() == timezone.now().astimezone(zone).date():
+        return clock
+    return f"{clock}, {local.day} {local:%b}"
+
+
 def order_context(order) -> dict[str, Any]:
     from apps.orders.choices import PaymentMethod
 
@@ -608,6 +620,7 @@ ORDER_EVENT_NOTIFICATIONS = {
     "order.payment_failed": "order.payment_failed",
     "order.accepted": "order.accepted",
     "order.items_adjusted": "order.items_adjusted",
+    "order.eta_changed": "order.eta_changed",
     "order.cancelled": "order.cancelled",
     "order.delivered": "order.delivered",
     "order.delivery_failed": "order.delivery_failed",
@@ -629,6 +642,12 @@ def notify_order_event(event: str, order_id: int) -> Notification | None:
         # quick adjustments read the same final order and send one message with the result).
         dedupe_key = f"{event}:{order.user_id}:{order.pk}:{order.grand_total}"
     context = order_context(order)
+    if event == "order.eta_changed":
+        if order.eta_at is None:
+            return None
+        # One message per promised time: a retry or a repeat of the same change sends nothing.
+        dedupe_key = f"{event}:{order.user_id}:{order.pk}:{order.eta_at.isoformat()}"
+        context["eta_time"] = eta_display(order.eta_at)
     if event == "order.cancelled":
         context.update(cancel_refund_lines(order))
     return notify(

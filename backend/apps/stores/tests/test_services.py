@@ -103,7 +103,9 @@ class TestServiceability:
             "opens_at": None,
         }
         assert body["message"] is None
-        assert 10 <= body["eta_minutes"] <= 30
+        # 08 §8 (2026-12-07): the configured promise, default 24 hours.
+        assert body["eta_minutes"] == body["delivery_promise_minutes"] == 1440
+        assert body["delivery_promise_text"] == "Delivery in 24 hours"
 
     def test_outside(self, api_client):
         DarkStoreFactory()
@@ -112,6 +114,8 @@ class TestServiceability:
             "serviceable": False,
             "store": None,
             "eta_minutes": None,
+            "delivery_promise_minutes": None,
+            "delivery_promise_text": None,
             "message": services.MSG_NOT_SERVICEABLE,
         }
 
@@ -125,6 +129,8 @@ class TestServiceability:
         assert body["store"]["is_open"] is False
         assert body["store"]["opens_at"] == "2026-11-03T01:30:00Z"
         assert body["eta_minutes"] is None
+        assert body["delivery_promise_minutes"] is None
+        assert body["delivery_promise_text"] is None
         assert body["message"] == "The store is closed now. It opens tomorrow at 7:00 AM."
 
     def test_inactive_store_is_ignored(self):

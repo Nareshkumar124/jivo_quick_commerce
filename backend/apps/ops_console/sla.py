@@ -140,14 +140,12 @@ def time_text(timer: Timer, now: datetime | None = None) -> str:
 
 def aria_text(timer: Timer, now: datetime | None = None) -> str:
     """For the badge group's aria-label (refreshed per poll, never per second)."""
-    from django.utils import timezone as tz
-
-    from apps.ops_console.dates import DISPLAY_TZ
+    from apps.ops_console.dates import ist_when
 
     now = now or timezone.now()
     if timer.deadline is None:
         return time_text(timer, now)
-    when = tz.localtime(timer.deadline, DISPLAY_TZ).strftime("%H:%M")
+    when = ist_when(timer.deadline)  # promised times can be a day away: date and time
     seconds = (timer.deadline - now).total_seconds()
     minutes = max(int(abs(seconds) // 60), 1)
     state = f"Late by {minutes} minutes" if seconds < 0 else f"{minutes} minutes left"

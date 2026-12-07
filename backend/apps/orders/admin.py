@@ -32,11 +32,18 @@ refund services, never through this form.
   order for `orders.create_staff_order` (Super Admin, Ops, Store Manager own stores); it asks
   how the customer paid (Cash / UPI at the store) and calls `orders.services.complete_self_order`
   through `ops_console.order_actions`.
+- Promised delivery time (08 §8, 2026-12-07): shown in IST with the date ("Promised delivery").
+  "Change delivery time" (a detail action `/<id>/delivery-time/`) appears before rider pickup
+  (PLACED to PACKED) for the roles that may accept (05 §3 packing console,
+  `orders.process_order`), own stores only; quick buttons move the time, the save calls
+  `orders.store_ops.set_eta` through `ops_console.order_actions` and its refusals are form errors.
 - QA BUG-0011: CSV / Excel export (django-import-export, the project's formula-escaping
   formats) of the store-scoped, filtered list. Roles without full PII get the masked phone and
   no address. Money is written as plain numbers ("300.00"); Excel cells are text because of the
   known XLSX type gap (xfail in apps/catalog/tests/test_admin_import_export.py).
 """
+
+from datetime import timedelta
 
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
@@ -57,7 +64,8 @@ from unfold.decorators import action, display
 
 from apps.ops_console import capabilities, once, order_actions, status
 from apps.ops_console.admin_support import ImportExportPermissionsMixin
-from apps.ops_console.forms import ManualRefundForm
+from apps.ops_console.dates import ist_when
+from apps.ops_console.forms import EtaForm, ManualRefundForm, eta_input_value
 from apps.ops_console.money import inr
 from apps.ops_console.params import parse_ascii_id
 from apps.ops_console.pii import address_lines, can_view_full_phone, customer_label, person_label
@@ -82,6 +90,16 @@ BILL_ROWS = (
 )
 
 FREE_VALUE_LABEL = "Free cartons (MRP value, not charged)"
+
+# 08 §8: the promised delivery time can change before rider pickup (`store_ops.set_eta`).
+ETA_CHANGEABLE = frozenset(
+    {OrderStatus.PLACED, OrderStatus.ACCEPTED, OrderStatus.PACKING, OrderStatus.PACKED}
+)
+ETA_SHIFTS = {
+    "-60": timedelta(hours=-1),
+    "60": timedelta(hours=1),
+    "1440": timedelta(days=1),
+}
 
 FULL_SEARCH = ("user__phone", "address_snapshot__receiver_phone")
 BASIC_SEARCH = ("order_number", "coupon_code")
@@ -448,7 +466,7 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
     list_per_page = 50
     show_full_result_count = False
     inlines = [OrderItemInline, PaymentInline, RefundInline, StatusHistoryInline]
-    actions_detail = ["complete_order", "issue_refund"]
+    actions_detail = ["change_delivery_time", "complete_order", "issue_refund"]
     resource_classes = [OrderResource]
     export_form_class = ExportForm
     fieldsets = (
@@ -463,7 +481,7 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
                     "store_label",
                     "created_at",
                     "placed_at",
-                    "eta_at",
+                    "promised_delivery",
                     "payment_expires_at",
                 )
             },
@@ -546,6 +564,81 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
         kwargs = super().get_export_resource_kwargs(request, **kwargs)
         kwargs["full_pii"] = can_view_full_phone(request.user)
         return kwargs
+
+    # ---------------------------------------------------------------- delivery time (08 §8)
+
+    def has_change_delivery_time_permission(self, request, object_id=None) -> bool:
+        """05 §3: whoever may accept (packing console, `orders.process_order`) may change the
+        promised time, on an order of their stores, before rider pickup. The service re-checks
+        the role, the scope and the state."""
+        if not (
+            self.has_view_permission(request)
+            and capabilities.allowed(request.user, capabilities.PACKING)
+            and order_actions.available(order_actions.SET_ETA)
+        ):
+            return False
+        if object_id is None:
+            return True
+        order_id = parse_ascii_id(str(object_id))
+        current = (
+            self.get_queryset(request).filter(pk=order_id).values_list("status", flat=True).first()
+            if order_id is not None
+            else None
+        )
+        # An order outside the user's stores: the view answers 404 (IDOR rule), not 403.
+        return current is None or current in ETA_CHANGEABLE
+
+    @action(
+        description="Change delivery time",
+        url_path="delivery-time",
+        permissions=["change_delivery_time"],
+    )
+    def change_delivery_time(self, request, object_id):
+        if not self.has_change_delivery_time_permission(request):
+            raise PermissionDenied
+        # Scoped first: another store's order is a 404, never fetched and then checked.
+        order = get_object_or_404(self.get_queryset(request), pk=unquote(object_id))
+        back = reverse("admin:orders_order_change", args=[order.pk])
+        current = order.eta_at or order_actions.default_eta_at()
+        form = EtaForm(request.POST or None, initial={"eta_at": current})
+        if request.method == "POST" and form.is_valid():
+            eta_at = form.cleaned_data["eta_at"]
+            shift = ETA_SHIFTS.get(request.POST.get("shift", ""))
+            if shift is not None:
+                # Quick buttons (-1 hour, +1 hour, +1 day): move the time, save nothing yet.
+                data = form.data.copy()
+                data["eta_at"] = eta_input_value(eta_at + shift)
+                form = EtaForm(data)
+            else:
+                try:
+                    order_actions.set_eta(
+                        order, eta_at, actor=request.user, reason=form.cleaned_data["reason"]
+                    )
+                except order_actions.ActionRefused as refusal:
+                    field = "eta_at" if "eta_at" in refusal.fields else None
+                    if refusal.code == order_actions.INVALID and "reason" in refusal.fields:
+                        field = "reason"
+                    form.add_error(field, refusal.message)
+                else:
+                    self.message_user(
+                        request,
+                        f"Order {order.order_number}: promised delivery is now "
+                        f"{ist_when(eta_at)} (IST). The customer is told.",
+                        messages.SUCCESS,
+                    )
+                    return HttpResponseRedirect(back)
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.opts,
+            "title": f"Delivery time {order.order_number}",
+            "order": order,
+            "form": form,
+            "current": ist_when(order.eta_at) or "-",
+            "changeable": order.status in ETA_CHANGEABLE,
+            "back": back,
+        }
+        request.current_app = self.admin_site.name
+        return TemplateResponse(request, "admin/orders/order/delivery_time.html", context)
 
     # ---------------------------------------------------------------- complete (08 T15)
 
@@ -738,6 +831,11 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
         return inr(obj.grand_total)
 
     # ---------------------------------------------------------------- detail
+
+    @display(description="Promised delivery (IST)")
+    def promised_delivery(self, obj) -> str:
+        """08 §8: date and time (it can be a day away); "Change delivery time" edits it."""
+        return ist_when(obj.eta_at) or "-"
 
     @display(description="Store")
     def store_label(self, obj) -> str:

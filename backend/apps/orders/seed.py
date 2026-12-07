@@ -18,7 +18,7 @@ from apps.cart import services as cart_services
 from apps.catalog.models import ProductVariant
 from apps.orders.choices import ActorType, OrderStatus, PaymentMethod, PaymentStatus
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
-from apps.orders.services import address_snapshot, order_number
+from apps.orders.services import address_snapshot, default_eta_at, order_number
 from apps.stores.models import DarkStore
 from apps.stores.seed import DEMO_STORE_CODE
 
@@ -81,7 +81,7 @@ def seed_orders(stdout, options) -> None:
             "small_cart_fee", "handling_fee", "tip", "grand_total",
         )},
         placed_at=placed,
-        eta_at=placed + timedelta(minutes=20),
+        eta_at=default_eta_at(placed),  # 08 §8: the configured promise (default 24 h)
         idempotency_key=SEED_KEY,
         **stamps,
     )  # fmt: skip

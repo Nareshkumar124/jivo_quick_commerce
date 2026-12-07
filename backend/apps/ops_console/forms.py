@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django import forms
 from unfold.widgets import (
+    INPUT_CLASSES,
     UnfoldAdminDecimalFieldWidget,
     UnfoldAdminIntegerFieldWidget,
     UnfoldAdminSelectWidget,
@@ -67,6 +68,68 @@ class UnavailableForm(forms.Form):
                 f"At most {self.line.quantity}: the customer ordered {self.line.quantity}.",
             )
         return cleaned
+
+
+ETA_INPUT_FORMAT = "%Y-%m-%dT%H:%M"  # <input type="datetime-local">, read as IST
+ETA_REASON_MAX = 200  # store_ops.ETA_REASON_MAX
+
+
+def eta_input_value(value) -> str:
+    """An aware datetime as the IST wall-clock value of a datetime-local input."""
+    from django.utils import timezone
+
+    from apps.ops_console.dates import DISPLAY_TZ
+
+    if value is None:
+        return ""
+    return timezone.localtime(value, DISPLAY_TZ).strftime(ETA_INPUT_FORMAT)
+
+
+class IstDateTimeField(forms.DateTimeField):
+    """A date and time typed in IST (whatever the active time zone), as an aware datetime."""
+
+    input_formats = [ETA_INPUT_FORMAT, "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S"]
+
+    def to_python(self, value):
+        from django.utils import timezone
+
+        from apps.ops_console.dates import DISPLAY_TZ
+
+        with timezone.override(DISPLAY_TZ):
+            return super().to_python(value)
+
+    def prepare_value(self, value):
+        if hasattr(value, "tzinfo") and value.tzinfo is not None:
+            return eta_input_value(value)
+        return super().prepare_value(value)
+
+
+class EtaForm(forms.Form):
+    """08 §8 promised delivery time (accept dialog and "Edit"). Input checks only (a valid IST
+    date and time); `store_ops` refuses past, too-far and after-pickup changes."""
+
+    eta_at = IstDateTimeField(
+        label="Delivery by (IST)",
+        widget=forms.DateTimeInput(
+            attrs={"type": "datetime-local", "class": " ".join(INPUT_CLASSES)},
+            format=ETA_INPUT_FORMAT,
+        ),
+        error_messages={"invalid": "Enter a date and time, e.g. 2026-12-08 14:30."},
+    )
+    reason = forms.CharField(
+        label="Reason (optional)",
+        required=False,
+        max_length=ETA_REASON_MAX,
+        widget=UnfoldAdminTextareaWidget(attrs={"rows": 2}),
+        help_text="Internal; never shown to the customer.",
+    )
+
+
+def kept_eta(eta_at, current) -> bool:
+    """True when staff left the shown time as it was (the input has minutes only)."""
+    if eta_at is None or current is None:
+        return False
+    return eta_at == current.replace(second=0, microsecond=0)
 
 
 class AcceptingForm(forms.Form):

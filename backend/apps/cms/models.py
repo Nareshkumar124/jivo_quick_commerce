@@ -10,6 +10,9 @@ from apps.accounts.choices import AppName, LoginMethodSetting, Platform
 from apps.core.models import TimeStampedModel
 
 SINGLETON_ID = 1
+# 08 §8: the default delivery promise (24 hours) and the longest one the admin may set (7 days).
+DEFAULT_DELIVERY_PROMISE_MINUTES = 24 * 60
+MAX_DELIVERY_PROMISE_MINUTES = 7 * 24 * 60
 
 release_version_validator = RegexValidator(
     regex=r"^[0-9]{1,5}(\.[0-9]{1,5}){0,3}$", message='Enter a version such as "1.4.0".'
@@ -77,6 +80,18 @@ class AppConfig(TimeStampedModel):
         help_text=(
             "Minutes an online order waits for payment before it fails and its stock is "
             "released (01 §5, 08 T4). Applies to orders placed after a change."
+        ),
+    )
+    # Delivery promise (08 §8, owner request 2026-12-07): every order is promised `placed_at`
+    # + this window (`Order.eta_at`); store staff may change an order's time before pickup
+    # (`orders.store_ops.set_eta`). Also the serviceability promise on the customer home.
+    delivery_promise_minutes = models.PositiveIntegerField(
+        default=DEFAULT_DELIVERY_PROMISE_MINUTES,
+        validators=[MinValueValidator(10), MaxValueValidator(MAX_DELIVERY_PROMISE_MINUTES)],
+        help_text=(
+            "Promised delivery time shown to customers, in minutes from placement (1440 = 24 "
+            "hours). Applies to orders placed after a change; staff can still change one "
+            "order's time before rider pickup."
         ),
     )
     # Rider location (04 §3, api-requests #2): upload ("interval") and sampling periods while on

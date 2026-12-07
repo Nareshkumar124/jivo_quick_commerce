@@ -12,12 +12,17 @@ from django.core.cache import cache
 from django.db import transaction
 
 from apps.accounts.choices import AppName, LoginMethod, LoginMethodSetting
-from apps.cms.models import HOME_TEXT_FIELDS, SINGLETON_ID, AppConfig
+from apps.cms.models import (
+    DEFAULT_DELIVERY_PROMISE_MINUTES,
+    HOME_TEXT_FIELDS,
+    SINGLETON_ID,
+    AppConfig,
+)
 from apps.core import audit
 
 logger = logging.getLogger(__name__)
 
-CACHE_KEY = "cms:app-config:v4"  # v4: customer Home texts (2026-12-02)
+CACHE_KEY = "cms:app-config:v5"  # v5: delivery promise (2026-12-07)
 CACHE_SECONDS = 60
 
 
@@ -55,6 +60,7 @@ class ConfigSnapshot:
     rider_login_methods: str = LoginMethodSetting.PHONE
     feature_flags: dict = field(default_factory=dict)
     home_texts: dict = field(default_factory=dict)
+    delivery_promise_minutes: int = DEFAULT_DELIVERY_PROMISE_MINUTES
     versions: dict[tuple[str, str], VersionPolicy] = field(default_factory=dict)
 
     def version_policy(self, app: str | None, platform: str | None) -> VersionPolicy | None:
@@ -83,6 +89,7 @@ def _build_snapshot() -> ConfigSnapshot:
         rider_login_methods=config.rider_login_methods,
         feature_flags={str(k): bool(v) for k, v in (config.feature_flags or {}).items()},
         home_texts={name: (getattr(config, name) or "").strip() for name in HOME_TEXT_FIELDS},
+        delivery_promise_minutes=config.delivery_promise_minutes,
         versions={
             (row.app, row.platform): VersionPolicy(
                 row.min_supported_version, row.latest_version, row.store_url
@@ -102,6 +109,13 @@ def rider_location_settings(config: ConfigSnapshot | None = None) -> dict:
         "idle_sample_seconds": config.rider_location_idle_sample_seconds,
         "max_batch": config.rider_location_max_batch,
     }
+
+
+def delivery_promise_minutes(config: ConfigSnapshot | None = None) -> int:
+    """08 §8: the promised delivery window in minutes (`AppConfig.delivery_promise_minutes`,
+    default 24 hours). Order placement sets `eta_at` = placement + this; serviceability shows it."""
+    config = config or get_app_config()
+    return config.delivery_promise_minutes
 
 
 def home_texts(config: ConfigSnapshot | None = None) -> dict:

@@ -25,6 +25,10 @@ ACCEPTED = "order.accepted"  # T6: customer "Order confirmed"; dispatch if DISPA
 PACKING = "order.packing"  # T7: customer label only
 PACKED = "order.packed"  # T8: rider "Order ready" (Phase 5), board
 ITEMS_ADJUSTED = "order.items_adjusted"  # T8a: customer push + SMS with the refund / new amount
+# 08 §8 (2026-12-07): staff changed the promised time (`store_ops.set_eta`, or at accept). No
+# status change: the sockets re-send `order.status` (with the new `eta_at`) and the customer
+# gets a push "Delivery time updated".
+ETA_CHANGED = "order.eta_changed"
 ACCEPTANCE_SLA_BREACHED = "order.acceptance_sla_breached"  # ops alert, store re-alert
 # Phase 5 (08 §9). The T9 push/SMS (with the OTP) and "rider arrived" go through
 # apps.delivery.hooks; OUT_FOR_DELIVERY carries only the sockets (order.status, board).

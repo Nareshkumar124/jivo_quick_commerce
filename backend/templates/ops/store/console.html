@@ -31,5 +31,8 @@
         {% if caps.cancel_order and actions.cancel %}
             {% include "ops/components/cancel_dialog.html" %}
         {% endif %}
+        {% if actions.accept or actions.set_eta %}
+            {% include "ops/components/eta_dialog.html" %}
+        {% endif %}
     </div>
 {% endblock %}

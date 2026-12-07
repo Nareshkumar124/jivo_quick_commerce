@@ -5,7 +5,11 @@ name and never writes a model.
 
 Services (Phase 4, final names; `tests/test_phase4_units.py` checks their signatures):
 
-    orders.store_ops.accept_order(order_id, *, by) -> Order                                T6
+    orders.store_ops.accept_order(order_id, *, by, eta_at=None) -> Order                   T6
+        eta_at (08 §8, 2026-12-07): a new promised delivery time set in the same step
+    orders.store_ops.set_eta(order_id, *, eta_at, by, reason="") -> Order         08 §8
+        the promised delivery time, before rider pickup (same roles as accept)
+    orders.services.promised_eta_at(start) -> datetime   (read: the default promise)
     orders.store_ops.start_packing(order_id, *, by) -> Order                               T7
     orders.store_ops.mark_item_unavailable(order_id, item_id, *, unavailable, by) -> Order T8a
         one call per line; `unavailable` is the line's new total (0..quantity)
@@ -73,6 +77,7 @@ RECEIVE_RETURN = "receive_return"
 STAFF_ORDER_BILL = "staff_order_bill"
 PLACE_STAFF_ORDER = "place_staff_order"
 COMPLETE_SELF_ORDER = "complete_self_order"
+SET_ETA = "set_eta"
 
 STORE_OPS = "apps.orders.store_ops"
 DISPATCH_SERVICES = "apps.delivery.services.dispatch"
@@ -94,6 +99,7 @@ SERVICES: dict[str, tuple[str, str]] = {
     STAFF_ORDER_BILL: (ORDER_SERVICES, "staff_order_bill"),
     PLACE_STAFF_ORDER: (ORDER_SERVICES, "place_staff_order"),
     COMPLETE_SELF_ORDER: (ORDER_SERVICES, "complete_self_order"),
+    SET_ETA: (STORE_OPS, "set_eta"),
 }
 
 # Staff cancellation reasons (T12 "reason required"): an enum the backend owns.
@@ -207,8 +213,31 @@ def _call(action: str, *args, **kwargs):
 # --------------------------------------------------------------------------- orders
 
 
-def accept(order, *, actor):
-    return _call(ACCEPT, order.pk, by=actor)
+def accept(order, *, actor, eta_at=None):
+    """T6. `eta_at` (aware datetime, optional): a new promised delivery time set in the same
+    step; left out when staff kept the time shown."""
+    if eta_at is None:
+        return _call(ACCEPT, order.pk, by=actor)
+    return _call(ACCEPT, order.pk, by=actor, eta_at=eta_at)
+
+
+def set_eta(order, eta_at, *, actor, reason: str = ""):
+    """08 §8: change the promised delivery time (before rider pickup)."""
+    return _call(SET_ETA, order.pk, eta_at=eta_at, by=actor, reason=reason)
+
+
+DEFAULT_ETA = (ORDER_SERVICES, "promised_eta_at")
+
+
+def default_eta_at(now=None):
+    """The default promise from `now` (placement + the configured window, 24 h by default),
+    from the backend; None while the service is not on this branch."""
+    from django.utils import timezone
+
+    function = _lookup(*DEFAULT_ETA)
+    if function is None:
+        return None
+    return function(now or timezone.now())
 
 
 def start_packing(order, *, actor):

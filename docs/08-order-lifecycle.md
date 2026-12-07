@@ -241,6 +241,14 @@ Phase 4 defaults (D-10 not decided, DL-47): the table is implemented as written.
 Allowed in `PAYMENT_PENDING`, `PLACED` and `ACCEPTED`. Blocked from `PACKING` onward (setting `CUSTOMER_CANCEL_UNTIL = ACCEPTED`). After that, the app shows "Contact support".
 
 ## 8. ETA (v1)
+
+**Promised delivery time (owner request 2026-12-07; replaces the distance formula for the promise).**
+- `Order.eta_at` (the promise) = the placement time + `AppConfig.delivery_promise_minutes` (admin setting, **default 1440 = 24 hours**, 10 min to 7 days; applies to orders placed after a change). Set at T2 (COD), T3 (online, at capture) and T2s (staff orders) by `orders.services.default_eta_at()`. A PAYMENT_PENDING order has no promise.
+- **Staff may change it**, earlier or later, while the order is PLACED, ACCEPTED, PACKING or PACKED (before rider pickup): `orders.services.set_eta(order, eta_at, *, by_user, reason="")` (= `orders.store_ops.set_eta`), or in the accept step (`store_ops.accept_order(..., eta_at=...)`). Same roles and store scope as accepting (`orders.process_order`, 05 §3); another store's order is "not found". The new time must be in the future and at most 7 days ahead; from OUT_FOR_DELIVERY on (and before PLACED) it is refused with `INVALID_STATE_TRANSITION`. An unchanged time is a no-op. Each change writes audit `order.eta_changed` (before, after, status, reason length only) and emits `order.eta_changed`: the order socket and store board get `order.status` with the new `eta_at`, and the customer gets a push (no SMS) "Delivery time updated: Order X is now arriving by <IST time>".
+- Serviceability (`GET /serviceability/`) shows the promise: `delivery_promise_minutes` and `delivery_promise_text` ("Delivery in 24 hours"); `eta_minutes` carries the same minutes for older apps. All three are null when not serviceable or closed.
+- "Late" (reports: delivered after `eta_at`; live ops `is_delayed`: now past `eta_at`, or the live ETA past `eta_at` + grace) keep comparing with the promise, so with a 24-hour window an order is late only if it misses the (possibly staff-changed) promised time.
+
+The live ETA below is unchanged:
 ```
 eta_minutes = store.avg_prep_minutes
             + rider_to_store_minutes (0 if dispatch not started; else distance / avg speed)
@@ -248,10 +256,10 @@ eta_minutes = store.avg_prep_minutes
             + buffer (2 min)
 ```
 - `avg_speed_kmph` is configurable (default 20). Distance is a straight line × a road factor (1.3).
-- The serviceability ETA uses the same formula with the typical rider wait.
+- The serviceability ETA used the same formula with the typical rider wait until 2026-12-07; it now shows the configured promise (above). `stores.services.eta_minutes` keeps the formula.
 - Recomputed on status changes and on each rider location update while out for delivery. Displayed as a range if confidence is low (v2).
-- Terms (T-612, `apps.delivery.services.eta`): prep left = `avg_prep_minutes` minus the time since acceptance (or placement), 0 once PACKED; rider-to-store = the typical rider wait (`ETA_RIDER_WAIT_MINUTES`) while no rider is assigned, the rider's latest point to the store while ASSIGNED, 0 at the store; once picked up, rider's latest point to the drop + buffer (buffer only at the door). The live ETA is published (`order.eta`) and returned by `track/` (`live_eta_*`); `Order.eta_at` keeps the promise made at placement.
-- Road routes (T-821, `apps.maps`): when `GOOGLE_MAPS_SERVER_KEY` is set, the rider legs (rider -> store while ASSIGNED, rider -> drop once picked up) and the store -> drop leg use the Google Routes API duration (two-wheeler, traffic-aware) instead of straight line x road factor. Routes are cached: a rider leg is recomputed only after the rider moved `MAPS_ROUTE_RECOMPUTE_DISTANCE_M` (150 m) or every `MAPS_ROUTE_MAX_AGE_SECONDS` (120 s), never more often than `MAPS_ROUTE_MIN_INTERVAL_SECONDS` (20 s), and scaled by the straight-line progress in between; the store -> drop leg is cached per order. Without a key, on any provider error (then skipped for `MAPS_PROVIDER_COOLDOWN_SECONDS`) and in tests, the straight-line formula above applies unchanged. The placement promise (`eta_at`) and the serviceability ETA keep the straight-line formula. No state, money or stock rule changes.
+- Terms (T-612, `apps.delivery.services.eta`): prep left = `avg_prep_minutes` minus the time since acceptance (or placement), 0 once PACKED; rider-to-store = the typical rider wait (`ETA_RIDER_WAIT_MINUTES`) while no rider is assigned, the rider's latest point to the store while ASSIGNED, 0 at the store; once picked up, rider's latest point to the drop + buffer (buffer only at the door). The live ETA is published (`order.eta`) and returned by `track/` (`live_eta_*`); `Order.eta_at` keeps the promise (placement + the configured window, or the time staff set).
+- Road routes (T-821, `apps.maps`): when `GOOGLE_MAPS_SERVER_KEY` is set, the rider legs (rider -> store while ASSIGNED, rider -> drop once picked up) and the store -> drop leg use the Google Routes API duration (two-wheeler, traffic-aware) instead of straight line x road factor. Routes are cached: a rider leg is recomputed only after the rider moved `MAPS_ROUTE_RECOMPUTE_DISTANCE_M` (150 m) or every `MAPS_ROUTE_MAX_AGE_SECONDS` (120 s), never more often than `MAPS_ROUTE_MIN_INTERVAL_SECONDS` (20 s), and scaled by the straight-line progress in between; the store -> drop leg is cached per order. Without a key, on any provider error (then skipped for `MAPS_PROVIDER_COOLDOWN_SECONDS`) and in tests, the straight-line formula above applies unchanged. The placement promise (`eta_at`) and the serviceability promise use the configured window (above), not a route. No state, money or stock rule changes.
 
 ## 9. Notifications per transition
 
@@ -260,6 +268,7 @@ eta_minutes = store.avg_prep_minutes
 | T2/T3 → PLACED | Push + SMS "Order placed" | New-order alert (sound) | – | Board update |
 | T4 PAYMENT_FAILED | Push | – | – | – |
 | T6 ACCEPTED | Push | – | – | Board |
+| Promised time changed (08 §8, no status change) | Push "Delivery time updated" | Board | – | Board |
 | Offer created | – | – | Offer (FCM + WS) | – |
 | Task ASSIGNED | (rider name shown in tracking) | Rider en route | – | Board |
 | T8 PACKED | – | – | Push "Order ready" | Board |
