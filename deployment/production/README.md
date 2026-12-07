@@ -271,6 +271,17 @@ Staff-created orders and store sales (manual orders), owner profit and loss with
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:046e523 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 046e523 > DEPLOYED_SHA` (the new columns have DB defaults, so the old code runs on the new schema; no DB restore needed. To undo the schema too, restore `backups/pre-66127c9.dump` with `pg_restore --clean`, which also drops anything saved after it). **Undo the staff grant:** in the web shell, `User.objects.get(pk=16).user_permissions.remove(Permission.objects.get(content_type__app_label="orders", codename="create_staff_order"))`.
 
+### 2026-12-07 update 13: code `318f6f9` (owner approved: "yes, make it live")
+
+COD max order value has no upper limit any more (`backend/apps/stores/models.py`: `cod_max_order_value` removed from `PRICING_UPPER_BOUNDS`, a form/`clean()` bound only). **No migrations** (`migrate --plan`: no planned operations; `makemigrations --check`: no changes). No env, nginx or compose change. Production first, then staging (docs/deployment.md §14). Other sites checked before/after (27 names from the current `nginx -T`, same list as last time: `/srv/jqc/logs/server_names-318f6f9.txt`; `/srv/jqc/logs/sites-{before,after}-318f6f9.txt`): identical status codes, `nginx -T` md5 unchanged (`3619c5c4…`), nginx untouched.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:318f6f9` built from pushed `main` (`git -c core.autocrlf=false archive`; source `src/318f6f9/`, log `logs/build-318f6f9.log`; static manifest present). Pre-deploy dump `backups/pre-318f6f9.dump` (+ `.sha256`, 600, checked with `pg_restore -l`: 106 table-data entries). `release` (`logs/release-318f6f9.log`): `check --deploy` no issues, no migrations to apply. Static copied additively. beat stopped, then web/worker/worker-slow/beat up on the new image (one beat). `compose/DEPLOYED_SHA` = `318f6f9`. |
+| Verify | All 7 `jqcprod` containers up, web healthy; `https://quick.jivo.in/health/ready` 200 (`database`/`redis` ok, also from outside); `/admin/login/` 200; `/ops/` 302 to login; `GET /api/v1/config/app/` 200; Celery ping 2 nodes OK; no errors in the web/worker/worker-slow/beat logs. In the web shell (nothing saved): `PricingConfig` pk 1 with `cod_max_order_value` 250000.00 passes `full_clean()`. Old images kept (`66127c9` and earlier). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:66127c9 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 66127c9 > DEPLOYED_SHA` (no schema change; no DB restore needed. A COD max above 50,000 saved meanwhile stays in the DB; the old code only blocks editing it above 50,000 again).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -279,14 +290,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:66127c9 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:318f6f9 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9
 sudo rm -rf /srv/jqc-prod
 ```
 
