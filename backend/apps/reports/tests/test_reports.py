@@ -582,6 +582,7 @@ class TestNetRevenue:
             mrp_total=Decimal("230.00"),
             item_total=Decimal("180.00"),
             grand_total=Decimal("180.00"),
+            amount_captured=Decimal("50.00"),  # the stray capture that was refunded
             amount_refunded=Decimal("50.00"),
             **common,
         )

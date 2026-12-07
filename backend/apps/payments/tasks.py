@@ -179,7 +179,14 @@ def _gateway_refunds(gateway, refund: Refund) -> list[GatewayRefund]:
     propagates, so the task retries rather than risk a second refund."""
     try:
         return gateway.fetch_payment_refunds(refund.payment.gateway_payment_id)
-    except PaymentGatewayRejected:
+    except PaymentGatewayRejected as exc:
+        logger.warning(
+            "Refund %s (order %s): gateway refused the refund lookup of payment %s: %s",
+            refund.pk,
+            refund.order_id,
+            refund.payment.gateway_payment_id,
+            exc,
+        )
         return []
 
 

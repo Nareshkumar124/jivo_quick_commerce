@@ -332,19 +332,29 @@ class TestTwoLateCaptures:
         ]
         assert Order.objects.get(pk=order_id).payment_status == "REFUNDED"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "OBS-P3-05, reported to the PM: amount_refunded is capped at max(amount_paid, "
-            "grand_total) by record_refund_status and by the DB constraint "
-            "order_refund_within_paid, so two ₹558 late captures show ₹558, not ₹1,116. A fix "
-            "needs a captured-total bound (e.g. an amount_captured field) and a constraint change."
-        ),
-    )
     def test_amount_refunded_counts_both(self, checkout, shop, django_capture_on_commit_callbacks):
+        """OBS-P3-05: `amount_captured` counts both late captures, so the ₹1,116 refunded
+        is shown in full (it was capped at max(amount_paid, grand_total) = ₹558)."""
         order_id, gateway_order_id = self.place_and_cancel(checkout, shop)
         self.capture_twice(order_id, gateway_order_id, django_capture_on_commit_callbacks)
-        assert Order.objects.get(pk=order_id).amount_refunded == D("1116.00")
+        order = Order.objects.get(pk=order_id)
+        assert order.amount_captured == D("1116.00")
+        assert order.amount_paid == D("0.00")
+        assert order.amount_refunded == D("1116.00")
+
+    def test_repeated_capture_is_not_counted_twice(self, checkout, shop):
+        """A repeated webhook for one capture (`already`) leaves `amount_captured` alone."""
+        from apps.orders import services
+
+        order_id, gateway_order_id = self.place_and_cancel(checkout, shop)
+        for _ in range(2):
+            services.capture_payment(
+                order_id,
+                gateway_order_id=gateway_order_id,
+                payment_id="pay_LateCaptureA001",
+                amount_paise=55800,
+            )
+        assert Order.objects.get(pk=order_id).amount_captured == D("558.00")
 
 
 class TestLateCaptureSettles:
@@ -391,10 +401,13 @@ class TestLateCaptureSettles:
         assert process_refund.run(late.pk) == "processed"
         order.refresh_from_db()
         assert order.payment_status == "REFUND_PENDING"  # the sale's refund is still open
-        assert order.amount_refunded == D("558.00")  # what came back so far (capped, T-409c)
+        assert order.amount_refunded == D("558.00")  # what came back so far
         assert process_refund.run(cancel.pk) == "processed"
         order.refresh_from_db()
-        assert (order.payment_status, order.amount_refunded) == ("REFUNDED", D("558.00"))
+        # OBS-P3-05: the sale (558) and the late capture (558) are both back: 1,116 shown in
+        # full, within amount_captured (was capped at max(amount_paid, grand_total) = 558).
+        assert order.amount_captured == D("1116.00")
+        assert (order.payment_status, order.amount_refunded) == ("REFUNDED", D("1116.00"))
 
     def test_failed_cancel_refund_is_never_shown_as_refunded(self, checkout, shop, superuser):
         from apps.payments.refunds import record_refund_status
@@ -408,7 +421,7 @@ class TestLateCaptureSettles:
         retry = order_refunds.retry_refund(cancel.pk, by=superuser)
         assert process_refund.run(retry.pk) == "processed"
         order.refresh_from_db()
-        assert (order.payment_status, order.amount_refunded) == ("REFUNDED", D("558.00"))
+        assert (order.payment_status, order.amount_refunded) == ("REFUNDED", D("1116.00"))
 
     def test_second_late_capture_keeps_the_order_pending(self, checkout, shop):
         """Two late captures on an unpaid, cancelled order (T5): REFUNDED only when both are
@@ -465,7 +478,8 @@ class TestLateCaptureSettles:
         late = Refund.objects.get(order=order, reason=order_refunds.LATE_CAPTURE)
         assert process_refund.run(late.pk) == "processed"
         order.refresh_from_db()
-        assert (order.payment_status, order.amount_refunded) == ("REFUNDED", D("558.00"))
+        # OBS-P3-05: the sale refund and the late-capture refund, 558 each, both shown.
+        assert (order.payment_status, order.amount_refunded) == ("REFUNDED", D("1116.00"))
 
     def test_rejected_late_refund_waits_for_the_ops_retry(
         self, checkout, shop, superuser, monkeypatch, settings
@@ -511,3 +525,47 @@ class TestLateCaptureSettles:
         assert process_refund.run(retry.pk) == "processed"
         order.refresh_from_db()
         assert (order.payment_status, order.amount_refunded) == ("REFUNDED", D("558.00"))
+
+
+class TestAmountCaptured:
+    """OBS-P3-05: `amount_captured` follows the CAPTURED payments and bounds `amount_refunded`."""
+
+    def test_settle_resyncs_and_logs_a_refund_above_captured(self, caplog):
+        """A processed refund above everything captured (never expected) is shown capped at
+        the captured total and logged at ERROR (so Sentry sees it), not silently trimmed."""
+        from apps.orders.tests.factories import OrderFactory
+        from apps.payments.models import Payment
+
+        order = OrderFactory(
+            status="CANCELLED", payment_method="ONLINE", payment_status="REFUND_PENDING"
+        )
+        payment = Payment.objects.create(
+            order=order,
+            gateway="RAZORPAY",
+            gateway_order_id="order_Overflow00001",
+            gateway_payment_id="pay_Overflow000001",
+            amount=D("100.00"),
+            status="CAPTURED",
+        )
+        with caplog.at_level("ERROR", logger="apps.payments.order_refunds"):
+            Refund.objects.create(
+                payment=payment,
+                order=order,
+                amount=D("150.00"),
+                reason="late_capture",
+                status=RefundStatus.PROCESSED,
+                idempotency_key="capture:pay_Overflow000001",
+            )
+        order.refresh_from_db()
+        assert order.amount_captured == D("100.00")  # re-synced from the payment by settle()
+        assert order.amount_refunded == D("100.00")
+        assert f"Order {order.pk}: processed refunds 150.00 exceed captured 100.00" in caplog.text
+
+    def test_sale_capture_sets_amount_captured(self, checkout, shop):
+        checkout.fill((shop.canola_1l, 2))
+        placement = checkout.place("ONLINE")
+        order_id = placement["order"]["id"]
+        checkout.verify(placement, "pay_SaleCapture0001")
+        order = Order.objects.get(pk=order_id)
+        assert order.amount_paid == order.grand_total
+        assert order.amount_captured == order.grand_total

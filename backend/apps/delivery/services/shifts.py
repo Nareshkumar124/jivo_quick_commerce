@@ -32,7 +32,7 @@ from django.utils import timezone
 
 from apps.core import audit
 from apps.core.errors import ErrorCode
-from apps.core.exceptions import ApiError
+from apps.core.exceptions import CACHE_ERRORS, ApiError
 from apps.delivery.choices import ShiftEndReason
 from apps.delivery.models import Rider, RiderLocation, RiderShift
 from apps.delivery.services.riders import require_rider
@@ -93,7 +93,7 @@ def _remember_location(
             },
             LOCATION_CACHE_SECONDS,
         )
-    except Exception:  # Redis is a cache here (09 §2): the DB row is the source of truth
+    except CACHE_ERRORS:  # Redis is a cache here (09 §2): the DB row is the source of truth
         logger.warning("Could not cache rider %s location", rider_id, exc_info=True)
 
 
@@ -102,7 +102,8 @@ def latest_location(rider: Rider) -> dict | None:
     else the row (no accuracy, heading or speed there)."""
     try:
         cached = cache.get(location_cache_key(rider.pk))
-    except Exception:
+    except CACHE_ERRORS:
+        logger.warning("Rider %s location cache unavailable; using the DB row", rider.pk)
         cached = None
     if cached:
         return {
@@ -434,7 +435,8 @@ def _mocked_location_alert(rider_id: int, task_id: int | None) -> None:
 
     try:
         first = cache.add(f"delivery:mocked-alert:{rider_id}", "1", MOCKED_ALERT_SECONDS)
-    except Exception:
+    except CACHE_ERRORS:  # Redis down: alert anyway (a repeat alert beats a missed one)
+        logger.warning("Mocked-location alert dedupe unavailable (rider %s)", rider_id)
         first = True
     if first:
         hooks.ops_alert("MOCKED_LOCATION", {"rider_id": rider_id, "task_id": task_id})
@@ -487,7 +489,8 @@ def _warn_on_task_once(rider_id: int) -> None:
 
     try:
         first = cache.add(f"delivery:on-task-stale:{rider_id}", "1", ON_TASK_WARNING_SECONDS)
-    except Exception:
+    except CACHE_ERRORS:  # Redis down: warn anyway (a repeat warning beats a missed one)
+        logger.warning("Stale-on-task warning dedupe unavailable (rider %s)", rider_id)
         first = True
     if first:
         logger.warning("Rider %s is on a task but sent no location for 10 minutes", rider_id)

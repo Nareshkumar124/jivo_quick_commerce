@@ -14,6 +14,7 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+import redis
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import RequestDataTooBig, SuspiciousOperation
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -28,6 +29,12 @@ from rest_framework.views import set_rollback
 from apps.core.errors import ERROR_HTTP_STATUS, ErrorCode, error_payload
 
 logger = logging.getLogger(__name__)
+
+# What a cache call (Django's RedisCache, a redis-py lock) raises when Redis is down, slow or
+# refuses: redis-py's own errors, plus socket errors (OSError, incl. ConnectionError and
+# TimeoutError) that reach the caller unwrapped. Code that treats Redis as a best-effort cache
+# catches exactly these, never a bare `Exception`, so a programming error still surfaces.
+CACHE_ERRORS: tuple[type[BaseException], ...] = (redis.RedisError, OSError)
 
 
 class ApiError(drf_exceptions.APIException):

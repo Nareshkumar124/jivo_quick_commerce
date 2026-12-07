@@ -213,7 +213,8 @@ Coupon (built in Phase 3 R2a): `code` stored in capitals, unique on `upper(code)
 | `coupon`, `coupon_code`, `coupon_discount` | |
 | `delivery_fee`, `small_cart_fee`, `handling_fee`, `tip` | |
 | `grand_total` | Amount payable |
-| `amount_refunded` | |
+| `amount_refunded` | Processed refunds settled on the order; ≤ max(`amount_captured`, `amount_paid`) |
+| `amount_captured` | All money captured against the order (every CAPTURED payment: sale, late, duplicate, wrong-amount, COD UPI QR). Added 2026-12-07 (OBS-P3-05); kept in step from the payments, backfilled by migration `orders.0009` |
 | `delivery_otp_hash`, `delivery_otp_attempts` | OTP generated at OUT_FOR_DELIVERY |
 | `instructions` | |
 | `eta_at` | Promised delivery time |
@@ -222,7 +223,7 @@ Coupon (built in Phase 3 R2a): `code` stored in capitals, unique on `upper(code)
 | `idempotency_key` | Unique per user |
 | `client_app_version`, `client_platform` | |
 
-Phase 3 R2a additions to Order: `payment_expires_at` (PAYMENT_PENDING only: the payment window end, from `AppConfig.payment_window_minutes`), `payment_failed_at` / `delivery_failed_at` / `returned_at` (one timestamp per reachable state), `cancel_note` (with `cancel_reason`, now the API's reason code), `request_fingerprint` (hash of the placement request: a reused `idempotency_key` with another body is refused), and `delivery_location` (Point) next to `address_snapshot`. Unique (`store`, `pickup_code`) among active orders with a code. Database check constraints keep the bill consistent: money ≥ 0, `grand_total = item_total − coupon_discount + delivery_fee + small_cart_fee + handling_fee + tip`, `product_discount = mrp_total − item_total`, `coupon_discount ≤ item_total`, `amount_refunded ≤ grand_total`. Index (`status`, `payment_expires_at`) for `expire_unpaid_orders`.
+Phase 3 R2a additions to Order: `payment_expires_at` (PAYMENT_PENDING only: the payment window end, from `AppConfig.payment_window_minutes`), `payment_failed_at` / `delivery_failed_at` / `returned_at` (one timestamp per reachable state), `cancel_note` (with `cancel_reason`, now the API's reason code), `request_fingerprint` (hash of the placement request: a reused `idempotency_key` with another body is refused), and `delivery_location` (Point) next to `address_snapshot`. Unique (`store`, `pickup_code`) among active orders with a code. Database check constraints keep the bill consistent: money ≥ 0, `grand_total = item_total − coupon_discount + delivery_fee + small_cart_fee + handling_fee + tip`, `product_discount = mrp_total − item_total`, `coupon_discount ≤ item_total`, `amount_refunded ≤ grand_total` (Phase 4: ≤ max(`amount_paid`, `grand_total`); since 2026-12-07, OBS-P3-05: ≤ max(`amount_captured`, `amount_paid`), constraint `order_refund_within_paid`). Index (`status`, `payment_expires_at`) for `expire_unpaid_orders`.
 
 Manual orders (2026-12-05, 08 §2.2, migration `orders.0007`): `fulfilment` (RIDER / SELF, default RIDER: every existing and app order is RIDER; database default too), `created_by_staff` (FK User, nullable, SET_NULL, related name `staff_created_orders`: the staff member who placed the order from the Ops Console; null for app orders) and `store_payment_mode` (CASH / UPI / "" : how a SELF order was paid at the store, a record only; "" for every other order). Permission `create_staff_order` ("Can create orders for customers and complete no-rider orders"). Check constraint `order_store_payment_mode_self_only`: `store_payment_mode` is set only on SELF orders.
 

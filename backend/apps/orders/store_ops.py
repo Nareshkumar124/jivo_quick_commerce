@@ -31,7 +31,7 @@ from apps.accounts import roles
 from apps.cart import services as cart_services
 from apps.core import audit
 from apps.core.errors import ErrorCode
-from apps.core.exceptions import ApiError
+from apps.core.exceptions import CACHE_ERRORS, ApiError
 from apps.core.money import money_str
 from apps.inventory import services as inventory
 from apps.orders import events
@@ -272,7 +272,8 @@ def acceptance_sla_alert(order_id: int, now=None) -> str:
         return "not_due"
     try:
         first = cache.add(_sla_key(order_id), "1", 24 * 60 * 60)
-    except Exception:  # Redis down: alert anyway (a repeat alert beats a missed one)
+    except CACHE_ERRORS:  # Redis down: alert anyway (a repeat alert beats a missed one)
+        logger.warning("Acceptance SLA alert dedupe unavailable (order %s)", order_id)
         first = True
     if not first:
         return "already"

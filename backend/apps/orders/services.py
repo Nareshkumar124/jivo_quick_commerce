@@ -39,7 +39,7 @@ from apps.cart.models import Cart, CartItem, empty_instructions
 from apps.catalog.costs import snapshot_unit_costs
 from apps.cms.models import AppConfig
 from apps.core.errors import ErrorCode
-from apps.core.exceptions import ApiError
+from apps.core.exceptions import CACHE_ERRORS, ApiError
 from apps.core.idempotency import IDEMPOTENCY_HEADER, KEY_REUSED
 from apps.core.money import money_str, rupees
 from apps.inventory import services as inventory
@@ -742,7 +742,13 @@ def _capture_row(order: Order, gateway_order_id: str, payment_id: str) -> tuple[
     return payment, False
 
 
-def _record_capture(payment: Payment, payment_id: str, *, method: str, raw, amount=None) -> None:
+def _record_capture(
+    order: Order, payment: Payment, payment_id: str, *, method: str, raw, amount=None
+) -> None:
+    """The caller holds the order lock. Also keeps `order.amount_captured` in step
+    (OBS-P3-05)."""
+    from apps.payments.captures import sync_amount_captured
+
     payment.gateway_payment_id = payment_id
     payment.status = PaymentAttemptStatus.CAPTURED
     payment.method = (method or payment.method or "")[:20]
@@ -754,6 +760,7 @@ def _record_capture(payment: Payment, payment_id: str, *, method: str, raw, amou
     fees.apply_fee(payment, raw)  # ADR 0005: Razorpay's fee/tax from the payment entity
     payment.save()
     fees.queue_fee_lookup(payment)  # verify: no entity in hand, ask the gateway after commit
+    sync_amount_captured(order)
 
 
 @dataclass(frozen=True, slots=True)
@@ -790,7 +797,7 @@ def capture_payment(
         if amount_paise is not None and amount_paise != to_paise(order.grand_total):
             # Never a sale: the order is not placed (it keeps waiting for a correct payment until
             # its window ends) and the money is refunded in full, like T3a (advisor, R2b).
-            _record_capture(payment, payment_id, method=method, raw=raw or {}, amount=amount)
+            _record_capture(order, payment, payment_id, method=method, raw=raw or {}, amount=amount)
             request_refund(payment, amount, reason=AMOUNT_MISMATCH, key=f"capture:{payment_id}")
             logger.error(
                 "Captured %s paise on order %s, which is due %s: not placed, refunded",
@@ -800,7 +807,7 @@ def capture_payment(
             )
             events.emit(events.LATE_CAPTURE, order.pk)
             return CaptureResult(order, "amount_mismatch")
-        _record_capture(payment, payment_id, method=method, raw=raw or {}, amount=amount)
+        _record_capture(order, payment, payment_id, method=method, raw=raw or {}, amount=amount)
         if order.status == OrderStatus.PAYMENT_PENDING:
             now = timezone.now()
             transition(
@@ -1092,8 +1099,10 @@ class _run_lock:
             lock = client.lock(cache.make_and_validate_key(self.key), timeout=EXPIRY_LOCK_SECONDS)
             if not lock.acquire(blocking=False):
                 return False
-        except Exception:
-            logger.warning("expire_unpaid_orders: lock unavailable, running without it")
+        except (*CACHE_ERRORS, AttributeError):  # Redis down, or a cache without locks
+            logger.warning(
+                "expire_unpaid_orders: lock unavailable, running without it", exc_info=True
+            )
             return True
         self.lock = lock
         return True
@@ -1107,8 +1116,10 @@ class _run_lock:
             self.lock.release()
         except LockNotOwnedError:
             logger.warning("expire_unpaid_orders: run outlived its lock; the newer lock is kept")
-        except Exception:
-            logger.warning("expire_unpaid_orders: lock not released (expires by itself)")
+        except CACHE_ERRORS:
+            logger.warning(
+                "expire_unpaid_orders: lock not released (expires by itself)", exc_info=True
+            )
 
 
 def _expire_due(now: datetime, limit: int) -> dict:
