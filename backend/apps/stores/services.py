@@ -377,7 +377,8 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 
 def check_serviceability(lat: float, lng: float, now: datetime | None = None) -> dict:
-    """`GET /serviceability/` body: `{serviceable, store, eta_minutes, message}` (DL-27).
+    """`GET /serviceability/` body: `{serviceable, store, eta_minutes, delivery_promise_minutes,
+    delivery_promise_text, message}` (DL-27; the promise fields 2026-12-07, 08 §8).
     Active stores that cover the point (`StoreArea.covers`: the service area, or in pincode mode
     the active pincodes' outlines, ADR 0004); open first, then nearest, then priority."""
     point = store_point(lat, lng)
@@ -388,6 +389,8 @@ def check_serviceability(lat: float, lng: float, now: datetime | None = None) ->
             "serviceable": False,
             "store": None,
             "eta_minutes": None,
+            "delivery_promise_minutes": None,
+            "delivery_promise_text": None,
             "message": _location_message(areas),
         }
     ranked = sorted(
@@ -397,13 +400,44 @@ def check_serviceability(lat: float, lng: float, now: datetime | None = None) ->
         ),
         key=lambda item: (not item[0].is_open, item[1], item[2].priority, item[2].pk),
     )
-    status, distance_km, area = ranked[0]
+    status = ranked[0][0]
+    promise = delivery_promise(_promise_minutes()) if status.is_open else None
     return {
         "serviceable": True,
         "store": status.as_dict(),
-        "eta_minutes": eta_minutes(area, distance_km) if status.is_open else None,
+        # 08 §8 (2026-12-07): the configured delivery promise, not the distance formula.
+        "eta_minutes": promise["minutes"] if promise else None,
+        "delivery_promise_minutes": promise["minutes"] if promise else None,
+        "delivery_promise_text": promise["text"] if promise else None,
         "message": status_message(status, now),
     }
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def delivery_promise_text(minutes: int) -> str:
+    """The home header text for the promise (08 §8): "Delivery in 45 mins", "Delivery in 24
+    hours", "Delivery in 3 days", "Delivery in 1 hour 30 mins"."""
+    if minutes < 60:
+        return f"Delivery in {minutes} mins"
+    hours, mins = divmod(minutes, 60)
+    if mins:
+        return f"Delivery in {_plural(hours, 'hour')} {mins} mins"
+    if hours > 48 and hours % 24 == 0:
+        return f"Delivery in {_plural(hours // 24, 'day')}"
+    return f"Delivery in {_plural(hours, 'hour')}"
+
+
+def _promise_minutes() -> int:
+    from apps.cms.services import delivery_promise_minutes
+
+    return delivery_promise_minutes()
+
+
+def delivery_promise(minutes: int) -> dict:
+    return {"minutes": minutes, "text": delivery_promise_text(minutes)}
 
 
 def _decimal_point(lat_field: str, lng_field: str) -> Func:

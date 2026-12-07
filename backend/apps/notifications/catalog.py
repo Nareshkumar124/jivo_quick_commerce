@@ -69,6 +69,11 @@ SPECS: dict[str, EventSpec] = {
             "{{amount_line_sms}}",
         ),
         EventSpec(
+            "order.eta_changed",
+            "Delivery time updated",
+            "Order {{order_number}} is now arriving by {{eta_time}}.",
+        ),
+        EventSpec(
             "order.out_for_delivery",
             "Your order is on the way",
             "{{rider_name}} has picked up order {{order_number}}. Share OTP {{otp}} with the "

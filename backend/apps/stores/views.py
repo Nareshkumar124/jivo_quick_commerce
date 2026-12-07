@@ -73,7 +73,9 @@ class ServiceabilityView(APIView):
             "`NOT_SERVICEABLE` or `STORE_CLOSED`; those are 422 errors of the actions that "
             "need an open store (cart address and order placement, Phase 3).\n\n"
             "When service areas overlap, the nearest open store is chosen (07 §2.2). "
-            "`eta_minutes` follows 08 §8."
+            "The home header shows the delivery promise (08 §8): `delivery_promise_text` "
+            "(e.g. 'Delivery in 24 hours') or `delivery_promise_minutes`, a configured window "
+            "(default 24 hours). `eta_minutes` carries the same minutes for older apps."
         ),
         auth=[],
         parameters=[ServiceabilityQuerySerializer],

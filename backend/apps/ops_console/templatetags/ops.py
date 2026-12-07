@@ -38,6 +38,22 @@ def iso(moment) -> str:
 
 
 @register.filter
+def ist_when(moment) -> str:
+    """`{{ order.eta_at|ist_when }}`: "Tue 8 Dec, 14:30" in IST (`dates.ist_when`)."""
+    from apps.ops_console.dates import ist_when as format_when
+
+    return format_when(moment)
+
+
+@register.filter
+def eta_input(moment) -> str:
+    """`{{ order.eta_at|eta_input }}`: the IST value of a datetime-local input."""
+    from apps.ops_console.forms import eta_input_value
+
+    return eta_input_value(moment)
+
+
+@register.filter
 def minutes_since(moment, now) -> int:
     """Whole minutes between `moment` and `now` (the server-rendered age; scripts tick it)."""
     if not moment or not now:

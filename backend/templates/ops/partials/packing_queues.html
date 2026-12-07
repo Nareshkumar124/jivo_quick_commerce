@@ -47,6 +47,18 @@
                                     {% if order.amount_refunded %}<span>Refunded <strong>{{ order.amount_refunded|inr }}</strong></span>{% endif %}
                                 </div>
 
+                                {% if order.eta_at %}
+                                    {# 08 §8: the promised time; staff who may accept may change it until the rider picks up. #}
+                                    <div class="flex flex-wrap items-center gap-2 mt-1" data-testid="eta-{{ order.order_number }}">
+                                        <span><span class="material-symbols-outlined md-18 align-middle" aria-hidden="true">event</span> Promised delivery: <strong>{{ order.eta_at|ist_when }}</strong></span>
+                                        {% if actions.set_eta and order.status != "PLACED" %}
+                                            <button type="button" class="ops-button ops-button--secondary ops-button--small" x-data x-on:click="$store.orderEta.ask($el)"
+                                                    data-mode="edit" data-url="{% url 'ops:packing-eta' store.code order.pk %}" data-number="{{ order.order_number }}" data-eta="{{ order.eta_at|eta_input }}"
+                                                    aria-label="Edit the promised delivery time of {{ order.order_number }}" data-testid="eta-edit-{{ order.order_number }}">Edit</button>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+
                                 {% if ticket.lines %}
                                     <table class="mt-2 w-full ops-picklist">
                                         <thead class="sr-only"><tr><th scope="col">Picked</th><th scope="col">Item</th><th scope="col">Pack</th><th scope="col">Actions</th></tr></thead>
@@ -101,7 +113,8 @@
 
                                 <div class="flex flex-col gap-2 mt-3">
                                     {% if order.status == "PLACED" %}
-                                        <button type="button" id="step-{{ order.pk }}" class="ops-button ops-button--step" {% if actions.accept %}hx-post="{% url 'ops:packing-step' store.code order.pk 'accept' %}" hx-swap="none" hx-disabled-elt="this"{% else %}disabled title="Waiting for the order service (Phase 4)"{% endif %} data-testid="accept-{{ order.order_number }}">Accept</button>
+                                        {# 08 §8: Accept opens the "Delivery by" dialog (store "orderEta"); kept as is, the time does not change. #}
+                                        <button type="button" id="step-{{ order.pk }}" class="ops-button ops-button--step" {% if actions.accept %}x-data x-on:click="$store.orderEta.ask($el)" data-mode="accept" data-url="{% url 'ops:packing-step' store.code order.pk 'accept' %}" data-number="{{ order.order_number }}" data-eta="{% if order.eta_at %}{{ order.eta_at|eta_input }}{% else %}{{ default_eta }}{% endif %}"{% else %}disabled title="Waiting for the order service (Phase 4)"{% endif %} data-testid="accept-{{ order.order_number }}">Accept</button>
                                     {% elif order.status == "ACCEPTED" %}
                                         <button type="button" id="step-{{ order.pk }}" class="ops-button ops-button--step" {% if actions.start_packing %}hx-post="{% url 'ops:packing-step' store.code order.pk 'start-packing' %}" hx-swap="none" hx-disabled-elt="this"{% else %}disabled title="Waiting for the order service (Phase 4)"{% endif %} data-testid="start-{{ order.order_number }}">Start packing</button>
                                     {% elif order.status == "PACKING" %}

@@ -27,7 +27,15 @@ from django.views.decorators.http import require_POST
 from apps.ops_console import board as board_data
 from apps.ops_console import capabilities, order_actions, packing
 from apps.ops_console.access import is_htmx, ops_view
-from apps.ops_console.forms import AcceptingForm, CancelOrderForm, UnavailableForm
+from apps.ops_console.dates import ist_when
+from apps.ops_console.forms import (
+    AcceptingForm,
+    CancelOrderForm,
+    EtaForm,
+    UnavailableForm,
+    eta_input_value,
+    kept_eta,
+)
 from apps.ops_console.scoping import scope_to_stores
 from apps.ops_console.views import ops_context
 from apps.orders.choices import OrderStatus, StorePaymentMode
@@ -162,6 +170,8 @@ def _console_context(request, store) -> dict:
         "low_stock": packing.low_stock_count(store),
         "cancel_form": CancelOrderForm(reasons=order_actions.cancel_reasons() or ()),
         "store_payment_modes": StorePaymentMode.choices,
+        # 08 §8: the accept dialog's start value for an order without a promise yet.
+        "default_eta": eta_input_value(order_actions.default_eta_at()),
         **_common(request),
     }
 
@@ -201,11 +211,47 @@ def packing_step(request, code: str, order_id: int, step: str):
         return HttpResponse(status=404)
     _store, order, back = _store_order(request, code, order_id)
     action, success = STEP_ACTIONS[step]
+    if step == "accept" and request.POST.get("eta_at"):
+        # 08 §8: the accept dialog's "Delivery by"; a time left as shown changes nothing.
+        form = EtaForm(request.POST)
+        if not form.is_valid():
+            return _refused(request, _form_message(form), 400, back)
+        eta_at = form.cleaned_data["eta_at"]
+        if kept_eta(eta_at, order.eta_at):
+            eta_at = None
+        return _run(
+            request,
+            back,
+            lambda: order_actions.accept(order, actor=request.user, eta_at=eta_at),
+            success.format(number=order.order_number),
+        )
     return _run(
         request,
         back,
         lambda: action(order, actor=request.user),
         success.format(number=order.order_number),
+    )
+
+
+@ops_view(capability=capabilities.PACKING)
+@require_POST
+def packing_eta(request, code: str, order_id: int):
+    """08 §8: change the promised delivery time (same roles as accept, 05 §3 packing console).
+    Scoped to the store first: another store's order is a 404."""
+    _store, order, back = _store_order(request, code, order_id)
+    form = EtaForm(request.POST)
+    if not form.is_valid():
+        return _refused(request, _form_message(form), 400, back)
+    return _run(
+        request,
+        back,
+        lambda: order_actions.set_eta(
+            order,
+            form.cleaned_data["eta_at"],
+            actor=request.user,
+            reason=form.cleaned_data["reason"],
+        ),
+        f"Order {order.order_number}: delivery by {ist_when(form.cleaned_data['eta_at'])}.",
     )
 
 

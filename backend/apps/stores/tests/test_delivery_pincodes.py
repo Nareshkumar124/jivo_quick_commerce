@@ -159,6 +159,8 @@ class TestMessage:
             "serviceable": False,
             "store": None,
             "eta_minutes": None,
+            "delivery_promise_minutes": None,
+            "delivery_promise_text": None,
             "message": "We don't deliver here yet. We deliver in 110015, Rajouri Garden "
             "(110027). We'll come to your area soon.",
         }

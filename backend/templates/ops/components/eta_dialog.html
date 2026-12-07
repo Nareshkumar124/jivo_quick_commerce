@@ -1,0 +1,45 @@
+{# Accept / promised delivery time dialog (08 §8, 2026-12-07). One per page, driven by the Alpine store "orderEta" (ops/js/orders.js): a button calls $store.orderEta.ask($el) with data-url, data-mode ("accept" or "edit"), data-number and data-eta (IST "YYYY-MM-DDTHH:MM"). The time is IST; the server checks it (future, within 7 days, before pickup, role, store) and its message shows here. #}
+<div class="ops-dialog-backdrop" x-data x-show="$store.orderEta.open" x-cloak
+     x-on:click.self="$store.orderEta.close()" x-on:keydown.escape.window="$store.orderEta.open && $store.orderEta.close()">
+    <form class="ops-dialog bg-white border border-base-200 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800"
+          role="dialog" aria-modal="true" aria-labelledby="ops-eta-title"
+          x-on:submit.prevent="$store.orderEta.submit()"
+          x-effect="if ($store.orderEta.open) $nextTick(() => $refs.when && $refs.when.focus())"
+          data-testid="eta-dialog">
+        <h2 id="ops-eta-title" class="ops-dialog__title">
+            <span x-text="$store.orderEta.mode === 'accept' ? 'Accept order' : 'Change delivery time'"></span>
+            <span x-text="$store.orderEta.number"></span>
+        </h2>
+        <p class="mt-2 ops-text-secondary" x-show="$store.orderEta.mode === 'accept'">Check the promised delivery time. Leave it as it is or change it.</p>
+        <p class="mt-2 ops-text-secondary" x-show="$store.orderEta.mode === 'edit'">The customer is told the new time.</p>
+        <div class="flex flex-col gap-3 mt-4">
+            <label class="flex flex-col gap-1">
+                <span class="font-semibold">Delivery by (IST)</span>
+                <input type="datetime-local" name="eta_at" required x-ref="when" x-model="$store.orderEta.value"
+                       x-on:input="$store.orderEta.error = ''"
+                       class="border border-base-200 rounded-default px-3 py-2 bg-white dark:bg-base-900 dark:border-base-700"
+                       data-testid="eta-input">
+            </label>
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Move the time">
+                <button type="button" class="ops-button ops-button--secondary" x-on:click="$store.orderEta.shift(-60)" x-bind:disabled="$store.orderEta.busy" data-testid="eta-minus-hour">−1 hour</button>
+                <button type="button" class="ops-button ops-button--secondary" x-on:click="$store.orderEta.shift(60)" x-bind:disabled="$store.orderEta.busy" data-testid="eta-plus-hour">+1 hour</button>
+                <button type="button" class="ops-button ops-button--secondary" x-on:click="$store.orderEta.shift(1440)" x-bind:disabled="$store.orderEta.busy" data-testid="eta-plus-day">+1 day</button>
+                <button type="button" class="ops-button ops-button--secondary" x-show="$store.orderEta.value !== $store.orderEta.original" x-on:click="$store.orderEta.reset()" x-bind:disabled="$store.orderEta.busy">Undo</button>
+            </div>
+            <label class="flex flex-col gap-1" x-show="$store.orderEta.mode === 'edit'">
+                <span class="font-semibold">Reason (optional)</span>
+                <textarea name="reason" rows="2" maxlength="200" x-model="$store.orderEta.reason"
+                          class="border border-base-200 rounded-default px-3 py-2 bg-white dark:bg-base-900 dark:border-base-700"></textarea>
+                <span class="ops-text-secondary text-xs">Internal; never shown to the customer.</span>
+            </label>
+            <p class="ops-dialog__error" role="alert" x-show="$store.orderEta.error" data-testid="eta-error">
+                <span class="material-symbols-outlined md-18" aria-hidden="true">error</span><span x-html="$store.orderEta.error"></span>
+            </p>
+        </div>
+        <div class="flex gap-2 justify-end mt-6">
+            <button type="button" class="ops-button ops-button--secondary" x-on:click="$store.orderEta.close()" x-bind:disabled="$store.orderEta.busy">Close</button>
+            <button type="submit" class="ops-button"x-bind:disabled="$store.orderEta.busy" data-testid="eta-submit"
+                    x-text="$store.orderEta.busy ? 'Saving…' : ($store.orderEta.mode === 'accept' ? 'Accept order' : 'Save time')">Save</button>
+        </div>
+    </form>
+</div>

@@ -16,7 +16,8 @@
  *   warning time; "Mute for 2 min" is the only mute. Orders already waiting when the page loads
  *   alert too. The tab title shows the count. The store switch swaps its bar in place, so the
  *   unlock survives pause / resume.
- * - Cancel dialog: Alpine store "cancelOrder"; "Can't supply" dialog: store "cantSupply".
+ * - Cancel dialog: Alpine store "cancelOrder"; "Can't supply" dialog: store "cantSupply";
+ *   accept / promised delivery time dialog (08 §8): store "orderEta".
  * - Pick list: Alpine component "pickList"; ticks are kept in sessionStorage per order and line
  *   (a packing aid; the server checks the T8 guard). The whole row is the tick target.
  * - No money is computed here: amounts on tickets come from the server.
@@ -159,7 +160,7 @@
 
 	function idleAllowed(regionId) {
 		if (window.Alpine) {
-			for (const name of ["confirm", "cancelOrder", "cantSupply"]) {
+			for (const name of ["confirm", "cancelOrder", "cantSupply", "orderEta"]) {
 				const dialog = Alpine.store(name);
 				if (dialog && dialog.open) return false;
 			}
@@ -286,7 +287,101 @@
 		});
 
 		Alpine.store("cantSupply", cantSupplyStore());
+		Alpine.store("orderEta", orderEtaStore());
 	});
+
+	// ------------------------------------------------------------------ promised delivery time
+	// 08 §8: one dialog for "Accept" (with the "Delivery by" time) and "Edit" (change it before
+	// pickup). The time is the IST wall clock of a datetime-local input; quick buttons move it.
+	// The server checks everything (past, too far, state, role); its message shows in the dialog.
+	function pad2(n) {
+		return String(n).padStart(2, "0");
+	}
+
+	function shiftLocal(value, minutes) {
+		const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value || "");
+		if (!match) return value;
+		// Wall-clock arithmetic in UTC fields (IST has no daylight saving).
+		const moment = new Date(Date.UTC(+match[1], +match[2] - 1, +match[3], +match[4], +match[5]) + minutes * 60000);
+		return moment.getUTCFullYear() + "-" + pad2(moment.getUTCMonth() + 1) + "-" + pad2(moment.getUTCDate()) + "T" + pad2(moment.getUTCHours()) + ":" + pad2(moment.getUTCMinutes());
+	}
+
+	function orderEtaStore() {
+		return {
+			open: false,
+			busy: false,
+			mode: "edit", // "accept" or "edit"
+			url: "",
+			number: "",
+			value: "",
+			original: "",
+			reason: "",
+			error: "",
+			ask(el) {
+				const data = el.dataset;
+				this.mode = data.mode === "accept" ? "accept" : "edit";
+				this.url = data.url || "";
+				this.number = data.number || "";
+				this.value = data.eta || "";
+				this.original = this.value;
+				this.reason = "";
+				this.error = "";
+				this.busy = false;
+				this.open = true;
+			},
+			close() {
+				if (!this.busy) this.open = false;
+			},
+			shift(minutes) {
+				this.value = shiftLocal(this.value, minutes);
+				this.error = "";
+			},
+			reset() {
+				this.value = this.original;
+				this.error = "";
+			},
+			submit() {
+				if (this.busy || !this.url) return;
+				if (!this.value) {
+					this.error = "Pick a date and time.";
+					return;
+				}
+				this.busy = true;
+				this.error = "";
+				const body = new FormData();
+				body.append("eta_at", this.value);
+				if (this.mode === "edit") body.append("reason", this.reason || "");
+				let headers = { "HX-Request": "true" };
+				try {
+					headers = Object.assign(headers, JSON.parse(document.body.getAttribute("hx-headers") || "{}"));
+				} catch (error) {
+					/* no CSRF header: the server refuses with 403 */
+				}
+				fetch(this.url, { method: "POST", body: body, headers: headers, credentials: "same-origin" })
+					.then((response) => {
+						this.busy = false;
+						if (response.status === 204) {
+							this.open = false;
+							fireTrigger(response.headers.get("HX-Trigger"));
+							return;
+						}
+						const server = decodeMessage(response.headers.get("X-Ops-Message"));
+						if (response.status === 403) {
+							this.error = "Your role can't change this order.";
+						} else if (response.status === 404 || response.status === 409) {
+							this.error = esc(server || "This order changed.") + " Close and check the latest state.";
+							if (window.htmx) htmx.trigger(document.body, "ops:refresh");
+						} else {
+							this.error = esc(server || "Something went wrong (" + response.status + "). Nothing changed.");
+						}
+					})
+					.catch(() => {
+						this.busy = false;
+						this.error = "<strong>Not sent: check the connection.</strong> Nothing changed. Try again.";
+					});
+			},
+		};
+	}
 
 	function notificationState() {
 		if (typeof Notification === "undefined" || !window.isSecureContext) return "unsupported";

@@ -182,7 +182,8 @@ def test_service_refusal_status_reaches_the_view(client, fake_services):  # noqa
 
 # What the adapter calls: (module, name) -> (positional parameter names, keyword-only names).
 CONTRACT = {
-    ("apps.orders.store_ops", "accept_order"): (["order_id"], {"by"}),
+    ("apps.orders.store_ops", "accept_order"): (["order_id"], {"by", "eta_at"}),
+    ("apps.orders.store_ops", "set_eta"): (["order_id"], {"eta_at", "by", "reason"}),
     ("apps.orders.store_ops", "start_packing"): (["order_id"], {"by"}),
     ("apps.orders.store_ops", "mark_packed"): (["order_id"], {"by"}),
     ("apps.orders.store_ops", "mark_item_unavailable"): (

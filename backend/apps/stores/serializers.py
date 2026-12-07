@@ -67,8 +67,25 @@ class ServiceabilitySerializer(serializers.Serializer):
         allow_null=True,
         min_value=1,
         help_text=(
-            "Estimated delivery time in minutes for the home header ('Delivery in 14 mins'), "
-            "08 §8. Null when not serviceable or when the store is closed."
+            "Kept for older apps: the same value as `delivery_promise_minutes` (since "
+            "2026-12-07 the promise is a configured window, default 1440 = 24 hours, 08 §8). "
+            "Null when not serviceable or when the store is closed."
+        ),
+    )
+    delivery_promise_minutes = serializers.IntegerField(
+        allow_null=True,
+        min_value=1,
+        help_text=(
+            "The promised delivery time in minutes from placement (admin setting, default 1440 "
+            "= 24 hours; 08 §8). Every order placed now gets `eta_at` = placement + this, which "
+            "the store may change later. Null when not serviceable or when the store is closed."
+        ),
+    )
+    delivery_promise_text = serializers.CharField(
+        allow_null=True,
+        help_text=(
+            "Ready-to-show header text for the promise, e.g. 'Delivery in 24 hours' or "
+            "'Delivery in 45 mins'. Null when `delivery_promise_minutes` is null."
         ),
     )
     message = serializers.CharField(

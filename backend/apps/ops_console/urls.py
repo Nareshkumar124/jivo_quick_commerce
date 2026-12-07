@@ -197,6 +197,11 @@ urlpatterns = [
         name="packing-cancel",
     ),
     path(
+        "store/<str:code>/orders/<int:order_id>/delivery-time/",
+        order_views.packing_eta,
+        name="packing-eta",
+    ),
+    path(
         "store/<str:code>/orders/<int:order_id>/slip/",
         order_views.packing_slip,
         name="packing-slip",

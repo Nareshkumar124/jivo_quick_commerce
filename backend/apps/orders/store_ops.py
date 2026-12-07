@@ -13,7 +13,8 @@ Errors (for the admin's messages): `django.core.exceptions.PermissionDenied` (ro
 `apps.core.exceptions.ApiError` with `INVALID_STATE_TRANSITION` (the order is not in a state
 that allows the action; `.message` is readable).
 
-System actions (auto-accept, the acceptance SLA alert) are here too.
+System actions (auto-accept, the acceptance SLA alert) are here too, and the promised delivery
+time change (`set_eta`, 08 §8).
 """
 
 import logging
@@ -140,13 +141,21 @@ def _accept(order: Order, *, actor, actor_type: str, note: str) -> Order:
     return order
 
 
-def accept_order(order_id: int, *, by) -> Order:
+def accept_order(order_id: int, *, by, eta_at=None) -> Order:
     """08 T6: the store accepts a PLACED order. A 4-character pickup code is assigned for the
-    order slip (the rider confirms pickup with it, T9)."""
+    order slip (the rider confirms pickup with it, T9). `eta_at` (optional, 08 §8): a new
+    promised delivery time set in the same step, checked like `set_eta` (before anything
+    changes, so a bad time accepts nothing)."""
     with transaction.atomic():
         order = _locked(by, order_id, roles.ORDER_PROCESS)
+        if eta_at is not None:
+            if order.status != OrderStatus.PLACED:
+                raise _state_error(order, "accept")
+            _check_eta(eta_at, timezone.now())
         _accept(order, actor=by, actor_type=actor_type_for(by), note="T6: accepted by the store")
         audit.record(by, "order.accept", order, {"status": OrderStatus.ACCEPTED})
+        if eta_at is not None:
+            _change_eta(order, eta_at, by=by, reason="")
     return order
 
 
@@ -170,6 +179,76 @@ def auto_accept(order_id: int, now=None) -> str:
             return "skipped"
         _accept(order, actor=None, actor_type=ActorType.SYSTEM, note="T6: auto-accepted")
     return "accepted"
+
+
+# --------------------------------------------------------------------------- 08 §8 promised time
+
+ETA_STATES = frozenset(
+    {OrderStatus.PLACED, OrderStatus.ACCEPTED, OrderStatus.PACKING, OrderStatus.PACKED}
+)
+ETA_MAX_AHEAD = timedelta(days=7)
+MSG_ETA_STATE = "The delivery time can be changed only before the rider picks up the order."
+MSG_ETA_PAST = "Pick a delivery time in the future."
+MSG_ETA_TOO_FAR = "Pick a delivery time within the next 7 days."
+MSG_ETA_NAIVE = "Give the delivery time with its time zone."
+ETA_REASON_MAX = 200
+
+
+def _check_eta(eta_at, now) -> None:
+    if timezone.is_naive(eta_at):
+        raise ValidationError({"eta_at": MSG_ETA_NAIVE})
+    if eta_at <= now:
+        raise ValidationError({"eta_at": MSG_ETA_PAST})
+    if eta_at > now + ETA_MAX_AHEAD:
+        raise ValidationError({"eta_at": MSG_ETA_TOO_FAR})
+
+
+def _change_eta(order: Order, eta_at, *, by, reason: str) -> bool:
+    """Saves the new promise, audits it and tells the customer (after commit). False (and
+    nothing written) when the time is unchanged."""
+    before = order.eta_at
+    if before == eta_at:
+        return False
+    order.eta_at = eta_at
+    order.save(update_fields=["eta_at", "updated_at"])
+    audit.record(
+        by,
+        "order.eta_changed",
+        order,
+        {
+            "before": before.isoformat() if before else None,
+            "after": eta_at.isoformat(),
+            "status": order.status,
+            "reason_length": len(reason),
+        },
+    )
+    events.emit(events.ETA_CHANGED, order.pk)
+    return True
+
+
+def set_eta(order_id: int, *, eta_at, by, reason: str = "") -> Order:
+    """08 §8: store staff change an order's promised delivery time (`Order.eta_at`), earlier or
+    later, while it is PLACED, ACCEPTED, PACKING or PACKED (before rider pickup). Who may: the
+    same roles as accepting (05 §3 packing console, `ORDER_PROCESS`), within their stores.
+
+    Raises `PermissionDenied` (role), `ValidationError` ("Order not found." outside the scope;
+    `{"eta_at": ...}` for a naive, past or more than 7 days ahead time; `{"reason": ...}` too
+    long) or `ApiError` `INVALID_STATE_TRANSITION` (picked up or ended). An unchanged time is a
+    no-op. On a change: audit `order.eta_changed` (before/after/status; the optional `reason`
+    is free text, so only its length is kept, 05 §5) and event `order.eta_changed` (socket
+    `order.status` with the new `eta_at`, customer push "Delivery time updated")."""
+    reason = (reason or "").strip()
+    if len(reason) > ETA_REASON_MAX:
+        raise ValidationError({"reason": f"Keep the reason under {ETA_REASON_MAX} characters."})
+    with transaction.atomic():
+        order = _locked(by, order_id, roles.ORDER_PROCESS)
+        if order.status not in ETA_STATES:
+            raise ApiError(
+                ErrorCode.INVALID_STATE_TRANSITION, MSG_ETA_STATE, details={"status": order.status}
+            )
+        _check_eta(eta_at, timezone.now())
+        _change_eta(order, eta_at, by=by, reason=reason)
+    return order
 
 
 # --------------------------------------------------------------------------- acceptance SLA

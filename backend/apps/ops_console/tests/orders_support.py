@@ -25,6 +25,7 @@ SERVICE_NAMES = (
     "mark_item_unavailable",
     "mark_packed",
     "cancel_by_staff",
+    "set_eta",
 )
 
 

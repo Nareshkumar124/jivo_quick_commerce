@@ -9,23 +9,36 @@ STORE_OPEN = {"id": 1, "name": "Jivo Sector 14, Gurugram", "is_open": True, "ope
 STORE_CLOSED_FOR_NIGHT = {**STORE_OPEN, "is_open": False, "opens_at": "2026-11-03T01:30:00Z"}
 STORE_PAUSED = {**STORE_OPEN, "is_open": False, "opens_at": None}
 
-SERVICEABLE = {"serviceable": True, "store": STORE_OPEN, "eta_minutes": 14, "message": None}
+SERVICEABLE = {
+    "serviceable": True,
+    "store": STORE_OPEN,
+    "eta_minutes": 1440,
+    "delivery_promise_minutes": 1440,
+    "delivery_promise_text": "Delivery in 24 hours",
+    "message": None,
+}
 SERVICEABLE_STORE_CLOSED = {
     "serviceable": True,
     "store": STORE_CLOSED_FOR_NIGHT,
     "eta_minutes": None,
+    "delivery_promise_minutes": None,
+    "delivery_promise_text": None,
     "message": "The store is closed now. It opens at 7:00 AM.",
 }
 SERVICEABLE_STORE_PAUSED = {
     "serviceable": True,
     "store": STORE_PAUSED,
     "eta_minutes": None,
+    "delivery_promise_minutes": None,
+    "delivery_promise_text": None,
     "message": "The store is not taking orders right now. Please check back soon.",
 }
 NOT_SERVICEABLE = {
     "serviceable": False,
     "store": None,
     "eta_minutes": None,
+    "delivery_promise_minutes": None,
+    "delivery_promise_text": None,
     "message": "We're not in your area yet. Tap Notify me and we'll tell you when we arrive.",
 }
 

@@ -69,8 +69,6 @@ from apps.payments.switch import ensure_online_payments_enabled
 from apps.promotions import services as promotions
 from apps.stores.services import (
     StoreArea,
-    eta_minutes,
-    haversine_km,
     status_message,
     store_status,
 )
@@ -347,27 +345,30 @@ def order_number(order_id: int, now: datetime) -> str:
     return f"JV-{local:%y%m%d}-{order_id:06d}"
 
 
-def _eta_at(store, lat: float, lng: float, start: datetime) -> datetime:
-    """08 §8 at placement: prep + typical rider wait + travel (straight line x road factor)."""
-    distance = haversine_km(store.lat, store.lng, lat, lng)
-    return start + timedelta(minutes=eta_minutes(store, distance))
+def default_eta_at(now: datetime | None = None) -> datetime:
+    """08 §8 at placement (T2, T2s, T3): the promise is `now` + the configured delivery window
+    (`AppConfig.delivery_promise_minutes`, default 24 hours). Store staff may change it before
+    pickup (`set_eta`). The live ETA (`apps.delivery.services.eta`) is separate and unchanged.
+    Also what the ops accept dialog pre-fills."""
+    from apps.cms.services import delivery_promise_minutes
+
+    return (now or timezone.now()) + timedelta(minutes=delivery_promise_minutes())
 
 
-def _store_point(store) -> StoreArea:
-    """A `StoreArea`-like view of a `DarkStore` (avg prep and coordinates) for `_eta_at`."""
-    if isinstance(store, StoreArea):
-        return store
-    return StoreArea(
-        pk=store.pk,
-        name=store.name,
-        is_accepting_orders=store.is_accepting_orders,
-        avg_prep_minutes=store.avg_prep_minutes,
-        priority=store.priority,
-        lat=store.location.y,
-        lng=store.location.x,
-        area=None,
-        windows=(),
-    )
+# Earlier name of `default_eta_at` (the panel's first draft used it); same function.
+promised_eta_at = default_eta_at
+
+
+def set_eta(order, eta_at: datetime, *, by_user, reason: str = "") -> Order:
+    """08 §8: staff change an order's promised delivery time (`order`: an `Order` or its id).
+    The rules, scope and errors are `apps.orders.store_ops.set_eta` (this is the same service
+    under the name the panel uses): `PermissionDenied` (role), `ValidationError` ("Order not
+    found." outside the caller's stores; `{"eta_at": ...}` past / > 7 days / naive;
+    `{"reason": ...}`), `ApiError` `INVALID_STATE_TRANSITION` (not PLACED..PACKED)."""
+    from apps.orders import store_ops
+
+    order_id = getattr(order, "pk", order)
+    return store_ops.set_eta(order_id, eta_at=eta_at, by=by_user, reason=reason)
 
 
 def _check_cart(state, *, user, payment_method: str, expected: Decimal) -> None:
@@ -532,7 +533,7 @@ def _place(
         instructions=cart.instructions or {},
         payment_expires_at=expires_at if online else None,
         placed_at=None if online else now,
-        eta_at=None if online else _eta_at(store, lat, lng, now),
+        eta_at=None if online else default_eta_at(now),
         idempotency_key=key,
         request_fingerprint=fingerprint,
         client_app_version=client[0][:32],
@@ -812,12 +813,7 @@ def capture_payment(
                 payment_status=PaymentStatus.PAID,
                 amount_paid=order.grand_total,
                 payment_expires_at=None,
-                eta_at=_eta_at(
-                    _store_point(order.store),
-                    order.delivery_location.y,
-                    order.delivery_location.x,
-                    now,
-                ),
+                eta_at=default_eta_at(now),
             )
             inventory.clear_reservation_expiry(order)
             promotions.confirm_coupon(order)
@@ -1637,7 +1633,7 @@ def _place_staff(
         grand_total=bill.grand_total,
         instructions=empty_instructions(),
         placed_at=now,
-        eta_at=_eta_at(area, location.y, location.x, now),
+        eta_at=default_eta_at(now),
         idempotency_key=key,
         request_fingerprint=fingerprint,
         fulfilment=fulfilment,
