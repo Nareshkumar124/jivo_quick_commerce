@@ -23,6 +23,19 @@ class RiderHeartbeatThrottle(FailOpenUserThrottle):
     scope = "rider_heartbeat"
 
 
+class RiderTaskActionThrottle(FailOpenUserThrottle):
+    """Shift start/end, offer accept/reject, arrived, deliver and fail (fix/throttle). Every one
+    is state-guarded; this only stops scripted loops."""
+
+    scope = "rider_task_actions"
+
+
+class RiderCodQrThrottle(FailOpenUserThrottle):
+    """Each COD UPI QR is a payment-gateway call (fix/throttle)."""
+
+    scope = "rider_cod_qr"
+
+
 class RiderPickupThrottle(FailOpenUserThrottle):
     """Per rider, against guessing order codes (code review of slice 5.3)."""
 

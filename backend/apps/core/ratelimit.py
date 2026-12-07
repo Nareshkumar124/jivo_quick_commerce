@@ -60,3 +60,21 @@ def hit(limit: Limit, ident: str) -> int:
     if count > limit.limit:
         return max(int(ttl), 1)
     return 0
+
+
+def peek(limit: Limit, ident: str) -> int:
+    """Check without counting. Returns 0 while the count is below the limit, else the seconds
+    until the window resets. For limits counted only on failure (wrong OTP codes): `peek()`
+    before the action, `hit()` after a failure. Fail-closed like `hit()`."""
+    key = _key(limit, ident)
+    try:
+        pipe = _client().pipeline()
+        pipe.get(key)
+        pipe.ttl(key)
+        count, ttl = pipe.execute()
+    except redis.RedisError as exc:
+        logger.error("Rate limiter unavailable (scope %s)", limit.scope, exc_info=True)
+        raise RateLimitUnavailable(limit.scope) from exc
+    if count is not None and int(count) >= limit.limit:
+        return max(int(ttl), 1)
+    return 0

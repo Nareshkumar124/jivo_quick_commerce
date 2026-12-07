@@ -41,6 +41,14 @@ class RiderRatingsQuerySerializer(serializers.Serializer):
 
 
 class OrderRatingView(APIView):
+    def get_throttles(self):
+        # fix/throttle: rating an order is an order action; reading the rating gets the baseline.
+        if self.request.method == "POST":
+            from apps.core.throttling import OrderActionThrottle
+
+            return [OrderActionThrottle()]
+        return super().get_throttles()
+
     @extend_schema(
         operation_id="orders_rating_retrieve",
         tags=["orders"],

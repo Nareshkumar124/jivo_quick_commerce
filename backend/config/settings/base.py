@@ -478,10 +478,18 @@ SIMPLE_JWT = {
 OTP_TTL_SECONDS = 5 * 60
 OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_AFTER_SECONDS = 30
+# Per phone / email: one send per cooldown (the app's resend timer; 0 = off), then 3 per
+# 10 minutes, 5 per hour and 10 per day. Per IP: 30 per hour and 200 per day. Over a limit:
+# 429 OTP_RATE_LIMITED with retry_after_seconds (apps.accounts.services.otp, fail closed).
+OTP_SEND_COOLDOWN_SECONDS = env_int("OTP_SEND_COOLDOWN_SECONDS", default=OTP_RESEND_AFTER_SECONDS)
 OTP_SEND_LIMIT_PER_10_MIN = env_int("OTP_SEND_LIMIT_PER_10_MIN", default=3)
+OTP_SEND_LIMIT_PER_HOUR = env_int("OTP_SEND_LIMIT_PER_HOUR", default=5)
 OTP_SEND_LIMIT_PER_DAY = env_int("OTP_SEND_LIMIT_PER_DAY", default=10)
 OTP_SEND_LIMIT_PER_IP_PER_HOUR = env_int("OTP_SEND_LIMIT_PER_IP_PER_HOUR", default=30)
+OTP_SEND_LIMIT_PER_IP_PER_DAY = env_int("OTP_SEND_LIMIT_PER_IP_PER_DAY", default=200)
 OTP_VERIFY_LIMIT_PER_IP_PER_HOUR = env_int("OTP_VERIFY_LIMIT_PER_IP_PER_HOUR", default=60)
+# Wrong codes per phone / email per hour, across codes (each code also allows only 5 attempts).
+OTP_VERIFY_WRONG_LIMIT_PER_HOUR = env_int("OTP_VERIFY_WRONG_LIMIT_PER_HOUR", default=10)
 OTP_RETENTION_DAYS = 30  # 07 §4
 # D-15: phone -> fixed 6-digit code, no SMS and no send limits. Never in production.
 # Env format: "+919000000001:123456,+919000000002:123456". local.py has defaults.
@@ -882,9 +890,14 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update(
     {
         "rider_documents": env_str("RIDER_DOCUMENTS_RATE", default="30/hour"),
         "rider_profile_write": env_str("RIDER_PROFILE_WRITE_RATE", default="20/hour"),
-        "rider_locations": env_str("RIDER_LOCATIONS_RATE", default="6/min"),
+        # fix/throttle: generous. Ops can set a 5 s upload interval (12/min); lost responses
+        # are resent and the buffer is flushed after a network gap.
+        "rider_locations": env_str("RIDER_LOCATIONS_RATE", default="30/min"),
         "rider_heartbeat": env_str("RIDER_HEARTBEAT_RATE", default="6/min"),
         "rider_pickup": env_str("RIDER_PICKUP_RATE", default="10/min"),
+        # fix/throttle: shift, offer and task actions (state-guarded) and the COD UPI QR.
+        "rider_task_actions": env_str("RIDER_TASK_ACTIONS_RATE", default="30/min"),
+        "rider_cod_qr": env_str("RIDER_COD_QR_RATE", default="20/hour"),
     }
 )
 RIDER_MIN_AGE_YEARS = env_int("RIDER_MIN_AGE_YEARS", default=18)
@@ -1067,6 +1080,11 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update(
         # per user). 5x the anonymous baseline: ~300 customers actively browsing behind one
         # carrier IP at ~5 requests/min each; only many tokens from one IP reach it.
         "signed_in_ip": env_str("SIGNED_IN_IP_RATE", default="1500/min"),
+        # fix/throttle (2026-12-07): per user, fail open. Cart edits are quick taps (generous);
+        # cancel / re-order and profile / device writes only stop scripted loops.
+        "cart_write": env_str("CART_WRITE_RATE", default="120/min"),
+        "order_actions": env_str("ORDER_ACTIONS_RATE", default="30/hour"),
+        "account_write": env_str("ACCOUNT_WRITE_RATE", default="60/hour"),
     }
 )
 # H2 (DL-59): staff lockout per username (whatever the IP: rotating IPs cannot brute-force one

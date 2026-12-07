@@ -60,7 +60,7 @@ from apps.core.schema import (
     paginated_responses,
     validation_error,
 )
-from apps.core.throttling import AddressWriteThrottle
+from apps.core.throttling import AccountWriteThrottle, AddressWriteThrottle
 
 
 def _own_address(request: Request, address_id: int) -> Address:
@@ -83,8 +83,9 @@ def _request_example(name: str, value: dict) -> OpenApiExample:
 
 
 OTP_RATE_LIMITED = error_response(
-    "Too many OTP requests or attempts (09 §3.1: 3 sends per phone per 10 minutes, 10 per day, "
-    "plus per-IP limits). Wait `details.retry_after_seconds` (also in `Retry-After`).",
+    "Too many OTP requests or attempts (09 §3.1). Per phone or email: one send per 30 seconds "
+    "(the resend timer), 3 per 10 minutes, 5 per hour, 10 per day, and 10 wrong codes per hour; "
+    "plus per-IP limits. Wait `details.retry_after_seconds` (also in `Retry-After`).",
     error_example(
         ErrorCode.OTP_RATE_LIMITED,
         "Too many OTP requests. Try again later. Expected available in 540 seconds.",
@@ -572,6 +573,12 @@ class LogoutView(APIView):
 
 
 class MeView(APIView):
+    def get_throttles(self):
+        # fix/throttle: profile edits have their own scope; reading the profile gets the baseline.
+        if self.request.method == "PATCH":
+            return [AccountWriteThrottle()]
+        return super().get_throttles()
+
     http_method_names = ["get", "patch", "options"]
 
     @extend_schema(
@@ -830,6 +837,8 @@ class MeEmailVerifyView(OtpThrottleMixin, APIView):
 
 
 class ProfilePromptSkipView(APIView):
+    throttle_classes = [AccountWriteThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="me_profile_prompt_skip",
         tags=["account"],
@@ -946,6 +955,7 @@ class AccountDeleteView(OtpThrottleMixin, APIView):
 
 
 class DeviceRegisterView(APIView):
+    throttle_classes = [AccountWriteThrottle]  # fix/throttle
     schema = BodyOnDeleteSchema()  # DELETE takes {fcm_token}
 
     @extend_schema(

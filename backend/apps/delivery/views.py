@@ -42,11 +42,13 @@ from apps.delivery.services import (
 )
 from apps.delivery.services import tasks as task_actions
 from apps.delivery.throttling import (
+    RiderCodQrThrottle,
     RiderDocumentsThrottle,
     RiderHeartbeatThrottle,
     RiderLocationsThrottle,
     RiderPickupThrottle,
     RiderProfileWriteThrottle,
+    RiderTaskActionThrottle,
 )
 
 TAGS = ["rider"]
@@ -404,6 +406,8 @@ def shift_body(rider, shift, now=None) -> dict:
 
 
 class ShiftStartView(APIView):
+    throttle_classes = [RiderTaskActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="rider_shift_start",
         tags=TAGS,
@@ -457,6 +461,8 @@ class ShiftStartView(APIView):
 
 
 class ShiftEndView(APIView):
+    throttle_classes = [RiderTaskActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="rider_shift_end",
         tags=TAGS,
@@ -620,6 +626,8 @@ class CurrentOfferView(APIView):
 
 
 class OfferAcceptView(APIView):
+    throttle_classes = [RiderTaskActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="rider_offers_accept",
         tags=TAGS,
@@ -650,6 +658,8 @@ class OfferAcceptView(APIView):
 
 
 class OfferRejectView(APIView):
+    throttle_classes = [RiderTaskActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="rider_offers_reject",
         tags=TAGS,
@@ -727,6 +737,8 @@ GEOFENCE_ERROR = error_example(
 
 
 class ArrivedStoreView(APIView):
+    throttle_classes = [RiderTaskActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="rider_tasks_arrived_store",
         tags=TAGS,
@@ -823,6 +835,8 @@ class PickupView(APIView):
 
 
 class ArrivedCustomerView(APIView):
+    throttle_classes = [RiderTaskActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="rider_tasks_arrived_customer",
         tags=TAGS,
@@ -865,6 +879,8 @@ class ArrivedCustomerView(APIView):
 
 
 class CodQrView(APIView):
+    throttle_classes = [RiderCodQrThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="rider_tasks_cod_qr",
         tags=TAGS,
@@ -909,6 +925,8 @@ class CodQrView(APIView):
 
 
 class DeliverView(APIView):
+    throttle_classes = [RiderTaskActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="rider_tasks_deliver",
         tags=TAGS,
@@ -969,6 +987,7 @@ class DeliverView(APIView):
 
 
 class FailView(APIView):
+    throttle_classes = [RiderTaskActionThrottle]  # fix/throttle
     parser_classes = [MultiPartParser, FormParser]
 
     @extend_schema(

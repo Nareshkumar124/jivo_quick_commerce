@@ -194,6 +194,25 @@ class OrderPlacementThrottle(FailOpenUserThrottle):
     scope = "orders_create"
 
 
+class OrderActionThrottle(FailOpenUserThrottle):
+    """Cancelling an order and re-ordering one (fix/throttle, 2026-12-07)."""
+
+    scope = "order_actions"
+
+
+class CartWriteThrottle(FailOpenUserThrottle):
+    """Changing the cart: items, quantities, tip, clearing (fix/throttle). Generous: quick
+    +/- taps on a product card are normal."""
+
+    scope = "cart_write"
+
+
+class AccountWriteThrottle(FailOpenUserThrottle):
+    """Profile edits, skipping the profile prompt, registering a push device (fix/throttle)."""
+
+    scope = "account_write"
+
+
 class PaymentThrottle(FailOpenUserThrottle):
     """Payment verify and retry-payment."""
 
