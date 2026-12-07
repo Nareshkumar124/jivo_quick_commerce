@@ -35,7 +35,7 @@ void main() {
   ) async {
     final app = TestApp(onboardingSeen: false);
     await app.pump(tester);
-    expect(find.text('Wellness, delivered fast'), findsOneWidget);
+    expect(find.text('Wellness, delivered'), findsOneWidget);
 
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();

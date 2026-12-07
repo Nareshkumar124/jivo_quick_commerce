@@ -9,6 +9,7 @@ import '../../../app/redirect.dart';
 import '../../../app/repositories.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../shared/formatting/eta_format.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../location/presentation/delivery_controller.dart';
@@ -217,7 +218,11 @@ List<Widget> trackSheetChildren(
   final theme = Theme.of(context);
   final rider = track.rider;
   final otp = track.visibleDeliveryOtp;
-  final eta = track.etaAt;
+  // Once the rider is on the way: the live ETA (a countdown). Before:
+  // the order's promise ("Arriving by Tomorrow, 5:00 pm").
+  final eta = track.outForDelivery
+      ? track.etaAt
+      : (track.promisedEtaAt ?? track.etaAt);
   final stage = track.stage;
   final detail = order;
   final codDue = detail != null && detail.status == track.status
@@ -482,7 +487,9 @@ class _StatusProgress extends StatelessWidget {
   }
 }
 
-/// "Arriving in 8 mins", counting down every 30 s from the server's ETA.
+/// "Arriving in 8 mins", counting down every 30 s from the server's live
+/// ETA, while the order is out for delivery (or [status] is null). Before
+/// that it shows the promise: "Arriving by Tomorrow, 5:00 pm" (IST).
 class EtaCountdown extends ConsumerStatefulWidget {
   const EtaCountdown({
     required this.etaAt,
@@ -536,8 +543,11 @@ class _EtaCountdownState extends ConsumerState<EtaCountdown> {
     if (status != null && -left > _lateAfter) {
       return _lateNotice(context, status);
     }
+    final countdown = status == null || status == OrderStatus.outForDelivery;
     return Text(
-      minutes <= 0
+      !countdown
+          ? l10n.orderArrivingBy(formatArrival(l10n, widget.etaAt, now: now))
+          : minutes <= 0
           ? l10n.trackingArrivingNow
           : l10n.trackingEtaMinutes(minutes),
       key: const Key('tracking-eta'),

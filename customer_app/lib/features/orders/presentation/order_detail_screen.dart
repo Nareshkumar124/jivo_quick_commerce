@@ -9,6 +9,7 @@ import '../../../app/redirect.dart';
 import '../../../app/theme.dart';
 import '../../../app/repositories.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../shared/formatting/eta_format.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../../shared/widgets/state_views.dart';
@@ -122,7 +123,11 @@ class _OrderBody extends ConsumerWidget {
         ? track.stage
         : deliveryStageFor(order.status);
     final codDue = order.codAmountDue;
-    final eta = track?.etaAt ?? order.etaAt;
+    // The promise (`eta_at`, staff may move it) until the rider is on the
+    // way, then the live ETA.
+    final eta = order.status == OrderStatus.outForDelivery
+        ? (track?.etaAt ?? order.etaAt)
+        : (track?.promisedEtaAt ?? track?.etaAt ?? order.etaAt);
     final coupon = order.couponCode;
 
     final cc = context.customerColors;
@@ -176,7 +181,7 @@ class _OrderBody extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: JivoSpacing.xs),
                   child: Text(
-                    l10n.orderArrivingBy(formatTime(eta)),
+                    l10n.orderArrivingBy(formatArrival(l10n, eta)),
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: cc.brandGreen,
                       fontWeight: FontWeight.w700,

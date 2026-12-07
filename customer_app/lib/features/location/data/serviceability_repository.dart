@@ -74,7 +74,7 @@ class FakeServiceabilityRepository implements ServiceabilityRepository {
     return Serviceability(
       serviceable: true,
       // The API sends no ETA (and a message) while the store is closed.
-      etaMinutes: storeOpen ? 14 : null,
+      etaMinutes: storeOpen ? 1440 : null,
       message: storeOpen ? null : 'Store opens at 7:00 AM.',
       store: StoreInfo(
         id: storeId,

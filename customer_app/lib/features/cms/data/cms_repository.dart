@@ -110,7 +110,7 @@ class FakeCmsRepository implements CmsRepository {
       updatedAt: DateTime.utc(2026, 11, 1),
       html:
           '<h1>About Jivo</h1><p>Jivo Wellness brings cold-pressed oils, '
-          'ghee and wellness foods to your door in minutes.</p>'
+          'ghee and wellness foods to your door.</p>'
           '<p>Questions? Write to <a href="mailto:care@jivo.in">'
           'care@jivo.in</a>.</p>',
     ),

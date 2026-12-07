@@ -6,7 +6,7 @@ import 'package:jivo_core/jivo_core.dart';
 import '../../../app/redirect.dart';
 import '../../../app/repositories.dart';
 import '../../../l10n/generated/app_localizations.dart';
-import '../../../shared/formatting/formatters.dart';
+import '../../../shared/formatting/eta_format.dart';
 import '../../tracking/presentation/order_live.dart';
 import '../domain/order.dart';
 import 'order_texts.dart';
@@ -103,7 +103,7 @@ class _OrderCard extends ConsumerWidget {
     final detail = failed
         ? l10n.activeOrderDeliveryFailedBody
         : eta != null && known
-        ? l10n.orderArrivingBy(formatTime(eta))
+        ? l10n.orderArrivingBy(formatArrival(l10n, eta))
         : l10n.orderNumber(order.number);
     final otpReady = status == OrderStatus.outForDelivery;
     final action = tracks ? l10n.activeOrderTrack : l10n.activeOrderDetails;

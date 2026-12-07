@@ -7,7 +7,7 @@ import '../../../app/redirect.dart';
 import '../../../app/repositories.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
-import '../../../shared/formatting/formatters.dart';
+import '../../../shared/formatting/eta_format.dart';
 import '../../orders/domain/order.dart';
 import '../../orders/presentation/active_order_card.dart'
     show activeOrdersProvider;
@@ -97,7 +97,7 @@ class _Main extends ConsumerWidget {
     final detail = failed
         ? l10n.activeOrderDeliveryFailedBody
         : showEta
-        ? l10n.orderArrivingBy(formatTime(eta))
+        ? l10n.orderArrivingBy(formatArrival(l10n, eta))
         : l10n.orderNumber(order.number);
     final otpReady = status == OrderStatus.outForDelivery;
     final step = failed ? null : homeOrderStep(status);
@@ -142,7 +142,7 @@ class _Main extends ConsumerWidget {
                 ),
               ),
               Text(
-                formatTime(eta),
+                formatArrival(l10n, eta),
                 style: theme.textTheme.headlineMedium?.copyWith(
                   color: cc.deepGreen,
                   fontWeight: FontWeight.w800,

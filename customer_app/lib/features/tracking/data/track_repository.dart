@@ -54,6 +54,7 @@ OrderTrack orderTrackFromApi(api.OrderTrack t) {
     // The live ETA once the server has one (T-612); the promise otherwise.
     // Null once the order is finished.
     etaAt: t.etaAt == null ? null : (t.liveEtaAt ?? t.etaAt),
+    promisedEtaAt: t.etaAt,
     rider: rider == null
         ? null
         : TrackRider(

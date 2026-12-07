@@ -422,7 +422,7 @@ const _banners = [
   ),
   HomeBanner(
     id: 2,
-    title: 'Pure desi ghee, delivered in minutes',
+    title: 'Pure desi ghee, delivered to your door',
     link: CategoryBannerLink('ghee'),
   ),
   HomeBanner(

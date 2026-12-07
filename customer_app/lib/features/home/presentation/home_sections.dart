@@ -8,6 +8,7 @@ import '../../../app/repositories.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
+import '../../../shared/formatting/eta_format.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../cart/presentation/add_stepper.dart';
@@ -470,7 +471,9 @@ class HomeTrustStrip extends ConsumerWidget {
         copy.trustDelivery ??
             (eta == null
                 ? l10n.homeTrustDelivery
-                : l10n.homeTrustDeliveryMinutes(eta)),
+                : l10n.homeTrustDeliveryMinutes(
+                    formatDeliveryPromise(l10n, eta),
+                  )),
       ),
       (
         Icons.location_on_outlined,

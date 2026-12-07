@@ -50,11 +50,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get refreshFailed => 'Couldn\'t refresh. Check your connection.';
 
   @override
-  String get onboardingTitle1 => 'Wellness, delivered fast';
+  String get onboardingTitle1 => 'Wellness, delivered';
 
   @override
   String get onboardingBody1 =>
-      'Jivo oils, foods and essentials at your door in minutes.';
+      'Jivo oils, foods and essentials delivered to your door.';
 
   @override
   String get onboardingTitle2 => 'Straight from Jivo';
@@ -685,14 +685,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get viewCart => 'View cart';
 
   @override
-  String deliveryIn(int minutes) {
+  String deliveryIn(String duration) {
+    return 'Delivery in $duration';
+  }
+
+  @override
+  String etaDurationMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String etaDurationHours(int n) {
     String _temp0 = intl.Intl.pluralLogic(
-      minutes,
+      n,
       locale: localeName,
-      other: 'Delivery in $minutes mins',
-      one: 'Delivery in 1 min',
+      other: '$n hours',
+      one: '1 hour',
     );
     return '$_temp0';
+  }
+
+  @override
+  String etaDurationDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String arrivalToday(String time) {
+    return 'Today, $time';
+  }
+
+  @override
+  String arrivalTomorrow(String time) {
+    return 'Tomorrow, $time';
+  }
+
+  @override
+  String arrivalOnDate(String date, String time) {
+    return '$date, $time';
   }
 
   @override
@@ -3073,8 +3109,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeHeadlineLead => 'Pure water at your door';
 
   @override
-  String homeHeadlineEta(int minutes) {
-    return 'in $minutes mins';
+  String homeHeadlineEta(String duration) {
+    return 'in $duration';
   }
 
   @override
@@ -3136,12 +3172,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String homeTrustDeliveryMinutes(int minutes) {
-    return '$minutes-min delivery';
+  String homeTrustDeliveryMinutes(String duration) {
+    return 'Delivery in $duration';
   }
 
   @override
-  String get homeTrustDelivery => 'Quick delivery';
+  String get homeTrustDelivery => 'Home delivery';
 
   @override
   String get homeTrustTracking => 'Live order tracking';
