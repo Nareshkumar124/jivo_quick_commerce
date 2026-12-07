@@ -38,6 +38,7 @@ from apps.core.schema import (
 from apps.core.throttling import (
     RATE_LIMITED,
     InvoiceThrottle,
+    OrderActionThrottle,
     OrderPlacementThrottle,
     PaymentThrottle,
 )
@@ -424,6 +425,8 @@ class OrderRetryPaymentView(APIView):
 
 
 class OrderCancelView(APIView):
+    throttle_classes = [OrderActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="orders_cancel",
         tags=TAGS,
@@ -534,6 +537,8 @@ class OrderInvoiceView(APIView):
 
 
 class OrderReorderView(APIView):
+    throttle_classes = [OrderActionThrottle]  # fix/throttle
+
     @extend_schema(
         operation_id="orders_reorder",
         tags=TAGS,

@@ -123,6 +123,10 @@ SMS_DLT_TEMPLATE_IDS = {
     "order.cancelled": "1007000000000000104",
     "refund.processed": "1007000000000000105",
 }
+# The per-phone / per-email resend cooldown is off in tests: many tests send twice to one
+# address within a second, and Redis windows cannot be moved with freezegun. Its own tests turn
+# it on (apps/accounts/tests/test_otp_limits.py).
+OTP_SEND_COOLDOWN_SECONDS = 0
 # Same numbers as local.py, so the documented test numbers are exercised by the suite.
 OTP_TEST_NUMBERS = {
     "+919000000001": "123456",

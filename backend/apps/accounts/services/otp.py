@@ -2,12 +2,19 @@
 at most 5 verify attempts, 3 sends per phone / email per 10 minutes and 10 per day, plus per-IP
 limits. Email OTPs (2026-11-28) follow exactly the same rules as phone OTPs.
 
+Send limits per phone / email (fix/throttle, 2026-12-07, all settings): one send per
+`OTP_SEND_COOLDOWN_SECONDS` (default 30 s, the app's resend timer), 3 per 10 minutes, 5 per hour,
+10 per day; per IP 30 per hour and 200 per day. Verify: at most 5 attempts per code, and at most
+`OTP_VERIFY_WRONG_LIMIT_PER_HOUR` (10) wrong codes per phone / email per hour across codes (then
+429 `OTP_RATE_LIMITED` until the hour ends), plus 60 verifies per IP per hour.
+
 Fixed-OTP test numbers and emails (settings.OTP_TEST_NUMBERS / OTP_TEST_EMAILS, never in
 production, D-15) skip the send limits and never send an SMS or email.
 
 Every function takes exactly one of `phone=` or `email=`.
 """
 
+import contextlib
 import hashlib
 import hmac
 import secrets
@@ -23,28 +30,45 @@ from apps.accounts.models import OTPRequest, User
 from apps.accounts.services import review_login
 from apps.core.errors import ErrorCode
 from apps.core.exceptions import ApiError, OtpRateLimited
-from apps.core.ratelimit import Limit, RateLimitUnavailable, hit
+from apps.core.ratelimit import Limit, RateLimitUnavailable, hit, peek
 
 OTP_DIGITS = 6
 
 
-def send_limits() -> list[Limit]:
+def _target_send_limits(kind: str) -> list[Limit]:
+    """Per phone (`kind` "phone") or per email ("email"). The cooldown comes first, so a too-early
+    resend is refused without using up the 10-minute, hourly and daily allowance."""
+    limits = []
+    if settings.OTP_SEND_COOLDOWN_SECONDS > 0:
+        limits.append(Limit(f"otp-send-{kind}-cooldown", 1, settings.OTP_SEND_COOLDOWN_SECONDS))
     return [
-        Limit("otp-send-phone-10m", settings.OTP_SEND_LIMIT_PER_10_MIN, 10 * 60),
-        Limit("otp-send-phone-day", settings.OTP_SEND_LIMIT_PER_DAY, 24 * 60 * 60),
+        *limits,
+        Limit(f"otp-send-{kind}-10m", settings.OTP_SEND_LIMIT_PER_10_MIN, 10 * 60),
+        Limit(f"otp-send-{kind}-hour", settings.OTP_SEND_LIMIT_PER_HOUR, 60 * 60),
+        Limit(f"otp-send-{kind}-day", settings.OTP_SEND_LIMIT_PER_DAY, 24 * 60 * 60),
     ]
+
+
+def send_limits() -> list[Limit]:
+    return _target_send_limits("phone")
 
 
 def email_send_limits() -> list[Limit]:
     """The same numbers as the phone limits, counted per email address."""
-    return [
-        Limit("otp-send-email-10m", settings.OTP_SEND_LIMIT_PER_10_MIN, 10 * 60),
-        Limit("otp-send-email-day", settings.OTP_SEND_LIMIT_PER_DAY, 24 * 60 * 60),
-    ]
+    return _target_send_limits("email")
 
 
 def ip_send_limit() -> Limit:
     return Limit("otp-send-ip-hour", settings.OTP_SEND_LIMIT_PER_IP_PER_HOUR, 60 * 60)
+
+
+def ip_send_day_limit() -> Limit:
+    return Limit("otp-send-ip-day", settings.OTP_SEND_LIMIT_PER_IP_PER_DAY, 24 * 60 * 60)
+
+
+def wrong_code_limit() -> Limit:
+    """Wrong codes per phone / email per hour, across codes (counted only on a wrong code)."""
+    return Limit("otp-verify-wrong-hour", settings.OTP_VERIFY_WRONG_LIMIT_PER_HOUR, 60 * 60)
 
 
 def ip_verify_limit() -> Limit:
@@ -161,7 +185,7 @@ def request_otp(
     target = _Target(phone, email)
     test_code = target.test_code()
     if test_code is None:
-        checks = [(ip_send_limit(), ip or UNKNOWN_IP)]
+        checks = [(ip_send_limit(), ip or UNKNOWN_IP), (ip_send_day_limit(), ip or UNKNOWN_IP)]
         checks += target.send_limits()
         _enforce(checks)
 
@@ -229,8 +253,10 @@ def verify_otp(
     """Consume the newest active OTP. Wrong codes count attempts; the attempt is committed even
     though the call fails."""
     target = _Target(phone, email)
-    if target.test_code() is None:  # test numbers / emails: repeatable integration runs
+    limited = target.test_code() is None  # test numbers / emails: repeatable integration runs
+    if limited:
         _enforce([(ip_verify_limit(), ip or UNKNOWN_IP)])
+        _check_wrong_codes(target)
 
     now = timezone.now()
     error: ApiError | None = None
@@ -266,8 +292,26 @@ def verify_otp(
             outcome=outcome,
         )
     if error is not None:
+        if limited and error.error_code == ErrorCode.OTP_INVALID:
+            _count_wrong_code(target)
         raise error
     return otp
+
+
+def _check_wrong_codes(target: _Target) -> None:
+    """Locked out after too many wrong codes for this phone / email this hour (fail closed)."""
+    try:
+        retry_after = peek(wrong_code_limit(), target.hashed_id)
+    except RateLimitUnavailable as exc:
+        raise ApiError(ErrorCode.SERVICE_UNAVAILABLE, OTP_UNAVAILABLE) from exc
+    if retry_after:
+        raise OtpRateLimited(retry_after)
+
+
+def _count_wrong_code(target: _Target) -> None:
+    # Logged by hit() when Redis is down; the wrong code is still refused.
+    with contextlib.suppress(RateLimitUnavailable):
+        hit(wrong_code_limit(), target.hashed_id)
 
 
 def otp_sms_variables(code: str, app: str) -> dict[str, str]:

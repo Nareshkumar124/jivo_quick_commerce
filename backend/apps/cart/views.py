@@ -35,7 +35,7 @@ from apps.core.schema import (
     request_examples,
     validation_error,
 )
-from apps.core.throttling import CouponApplyThrottle
+from apps.core.throttling import CartWriteThrottle, CouponApplyThrottle
 from apps.promotions import examples as promo
 from apps.promotions.serializers import CouponListSerializer
 from apps.stores.context import get_store
@@ -103,7 +103,16 @@ def _cart(request: Request, cart, store) -> Response:
     return Response(services.cart_body(cart, store, request.user))
 
 
-class CartView(APIView):
+class _CartWriteThrottled:
+    """fix/throttle: writes have their own scope; reads get the baseline throttles."""
+
+    def get_throttles(self):
+        if self.request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            return [CartWriteThrottle()]
+        return super().get_throttles()
+
+
+class CartView(_CartWriteThrottled, APIView):
     http_method_names = ["get", "patch", "delete", "options"]
 
     @extend_schema(
@@ -205,7 +214,7 @@ class CartView(APIView):
         return _cart(request, cart, store)
 
 
-class CartItemListView(APIView):
+class CartItemListView(_CartWriteThrottled, APIView):
     @extend_schema(
         operation_id="cart_items_add",
         tags=TAGS,
@@ -250,7 +259,7 @@ class CartItemListView(APIView):
         return _cart(request, cart, store)
 
 
-class CartItemDetailView(APIView):
+class CartItemDetailView(_CartWriteThrottled, APIView):
     http_method_names = ["patch", "delete", "options"]
 
     @extend_schema(

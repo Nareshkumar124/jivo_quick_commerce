@@ -1699,9 +1699,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
@@ -1949,9 +1950,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
@@ -2339,9 +2341,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
@@ -2611,9 +2614,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
@@ -10665,9 +10669,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
@@ -11110,9 +11115,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
@@ -11298,9 +11304,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
@@ -12000,9 +12007,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
@@ -12196,9 +12204,10 @@ paths:
                       details:
                         retry_after_seconds: 540
                   summary: OTP_RATE_LIMITED
-          description: 'Too many OTP requests or attempts (09 §3.1: 3 sends per phone
-            per 10 minutes, 10 per day, plus per-IP limits). Wait `details.retry_after_seconds`
-            (also in `Retry-After`).'
+          description: 'Too many OTP requests or attempts (09 §3.1). Per phone or
+            email: one send per 30 seconds (the resend timer), 3 per 10 minutes, 5
+            per hour, 10 per day, and 10 wrong codes per hour; plus per-IP limits.
+            Wait `details.retry_after_seconds` (also in `Retry-After`).'
         '503':
           content:
             application/json:
