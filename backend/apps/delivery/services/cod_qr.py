@@ -39,6 +39,7 @@ from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.models import CodQr, DeliveryTask
 from apps.orders.choices import OrderStatus, PaymentMethod
 from apps.orders.models import Order
+from apps.payments.captures import sync_amount_captured
 from apps.payments.switch import REASON, online_payments_enabled
 
 logger = logging.getLogger(__name__)
@@ -56,8 +57,11 @@ def available() -> bool:
         return False
     try:
         return get_gateway().qr_available
+    # Broad on purpose: any gateway set-up error (bad PAYMENT_GATEWAY path, missing keys) must
+    # only hide the QR option, never break the rider's screen; the rider collects cash. Logged
+    # at ERROR with the traceback, so Sentry (D-19, logging integration) reports it.
     except Exception:
-        logger.exception("COD QR: the payment gateway cannot be loaded")
+        logger.exception("COD QR: the payment gateway cannot be loaded; QR option hidden")
         return False
 
 
@@ -275,6 +279,7 @@ def record_credit(
             captured_at=now,
             **_fee_fields(raw),
         )
+        sync_amount_captured(order)  # OBS-P3-05: under the order lock taken above
         # BUG-0025: a PENDING QR past `expires_at` is EXPIRED (as `display_status` shows the
         # rider), even when nobody asked for a new one: a late credit on it is refunded.
         expired = qr.status == CodQrStatus.PENDING and qr.expires_at <= now

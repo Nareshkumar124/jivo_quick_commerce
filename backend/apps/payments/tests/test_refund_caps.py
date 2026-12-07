@@ -129,6 +129,39 @@ class TestRefundVolumeAlert:
         assert len(alerts) == 1  # the ops alert (orders.order_event), once per hour
         assert "Refund volume: staff" in caplog.text
 
+    def test_cache_down_still_alerts_and_is_logged(
+        self, make_paid, superuser, settings, caplog, monkeypatch
+    ):
+        """Error audit: only cache errors are caught (not every exception); with Redis down
+        the alert is still raised (a repeat beats a missed one) and the outage is logged."""
+        import redis
+        from django.core.cache import cache
+
+        def down(*args, **kwargs):
+            raise redis.exceptions.ConnectionError("redis down")
+
+        settings.REFUND_VOLUME_ALERT_PER_HOUR = 0
+        order = make_paid()
+        monkeypatch.setattr(cache, "add", down)
+        with caplog.at_level("WARNING"):
+            order_refunds.manual_refund(order.pk, D("10"), by=superuser)
+        assert f"refund volume alert dedupe unavailable (staff {superuser.pk})" in caplog.text
+        assert "Refund volume: staff" in caplog.text
+
+    def test_a_programming_error_is_not_swallowed(
+        self, make_paid, superuser, settings, monkeypatch
+    ):
+        from django.core.cache import cache
+
+        def bug(*args, **kwargs):
+            raise TypeError("bug")
+
+        settings.REFUND_VOLUME_ALERT_PER_HOUR = 0
+        order = make_paid()
+        monkeypatch.setattr(cache, "add", bug)
+        with pytest.raises(TypeError):
+            order_refunds.manual_refund(order.pk, D("10"), by=superuser)
+
 
 def fail(refund):
     from apps.payments.models import Refund, RefundStatus

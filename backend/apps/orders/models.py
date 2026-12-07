@@ -87,6 +87,14 @@ class Order(TimeStampedModel):
             "Stays the same when T8a lowers grand_total; refunds are capped by it."
         )
     )
+    amount_captured = _money(
+        db_default=Decimal("0.00"),  # rows written by code without the field (rolling deploy)
+        help_text=(
+            "All money captured against this order (every CAPTURED payment: the sale, late, "
+            "duplicate and wrong-amount captures, COD UPI QR). Bounds amount_refunded "
+            "(OBS-P3-05); kept in step by payments.captures.sync_amount_captured()."
+        ),
+    )
     coupon = models.ForeignKey(
         "promotions.Coupon",
         on_delete=models.PROTECT,
@@ -172,7 +180,12 @@ class Order(TimeStampedModel):
                 condition=Q(
                     **{
                         f"{field}__gte": 0
-                        for field in (*BILL_FIELDS, "amount_refunded", "amount_paid")
+                        for field in (
+                            *BILL_FIELDS,
+                            "amount_refunded",
+                            "amount_paid",
+                            "amount_captured",
+                        )
                     }
                 ),
                 name="order_money_not_negative",
@@ -197,9 +210,10 @@ class Order(TimeStampedModel):
                 name="order_coupon_within_item_total",
             ),
             # Phase 4: T8a lowers grand_total after payment, so refunds are bounded by what was
-            # paid (or by grand_total for orders without a recorded payment, T3a).
+            # paid. OBS-P3-05: late captures (T3a) can exceed the sale (two late captures on one
+            # order are both refunded), so the bound is all money captured, or `amount_paid`.
             models.CheckConstraint(
-                condition=Q(amount_refunded__lte=Greatest(F("amount_paid"), F("grand_total"))),
+                condition=Q(amount_refunded__lte=Greatest(F("amount_captured"), F("amount_paid"))),
                 name="order_refund_within_paid",
             ),
             # 08 §2.2: only a no-rider order records how the store was paid.

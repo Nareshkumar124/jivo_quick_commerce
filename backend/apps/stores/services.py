@@ -37,7 +37,7 @@ from apps.accounts import roles
 from apps.accounts.validators import pincode_validator
 from apps.core import audit
 from apps.core.errors import ErrorCode
-from apps.core.exceptions import ApiError
+from apps.core.exceptions import CACHE_ERRORS, ApiError
 from apps.stores.models import (
     DarkStore,
     DeliveryPincode,
@@ -259,7 +259,7 @@ def _bump_areas() -> None:
     try:
         cache.add(STORES_VERSION_KEY, 1, timeout=None)
         cache.incr(STORES_VERSION_KEY)
-    except Exception:
+    except CACHE_ERRORS:
         logger.warning("could not bump %s", STORES_VERSION_KEY, exc_info=True)
 
 
@@ -335,14 +335,14 @@ def _snapshot() -> list[dict]:
             version = cache.get(STORES_VERSION_KEY) or 1
         key = SNAPSHOT_KEY.format(version=version)
         data = cache.get(key)
-    except Exception:
+    except CACHE_ERRORS:
         logger.warning("store snapshot cache unavailable; reading PostGIS", exc_info=True)
         return _load_snapshot()
     if data is None:
         data = _load_snapshot()
         try:
             cache.set(key, data, timeout=settings.CATALOG_CACHE_SECONDS)
-        except Exception:
+        except CACHE_ERRORS:
             logger.warning("store snapshot cache write failed", exc_info=True)
     return data
 

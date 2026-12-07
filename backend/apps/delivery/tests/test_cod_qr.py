@@ -152,6 +152,22 @@ def test_real_gateway_without_keys_is_unavailable(at_customer, settings):
     assert response.status_code == 503
 
 
+def test_gateway_load_error_hides_the_qr_and_is_logged(at_customer, monkeypatch, caplog):
+    """Error audit: a broken gateway set-up only hides the QR option (the rider takes cash),
+    and is logged at ERROR with its traceback (reported to Sentry by its logging integration)."""
+    from apps.payments import gateways
+
+    def broken():
+        raise ImportError("no such gateway")
+
+    monkeypatch.setattr(gateways, "get_gateway", broken)
+    with caplog.at_level("ERROR", logger="apps.delivery.services.cod_qr"):
+        assert cod_qr.available() is False
+    [record] = [r for r in caplog.records if "gateway cannot be loaded" in r.getMessage()]
+    assert record.levelname == "ERROR"
+    assert record.exc_info is not None
+
+
 def test_cod_only_switch_refuses_the_qr_without_a_gateway_call(at_customer, settings, monkeypatch):
     """DL-85: online payment switched off -> 503 with reason ONLINE_PAYMENTS_DISABLED, before
     any gateway call; the rider takes cash. Switched on again, the QR works."""
@@ -204,6 +220,8 @@ def test_upi_paid_by_webhook_then_delivered(at_customer, api_client):
     # A repeat of the event is a no-op.
     assert pay(api_client, qr).status_code == 200
     assert Payment.objects.filter(gateway_payment_id="pay_QrPayment00001").count() == 1
+    f.order.refresh_from_db()
+    assert f.order.amount_captured == f.order.grand_total  # OBS-P3-05: counted once
 
     delivered = f.deliver(cod={"mode": "upi", "amount": qr["amount"]})
     assert delivered.status_code == 200, delivered.json()

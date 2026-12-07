@@ -43,7 +43,9 @@ from django.dispatch import receiver
 from django.utils import timezone
 
 from apps.core import audit
+from apps.core.exceptions import CACHE_ERRORS
 from apps.core.money import money_str, round_money
+from apps.payments.captures import sync_amount_captured
 from apps.payments.models import Payment, PaymentAttemptStatus, Refund, RefundStatus
 from apps.payments.refunds import (
     AMOUNT_MISMATCH,
@@ -256,9 +258,10 @@ def settle(order) -> None:
     - then REFUNDED when the order refunds give back everything paid for the order
       (`amount_paid`; 0 for an order that never had a sale, so its late captures alone make it
       REFUNDED), else PARTIALLY_REFUNDED;
-    - `amount_refunded` = all of them processed, capped by `max(amount_paid, grand_total)` (the
-      `order_refund_within_paid` constraint; OBS-P3-05 / T-409c: a second late capture on an
-      order is not shown in full until an `amount_captured` field exists).
+    - `amount_refunded` = all of them processed, capped by `max(amount_captured, amount_paid)`
+      (the `order_refund_within_paid` constraint). OBS-P3-05: `amount_captured` counts every
+      capture, so two late captures on one order both show in full. It is re-synced here from
+      the payments first, so the cap never trails a capture.
     Edge case (kept on purpose): a paid order whose cancel refund was never created (e.g. no
     sale payment found; `alert_if_not_refunded` raises the ops alert) plus a processed
     late-capture refund of L ends PARTIALLY_REFUNDED with `amount_refunded` = L: the late
@@ -278,7 +281,18 @@ def settle(order) -> None:
         status = PaymentStatus.REFUNDED
     else:
         status = PaymentStatus.PARTIALLY_REFUNDED
-    processed = min(processed, max(order.amount_paid, order.grand_total))
+    captured = sync_amount_captured(order)
+    bound = max(captured, order.amount_paid)
+    if processed > bound:  # never expected: every refund is of captured money
+        logger.error(
+            "Order %s: processed refunds %s exceed captured %s / paid %s; shown as %s",
+            order.pk,
+            processed,
+            captured,
+            order.amount_paid,
+            bound,
+        )
+        processed = bound
     if order.payment_status != status or order.amount_refunded != processed:
         order.payment_status = status
         order.amount_refunded = processed
@@ -400,8 +414,8 @@ def _alert_on_refund_volume(order, by) -> None:
         return
     try:
         first = cache.add(f"refund-volume-alert:{by.pk}", 1, timeout=60 * 60)
-    except Exception:
-        logger.warning("refund volume alert dedupe unavailable", exc_info=True)
+    except CACHE_ERRORS:  # Redis down: alert anyway (a repeat alert beats a missed one)
+        logger.warning("refund volume alert dedupe unavailable (staff %s)", by.pk, exc_info=True)
         first = True
     if first:
         logger.error("Refund volume: staff %s issued %s refunds in the last hour", by.pk, count)

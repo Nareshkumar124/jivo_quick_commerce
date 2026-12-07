@@ -410,6 +410,23 @@ class TestRefundTask:
         refund_row.refresh_from_db()
         assert (refund_row.status, refund_row.gateway_refund_id) == ("PENDING", "")
 
+    def test_refused_lookup_is_logged_and_the_refund_still_sent(self, payment, monkeypatch, caplog):
+        """Error audit: a 4xx on the refund lookup is no longer swallowed silently; it is
+        logged with the refund, order and payment, and the refund POST still goes out."""
+
+        def refused(self, pid):
+            raise PaymentGatewayRejected("HTTP 400", description="lookup not allowed")
+
+        monkeypatch.setattr(FakeRazorpayGateway, "fetch_payment_refunds", refused)
+        refund_row = self.make_refund(payment)
+        with caplog.at_level("WARNING", logger="apps.payments.tasks"):
+            assert process_refund(refund_row.pk) == "processed"
+        [record] = [r for r in caplog.records if "refused the refund lookup" in r.getMessage()]
+        assert record.levelname == "WARNING"
+        message = record.getMessage()
+        assert f"Refund {refund_row.pk} (order {payment.order_id})" in message
+        assert "pay_Refund0000001" in message
+
     def test_duplicate_receipt_text_is_only_a_fallback(self, payment, monkeypatch):
         """The lookup misses (not visible yet), the POST is refused as a duplicate receipt, and
         the second lookup finds it."""
