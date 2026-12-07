@@ -329,3 +329,89 @@ def cost_import(request):
         return forbidden(request)
     text = profit.decode(raw) if result.ok else ""
     return _import_page(request, profit.CostUploadForm(), result=result, content=text or "")
+
+
+# --------------------------------------------------------------------------- purchase history
+
+PURCHASES_PER_PAGE = 50
+EXPORT_TYPES = {
+    "csv": ("text/csv; charset=utf-8", "csv"),
+    "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+}
+
+
+def _purchase_rows(user, data):
+    """The service's rows (it checks the owner permission and the store scope), with each line's
+    total as a database expression of the stored quantity and price."""
+    from django.db.models import DecimalField, ExpressionWrapper, F
+
+    from apps.inventory.services import purchase_history
+
+    rows = purchase_history(
+        user,
+        store=data.get("store"),
+        variant=data.get("variant"),
+        date_from=data["date_from"],
+        date_to=data["date_to"],
+    )
+    if "line_total" not in rows.query.annotations:
+        rows = rows.annotate(
+            line_total=ExpressionWrapper(
+                F("delta") * F("unit_cost"),
+                output_field=DecimalField(max_digits=16, decimal_places=2),
+            )
+        )
+    return rows
+
+
+@ops_view(profit.VIEW_COSTS)
+def purchases_page(request):
+    """Every inward with a purchase price (owners only). `?export=csv|xlsx`: the filtered rows
+    as a file (at most `purchases.MAX_EXPORT_ROWS`)."""
+    from apps.ops_console import purchases
+
+    user = request.user
+    form = purchases.PurchaseFilterForm(request.GET, user=user)
+    export = request.GET.get("export", "")
+    context = {
+        "form": form,
+        "tab": "purchases",
+        "tab_query": "",
+        "rows": None,
+        "export_query": purchases.filter_query(form),
+    }
+    if not form.is_valid():
+        context["filter_error"] = profit.first_error(form)
+    else:
+        try:
+            rows = _purchase_rows(user, form.cleaned_data)
+        except PermissionDenied:
+            return forbidden(request)
+        if export in EXPORT_TYPES:
+            items = list(rows[: purchases.MAX_EXPORT_ROWS + 1])
+            if len(items) > purchases.MAX_EXPORT_ROWS:
+                context["filter_error"] = (
+                    f"More than {purchases.MAX_EXPORT_ROWS:,} rows: choose a shorter period, "
+                    "one store or one product, then export again."
+                )
+            else:
+                content_type, extension = EXPORT_TYPES[export]
+                body = purchases.to_csv(items) if export == "csv" else purchases.to_xlsx(items)
+                response = HttpResponse(body, content_type=content_type)
+                data = form.cleaned_data
+                name = f"purchases-{data['date_from']:%Y%m%d}-{data['date_to']:%Y%m%d}"
+                response["Content-Disposition"] = f'attachment; filename="{name}.{extension}"'
+                response["X-Content-Type-Options"] = "nosniff"
+                return response
+        else:
+            page = _page(request, rows, PURCHASES_PER_PAGE)
+            for row in page.object_list:
+                row.added_by = purchases.added_by(row.created_by)
+            context["rows"] = page
+    return _render(
+        request,
+        "ops/profit/purchases.html",
+        "ops/profit/purchases_results.html",
+        context,
+        "Purchase history",
+    )

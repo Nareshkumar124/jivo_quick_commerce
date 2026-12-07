@@ -1,0 +1,21 @@
+{% extends "ops/base.html" %}
+
+{% block content %}
+    {# Purchase history (owner decision 2026-12-07). Owners only (catalog.view_variantcost). Rows and amounts are inventory.services.purchase_history's; nothing is added up here. #}
+    {% include "ops/profit/_tabs.html" %}
+    <div class="mb-4 ops-sm-help" data-testid="purchases-help">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">info</span>
+        <p>Every stock inward with the purchase price per unit, without GST, newest first. The newest purchase price of a size becomes its cost price for profit &amp; loss. Times are IST.</p>
+    </div>
+    <form id="purchase-filters" class="flex flex-wrap gap-3 items-end mb-4" method="get" action="{% url 'ops:purchases' %}"
+          hx-get="{% url 'ops:purchases' %}" hx-target="#profit-region" hx-swap="outerHTML" hx-trigger="change" hx-push-url="true" hx-indicator="#purchases-loading"
+          data-testid="purchase-filters">
+        {% include "ops/components/form_field.html" with field=form.date_from %}
+        {% include "ops/components/form_field.html" with field=form.date_to %}
+        {% include "ops/components/form_field.html" with field=form.store %}
+        {% include "ops/components/form_field.html" with field=form.variant %}
+        <noscript><button type="submit" class="ops-button ops-button--secondary">Apply</button></noscript>
+        {% include "ops/components/loading.html" with id="purchases-loading" label="Updating" %}
+    </form>
+    {% include "ops/profit/purchases_results.html" %}
+{% endblock %}

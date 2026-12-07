@@ -1,0 +1,51 @@
+{% load ops %}
+{# Purchase history results region (swapped by the filters). Context: filter_error, rows (page of StockMovement INWARD rows from the service, with line_total), export_query. #}
+<div id="profit-region" data-testid="purchases-results">
+    {% if filter_error %}
+        {% include "ops/components/error_state.html" with title="Check the filters" message=filter_error %}
+    {% elif rows is not None %}
+        <div class="flex flex-wrap gap-2 items-center mb-3">
+            <a class="ops-button ops-button--secondary" href="{% url 'ops:purchases' %}?{{ export_query }}&amp;export=csv" data-testid="purchases-export-csv" hx-boost="false"><span class="material-symbols-outlined md-18" aria-hidden="true">download</span> CSV</a>
+            <a class="ops-button ops-button--secondary" href="{% url 'ops:purchases' %}?{{ export_query }}&amp;export=xlsx" data-testid="purchases-export-xlsx" hx-boost="false"><span class="material-symbols-outlined md-18" aria-hidden="true">download</span> Excel</a>
+        </div>
+        {% if rows.object_list %}
+            <div class="border border-base-200 overflow-x-auto rounded-default dark:border-base-800">
+                <table class="border-separate border-spacing-none ops-dispatch-table w-full">
+                    <thead><tr class="bg-base-50 dark:bg-base-900">
+                        <th scope="col">Date (IST)</th>
+                        <th scope="col">Store</th>
+                        <th scope="col">Product</th>
+                        <th scope="col" class="text-right">Qty</th>
+                        <th scope="col" class="text-right">Price per unit</th>
+                        <th scope="col" class="text-right">Line total</th>
+                        <th scope="col">Bill no.</th>
+                        <th scope="col">Added by</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for row in rows.object_list %}
+                            <tr data-testid="purchase-row-{{ row.pk }}">
+                                <td class="whitespace-nowrap">{{ row.created_at|date:"d M Y, H:i" }}</td>
+                                <td>{{ row.store.code }}</td>
+                                <td>{{ row.variant.product.name }} {{ row.variant.name }}<span class="ops-sku">{{ row.variant.sku }}</span></td>
+                                <td class="ops-tabular text-right">{{ row.delta }}</td>
+                                <td class="ops-tabular text-right whitespace-nowrap">{% if row.unit_cost is None %}<span class="ops-sm-pill ops-tone-danger">no price</span>{% else %}{{ row.unit_cost|inr }}{% endif %}</td>
+                                <td class="ops-tabular text-right whitespace-nowrap">{{ row.line_total|inr }}</td>
+                                <td>{{ row.bill_no|default:"-" }}</td>
+                                <td>{{ row.added_by }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if rows.paginator.num_pages > 1 %}
+                <nav class="flex flex-wrap gap-2 items-center mt-3" aria-label="Pagination">
+                    <span class="mr-auto ops-text-secondary">{{ rows.start_index }}&ndash;{{ rows.end_index }} of {{ rows.paginator.count }}</span>
+                    {% if rows.has_previous %}<a class="ops-page" href="{% url 'ops:purchases' %}{% querystring page=rows.previous_page_number %}">Previous</a>{% endif %}
+                    {% if rows.has_next %}<a class="ops-page" href="{% url 'ops:purchases' %}{% querystring page=rows.next_page_number %}">Next</a>{% endif %}
+                </nav>
+            {% endif %}
+        {% else %}
+            {% include "ops/components/empty_state.html" with title="No stock received in this period" message="Try a longer period, another store or another product." icon="inventory_2" compact=1 %}
+        {% endif %}
+    {% endif %}
+</div>

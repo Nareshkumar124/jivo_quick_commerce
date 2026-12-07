@@ -27,6 +27,12 @@
                 {% include "unfold/helpers/field.html" with field=form.kind %}
                 {% include "unfold/helpers/field.html" with field=form.quantity %}
                 {% include "unfold/helpers/field.html" with field=form.reason %}
+                <fieldset class="border border-base-200 mb-4 px-4 pt-3 rounded-default dark:border-base-800" data-testid="inward-price-fields">
+                    <legend class="font-semibold px-1 text-xs text-font-subtle-light dark:text-font-subtle-dark">Inward only</legend>
+                    {% include "unfold/helpers/field.html" with field=form.unit_cost %}
+                    {% include "unfold/helpers/field.html" with field=form.bill_no %}
+                    <p class="mb-3 text-xs text-font-subtle-light dark:text-font-subtle-dark">Selling price (with GST): ₹{{ inventory.variant.selling_price }}. A purchase price at or above it is still saved, with a warning.</p>
+                </fieldset>
                 <p class="mb-4 text-xs text-font-subtle-light dark:text-font-subtle-dark">On hand can never go below the units reserved by orders. Every change is written to the stock ledger with your name.</p>
                 <div class="flex gap-3 items-center">
                     {% component "unfold/components/button.html" with submit=1 %}Save adjustment{% endcomponent %}

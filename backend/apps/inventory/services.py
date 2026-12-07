@@ -17,21 +17,41 @@ Rules:
   through `save()`/`create()`. A future `update()`/`bulk_*` path must call
   `apps.catalog.cache.invalidate_store_on_commit()`.
 
+Purchase price at inward (ADR 0005 §8, 08 §10): an INWARD may carry the purchase price per unit
+(excl. GST, `unit_cost`) and the supplier bill number (`bill_no`). The movement stores both, and
+the price becomes the size's cost from that moment (`catalog.costs.record_inward_cost`, a
+`VariantCost` row of source INWARD) in the same transaction, so orders placed later snapshot it.
+A price at or above the selling price is allowed; the returned movement's `cost_warning` says so.
+Every returned INWARD movement has `cost_warning` ("" when none). `purchase_history` lists the
+priced inward rows for owners.
+
 Permission and store-scope checks belong to the caller (admin/ops views): use
 `can_adjust_stock(user, store)` before calling these.
 """
 
+import csv
+import io
 import logging
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.catalog.costs import cost_at, costs_at
+from apps.catalog.costs import (
+    MSG_NO_PERMISSION,
+    can_view_costs,
+    cost_at,
+    costs_at,
+    parse_unit_cost,
+    record_inward_cost,
+)
 from apps.catalog.models import ProductVariant
 from apps.inventory.models import MovementType, StockMovement, StoreInventory, stock_write
 from apps.stores.models import DarkStore
@@ -44,6 +64,8 @@ MAX_REASON = 255
 MAX_QUANTITY = 1_000_000  # one adjustment, one CSV line, or one audit count
 MAX_ON_HAND = 100_000_000  # far below the integer column's limit
 MSG_TOO_LARGE = f"At most {MAX_QUANTITY:,} units at a time."
+MAX_BILL_NO = 64
+MSG_PRICE_ONLY_INWARD = "A purchase price and bill number are only for inward stock."
 
 
 def ensure_inventory(store: DarkStore, variant: ProductVariant) -> StoreInventory:
@@ -93,7 +115,33 @@ def loss_cost(variant_id: int, movement_type: str):
     return cost_at(variant_id, timezone.now())
 
 
-def _apply(inventory: StoreInventory, delta: int, movement_type: str, reason: str, actor):
+def parse_purchase_price(value) -> Decimal | None:
+    """An optional purchase price: None/empty = not given, else `catalog.costs.parse_unit_cost`
+    (above 0, at most 2 decimals, at most MAX_UNIT_COST)."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, Decimal):
+        value = format(value, "f")
+    return parse_unit_cost(value)
+
+
+def clean_bill_no(value) -> str:
+    text = str(value or "").strip()
+    if len(text) > MAX_BILL_NO:
+        raise ValidationError(f"The bill number can have at most {MAX_BILL_NO} characters.")
+    return text
+
+
+def _apply(
+    inventory: StoreInventory,
+    delta: int,
+    movement_type: str,
+    reason: str,
+    actor,
+    *,
+    purchase_price: Decimal | None = None,
+    bill_no: str = "",
+):
     new_on_hand = inventory.on_hand + delta
     if new_on_hand < inventory.reserved:
         raise ValidationError(
@@ -117,8 +165,18 @@ def _apply(inventory: StoreInventory, delta: int, movement_type: str, reason: st
         reason=reason.strip(),
         created_by=actor if getattr(actor, "is_authenticated", False) else None,
         on_hand_after=new_on_hand,
-        unit_cost=loss_cost(inventory.variant_id, movement_type),
+        unit_cost=(
+            purchase_price
+            if movement_type == MovementType.INWARD
+            else loss_cost(inventory.variant_id, movement_type)
+        ),
+        bill_no=bill_no if movement_type == MovementType.INWARD else "",
     )
+    movement.cost_warning = ""
+    if movement_type == MovementType.INWARD and purchase_price is not None:
+        _, movement.cost_warning = record_inward_cost(
+            actor, inventory.variant, purchase_price, store=inventory.store, bill_no=bill_no
+        )
     if inventory.available < inventory.low_stock_threshold:
         from apps.inventory.tasks import low_stock_alert
 
@@ -135,11 +193,33 @@ def adjust_stock(
     movement_type: str,
     reason: str,
     actor=None,
+    unit_cost=None,
+    bill_no: str = "",
 ) -> StockMovement:
-    """Change `on_hand` by `delta` (INWARD > 0, DAMAGE < 0, AUDIT_ADJUSTMENT either way)."""
+    """Change `on_hand` by `delta` (INWARD > 0, DAMAGE < 0, AUDIT_ADJUSTMENT either way).
+    INWARD only: optional `unit_cost` (purchase price per unit, excl. GST) and `bill_no`; a price
+    becomes the size's cost from now (module docstring). Check `movement.cost_warning`."""
     _check_manual(delta, movement_type, reason)
+    try:
+        price = parse_purchase_price(unit_cost)
+    except ValidationError as exc:
+        raise ValidationError({"unit_cost": exc.messages}) from exc
+    try:
+        bill_no = clean_bill_no(bill_no)
+    except ValidationError as exc:
+        raise ValidationError({"bill_no": exc.messages}) from exc
+    if movement_type != MovementType.INWARD and (price is not None or bill_no):
+        raise ValidationError({"unit_cost": MSG_PRICE_ONLY_INWARD})
     with transaction.atomic():
-        return _apply(_lock(store, variant), delta, movement_type, reason, actor)
+        return _apply(
+            _lock(store, variant),
+            delta,
+            movement_type,
+            reason,
+            actor,
+            purchase_price=price,
+            bill_no=bill_no,
+        )
 
 
 def set_counted_stock(
@@ -166,39 +246,75 @@ def set_counted_stock(
 
 @dataclass(frozen=True, slots=True)
 class InwardRow:
-    """One CSV line: the variant's SKU (or SAP item code) and a positive quantity."""
+    """One CSV line: the variant's SKU (or SAP item code), a positive quantity and, optionally,
+    the purchase price per unit (excl. GST; Decimal or text, None/"" = not given) and the
+    supplier bill number ("" = the batch's `bill_no`)."""
 
     sku: str
     quantity: int
+    unit_cost: Decimal | str | None = None
+    bill_no: str = ""
 
 
 def apply_inward_batch(
-    *, store: DarkStore, rows: Iterable[InwardRow], reason: str, actor=None
+    *,
+    store: DarkStore,
+    rows: Iterable[InwardRow],
+    reason: str,
+    actor=None,
+    unit_costs: dict[int, Decimal | str] | None = None,
+    bill_no: str = "",
 ) -> list[StockMovement]:
-    """Bulk inward (CSV, D-17): all rows or none. Unknown SKUs and bad quantities are reported
-    together as `{"rows": ["line 3: unknown SKU ...", ...]}` (1-based data lines)."""
+    """Bulk inward (CSV, D-17): all rows or none. Unknown SKUs, bad quantities and bad prices are
+    reported together as `{"rows": ["line 3: unknown SKU ...", ...]}` (1-based data lines).
+    A line's purchase price is its `unit_cost`, else `unit_costs[variant_id]`; its bill number is
+    its `bill_no`, else the batch's. Each priced line becomes the size's cost from now (the same
+    size twice: the later line wins). Movements come back in variant-id order, each with
+    `cost_warning`."""
     rows = list(rows)
+    unit_costs = unit_costs or {}
     if not rows:
         raise ValidationError({"rows": ["The file has no rows."]})
     if not reason.strip():
         raise ValidationError({"reason": "Give a reason for the adjustment."})
+    try:
+        bill_no = clean_bill_no(bill_no)
+    except ValidationError as exc:
+        raise ValidationError({"bill_no": exc.messages}) from exc
     codes = {row.sku.strip() for row in rows}
     # SKU first: a SAP item code only matches a code that is no variant's SKU (review #5).
     variants = {v.sap_item_code: v for v in ProductVariant.objects.filter(sap_item_code__in=codes)}
     variants.update({v.sku: v for v in ProductVariant.objects.filter(sku__in=codes)})
     errors = []
+    prices: dict[int, Decimal | None] = {}
+    bills: dict[int, str] = {}
     for line, row in enumerate(rows, start=1):
-        if row.sku.strip() not in variants:
+        variant = variants.get(row.sku.strip())
+        if variant is None:
             errors.append(f"line {line}: unknown SKU {row.sku.strip()!r}.")
-        elif not _is_quantity(row.quantity) or row.quantity <= 0:
+            continue
+        if not _is_quantity(row.quantity) or row.quantity <= 0:
             errors.append(f"line {line}: the quantity must be a whole number above 0.")
-        elif row.quantity > MAX_QUANTITY:
+            continue
+        if row.quantity > MAX_QUANTITY:
             errors.append(f"line {line}: {MSG_TOO_LARGE}")
+            continue
+        given = row.unit_cost
+        if given is None or (isinstance(given, str) and not given.strip()):
+            given = unit_costs.get(variant.pk)
+        try:
+            prices[line] = parse_purchase_price(given)
+            bills[line] = clean_bill_no(row.bill_no) or bill_no
+        except ValidationError as exc:
+            errors.append(f"line {line}: {exc.messages[0]}")
     if errors:
         raise ValidationError({"rows": errors})
     with transaction.atomic():
-        # Lock in variant-id order (deadlock-free, like reservations).
-        ordered = sorted(rows, key=lambda r: variants[r.sku.strip()].pk)
+        # Lock in variant-id order (deadlock-free, like reservations); the sort is stable, so a
+        # size's lines keep their file order.
+        ordered = sorted(
+            enumerate(rows, start=1), key=lambda item: variants[item[1].sku.strip()].pk
+        )
         return [
             _apply(
                 _lock(store, variants[row.sku.strip()]),
@@ -206,9 +322,121 @@ def apply_inward_batch(
                 MovementType.INWARD,
                 reason,
                 actor,
+                purchase_price=prices[line],
+                bill_no=bills[line],
             )
-            for row in ordered
+            for line, row in ordered
         ]
+
+
+INWARD_COLUMNS = ("sku", "quantity", "unit_cost", "bill_no")
+INWARD_REQUIRED = ("sku", "quantity")
+MAX_INWARD_CSV_ROWS = 5000
+MSG_INWARD_HEADER = (
+    "The first row must name the columns: sku,quantity and, optionally, unit_cost,bill_no."
+)
+
+
+def parse_inward_csv(text: str, *, max_rows: int = MAX_INWARD_CSV_ROWS) -> list[InwardRow]:
+    """Inward CSV text -> rows (checked again by `apply_inward_batch`). Columns
+    `sku,quantity[,unit_cost[,bill_no]]`: a header row (any cell `sku`) may name them in any
+    order (`sku` and `quantity` required, unknown or repeated names refused); without one the
+    values are read in that order. An empty `unit_cost` / `bill_no` = not given. Line N in
+    messages is the Nth data line, as the service counts. Raises `ValidationError` with a list
+    of messages."""
+    try:
+        lines = list(csv.reader(io.StringIO(text.lstrip("﻿").strip("\r\n"))))
+    except csv.Error as exc:
+        raise ValidationError("The file could not be read as CSV.") from exc
+    lines = [cells for cells in lines if any(cell.strip() for cell in cells)]
+    columns = list(INWARD_COLUMNS)
+    named = False
+    if lines and "sku" in (cell.strip().lower() for cell in lines[0]):
+        columns = [cell.strip().lower() for cell in lines[0]]
+        unknown = [name for name in columns if name not in INWARD_COLUMNS]
+        missing = [name for name in INWARD_REQUIRED if name not in columns]
+        if unknown or missing or len(set(columns)) != len(columns):
+            raise ValidationError(MSG_INWARD_HEADER)
+        lines, named = lines[1:], True
+    if not lines:
+        raise ValidationError("The file has no rows.")
+    if len(lines) > max_rows:
+        raise ValidationError(f"At most {max_rows} rows per file; split it into several files.")
+    rows, errors = [], []
+    for number, cells in enumerate(lines, start=1):
+        if named and len(cells) != len(columns):
+            errors.append(f"line {number}: expected {len(columns)} values, found {len(cells)}.")
+            continue
+        if not named and not 2 <= len(cells) <= len(INWARD_COLUMNS):
+            errors.append(
+                f"line {number}: expected 2 to 4 values (sku,quantity,unit_cost,bill_no), "
+                f"found {len(cells)}."
+            )
+            continue
+        values = dict(zip(columns, (cell.strip() for cell in cells), strict=False))
+        sku, quantity = values["sku"], values["quantity"]
+        if not sku:
+            errors.append(f"line {number}: the SKU is empty.")
+            continue
+        if not re.fullmatch(r"[0-9]+", quantity, re.ASCII):
+            errors.append(f"line {number}: the quantity must be a whole number above 0.")
+            continue
+        try:
+            price = parse_purchase_price(values.get("unit_cost", ""))
+            bill = clean_bill_no(values.get("bill_no", ""))
+        except ValidationError as exc:
+            errors.append(f"line {number}: {exc.messages[0]}")
+            continue
+        rows.append(InwardRow(sku=sku, quantity=int(quantity), unit_cost=price, bill_no=bill))
+    if errors:
+        raise ValidationError(errors)
+    return rows
+
+
+def inward_rows_to_csv(rows: Iterable[InwardRow]) -> str:
+    """The rows back as CSV with the full header (for a preview -> confirm round trip)."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(INWARD_COLUMNS)
+    for row in rows:
+        price = parse_purchase_price(row.unit_cost)
+        writer.writerow([row.sku, row.quantity, "" if price is None else price, row.bill_no])
+    return buffer.getvalue()
+
+
+# --------------------------------------------------------------------------- purchase history
+
+
+def _ist_start(value: date | datetime) -> datetime:
+    if isinstance(value, datetime):
+        return value
+    return datetime.combine(value, time.min, tzinfo=ZoneInfo(settings.STORE_TIME_ZONE))
+
+
+def purchase_history(user, *, store=None, variant=None, date_from=None, date_to=None):
+    """ADR 0005 §8: the INWARD movements that carry a purchase price, newest first, in the
+    stores the user may see. Owners only (the cost-view permission, like `cost_history`), else
+    `PermissionDenied`. `store` / `variant`: a model or an id. `date_from` / `date_to`: IST days
+    (both inclusive) or aware datetimes (`date_to` exclusive then)."""
+    from apps.stores.services import stores_for
+
+    if not can_view_costs(user):
+        raise PermissionDenied(MSG_NO_PERMISSION)
+    rows = StockMovement.objects.filter(
+        type=MovementType.INWARD,
+        unit_cost__isnull=False,
+        store__in=stores_for(user),
+    ).select_related("store", "variant", "variant__product", "created_by")
+    if store is not None:
+        rows = rows.filter(store=store)
+    if variant is not None:
+        rows = rows.filter(variant=variant)
+    if date_from is not None:
+        rows = rows.filter(created_at__gte=_ist_start(date_from))
+    if date_to is not None:
+        end = date_to if isinstance(date_to, datetime) else date_to + timedelta(days=1)
+        rows = rows.filter(created_at__lt=_ist_start(end))
+    return rows.order_by("-created_at", "-id")
 
 
 def update_inventory_settings(

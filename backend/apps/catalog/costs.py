@@ -7,6 +7,12 @@ Reads (no permission check: internal, used by order placement, stock and the P&L
 - `costs_at(variant_ids, at) -> dict[int, Decimal]`: the same for many variants, one query.
 - `snapshot_unit_costs(items, at)`: sets `unit_cost` on unsaved order lines (paid and free).
 - `CostBook(variant_ids)`: the whole history of some variants, for looking up many times.
+- `last_purchase_prices(variant_ids) -> dict[int, Decimal]`: the latest inward purchase price
+  of each size (else its cost now), to pre-fill the inward form. Store staff who do inward may
+  call it (it returns only numbers for the form); history and reports stay owner-only.
+
+Purchase price at inward (ADR 0005 §8): `apps.inventory.services` writes a `VariantCost` (source
+INWARD) through `record_inward_cost` when an inward line carries a purchase price.
 
 Owner functions (check the permissions, else `PermissionDenied`):
 - `can_view_costs(user)` / `can_manage_costs(user)`.
@@ -84,6 +90,29 @@ def snapshot_unit_costs(items: Iterable, at: datetime) -> None:
     found = costs_at((item.variant_id for item in items), at)
     for item in items:
         item.unit_cost = found.get(item.variant_id)
+
+
+def last_purchase_prices(variant_ids: Iterable[int]) -> dict[int, Decimal]:
+    """ADR 0005 §8: per variant, the purchase price of its newest INWARD movement that had one
+    (any store: the cost is the same everywhere), else its cost now. Sizes with neither are
+    left out. Two queries at most."""
+    from apps.inventory.models import MovementType, StockMovement
+
+    ids = sorted(set(variant_ids))
+    if not ids:
+        return {}
+    found = dict(
+        StockMovement.objects.filter(
+            variant_id__in=ids, type=MovementType.INWARD, unit_cost__isnull=False
+        )
+        .order_by("variant_id", "-created_at", "-id")
+        .distinct("variant_id")
+        .values_list("variant_id", "unit_cost")
+    )
+    missing = [pk for pk in ids if pk not in found]
+    if missing:
+        found.update(costs_at(missing, timezone.now()))
+    return found
 
 
 class CostBook:
@@ -243,6 +272,39 @@ def set_variant_cost(
             {"unit_cost": str(amount), "effective_from": start.isoformat(), "cost_id": row.pk},
         )
     return row
+
+
+def record_inward_cost(actor, variant: ProductVariant, unit_cost: Decimal, *, store, bill_no=""):
+    """ADR 0005 §8 (owner option A): an inward purchase price becomes the size's cost from now
+    (a `VariantCost` row, source INWARD, note "Inward <store> bill <no>"), audited like
+    `set_variant_cost`. No cost permission is needed: the caller checked the stock-inward
+    permission and store. Runs in the caller's (stock) transaction. Returns `(row, warning)`;
+    the warning (a price at or above the selling price) does not block."""
+    from apps.core import audit
+
+    now = timezone.now()
+    note = f"Inward {store.code}" + (f" bill {bill_no}" if bill_no else "")
+    row = VariantCost.objects.create(
+        variant=variant,
+        unit_cost=unit_cost,
+        effective_from=now,
+        source=CostSource.INWARD,
+        note=note[:MAX_NOTE],
+        created_by=actor if getattr(actor, "is_authenticated", False) else None,
+    )
+    audit.record(
+        actor,
+        "catalog.cost_set",
+        variant,
+        {
+            "unit_cost": str(unit_cost),
+            "effective_from": now.isoformat(),
+            "cost_id": row.pk,
+            "source": CostSource.INWARD,
+            "store_id": store.pk,
+        },
+    )
+    return row, _warning(variant, unit_cost)
 
 
 @dataclass

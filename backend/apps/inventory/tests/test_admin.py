@@ -626,6 +626,8 @@ class TestBulkInward:
             "reason": html_lib.unescape(hidden["reason"]),
             "payload": html_lib.unescape(payload.group(1)),
         }
+        prices = re.findall(r'name="(unit_cost_\d+)"\s+value="([^"]*)"', form)
+        data.update(prices)
         response = client.post(reverse(self.URL), data)
         assert response.status_code == 302
         shop["own_row"].refresh_from_db()
@@ -655,7 +657,7 @@ class TestBulkInward:
         )
         html = response.content.decode()
         assert "line 1: the quantity must be a whole number above 0." in html
-        assert "line 2: expected 2 values (sku,quantity), found 1." in html
+        assert "line 2: expected 2 to 4 values (sku,quantity,unit_cost,bill_no), found 1." in html
 
     def test_store_choices_are_the_adjustable_stores(self, client, shop):
         client.force_login(manager_of(shop["own"]))

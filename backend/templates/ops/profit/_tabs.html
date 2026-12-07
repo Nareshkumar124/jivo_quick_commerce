@@ -1,6 +1,7 @@
-{# Profit section tabs (05 §1.7). Context: tab ("pnl" / "margins" / "costs"), tab_query (the valid P&L filters, kept between the two report tabs). #}
+{# Profit section tabs (05 §1.7). Context: tab ("pnl" / "margins" / "costs" / "purchases"), tab_query (the valid P&L filters, kept between the two report tabs). #}
 <nav class="ops-chips mb-4" aria-label="Profit pages" data-testid="profit-tabs">
     <a class="ops-chip{% if tab == 'pnl' %} ops-chip--on{% endif %}" href="{% url 'ops:profit' %}{% if tab_query %}?{{ tab_query }}{% endif %}"{% if tab == 'pnl' %} aria-current="page"{% endif %}>Profit &amp; loss</a>
     <a class="ops-chip{% if tab == 'margins' %} ops-chip--on{% endif %}" href="{% url 'ops:profit-margins' %}{% if tab_query %}?{{ tab_query }}{% endif %}"{% if tab == 'margins' %} aria-current="page"{% endif %}>Product margins</a>
     <a class="ops-chip{% if tab == 'costs' %} ops-chip--on{% endif %}" href="{% url 'ops:costs' %}"{% if tab == 'costs' %} aria-current="page"{% endif %}>Cost prices</a>
+    <a class="ops-chip{% if tab == 'purchases' %} ops-chip--on{% endif %}" href="{% url 'ops:purchases' %}"{% if tab == 'purchases' %} aria-current="page"{% endif %}>Purchase history</a>
 </nav>

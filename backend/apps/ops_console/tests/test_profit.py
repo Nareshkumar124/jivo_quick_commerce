@@ -213,7 +213,12 @@ def test_ops_sidebar_profit_group_only_for_owners(principal):
         for section in navigation.visible_sections(make_principal(principal))
     }
     if principal in OWNERS:
-        assert sections["Profit"] == ["Profit & loss", "Product margins", "Cost prices"]
+        assert sections["Profit"] == [
+            "Profit & loss",
+            "Product margins",
+            "Cost prices",
+            "Purchase history",
+        ]
     else:
         assert "Profit" not in sections
 
@@ -230,7 +235,7 @@ def test_admin_sidebar_profit_group_only_for_owners(client, principal):
         for item in group["items"]
         if item["has_permission"]
     ]
-    expected = ["Profit & loss", "Product margins", "Cost prices"]
+    expected = ["Profit & loss", "Product margins", "Cost prices", "Purchase history"]
     assert allowed == (expected if principal == roles.SUPER_ADMIN else [])
     assert (reverse("ops:profit") in response.content.decode()) == (principal == roles.SUPER_ADMIN)
 

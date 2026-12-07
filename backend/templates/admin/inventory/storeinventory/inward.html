@@ -1,6 +1,6 @@
 {% extends "admin/base_site.html" %}
 {% load unfold %}
-{# Bulk stock inward (05 §2 Inventory, D-17). Step 1 uploads and previews (the service runs and is rolled back); step 2 applies the previewed rows through inventory.services.apply_inward_batch. Format: docs/admin-panel-architecture.md §10. #}
+{# Bulk stock inward (05 §2 Inventory, D-17, ADR 0005 §8). Step 1 uploads and previews (the service runs and is rolled back); step 2 applies the previewed rows through inventory.services.apply_inward_batch with the per-line purchase prices as edited (unit_cost_<line>). Format: docs/admin-panel-architecture.md §10. #}
 
 {% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} change-form{% endblock %}
 
@@ -9,39 +9,57 @@
         <section class="bg-white border border-base-200 mb-6 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" data-testid="inward-preview">
             <div class="border-b border-base-200 px-4 py-3 dark:border-base-800">
                 <h2 class="font-semibold text-font-important-light dark:text-font-important-dark">Check before applying: {{ preview|length }} line{{ preview|length|pluralize }}</h2>
-                <p class="text-xs text-font-subtle-light dark:text-font-subtle-dark">Nothing has changed yet. "After" is what on hand becomes if you apply now.</p>
+                <p class="text-xs text-font-subtle-light dark:text-font-subtle-dark">Nothing has changed yet. "After" is what on hand becomes if you apply now. The purchase price is filled from the file, else from the last purchase of that size; change it to match the supplier bill, or clear it if you do not know it. A price becomes the size's cost from now.</p>
+                {% if form.bill_no.value %}<p class="mt-1 text-xs" data-testid="inward-bill-no">Supplier bill no.: <strong>{{ form.bill_no.value }}</strong></p>{% endif %}
             </div>
-            <table class="w-full">
-                <thead>
-                    <tr class="text-left text-xs">
-                        <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 dark:border-base-800">SKU</th>
-                        <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 dark:border-base-800">Item</th>
-                        <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">Inward</th>
-                        <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">Before</th>
-                        <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">After</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in preview %}
-                        <tr>
-                            <td class="border-b border-base-200 px-4 py-2 dark:border-base-800">{{ row.sku }}</td>
-                            <td class="border-b border-base-200 px-4 py-2 dark:border-base-800">{{ row.item }}</td>
-                            <td class="border-b border-base-200 px-4 py-2 text-right dark:border-base-800">+{{ row.quantity }}</td>
-                            <td class="border-b border-base-200 px-4 py-2 text-right dark:border-base-800">{{ row.before }}</td>
-                            <td class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">{{ row.after }}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            <form method="post" class="flex gap-3 items-center px-4 py-3">
+            <form method="post" novalidate>
                 {% csrf_token %}
-                <input type="hidden" name="confirm" value="yes">
-                <input type="hidden" name="store" value="{{ form.store.value }}">
-                <input type="hidden" name="reason" value="{{ form.reason.value }}">
-                {# A textarea keeps the line breaks (input values may lose them). #}
-                <textarea name="payload" hidden readonly aria-hidden="true">{{ form.payload.value }}</textarea>
-                {% component "unfold/components/button.html" with submit=1 %}Apply inward{% endcomponent %}
-                <a href="{% url 'admin:inventory_storeinventory_inward' %}" class="text-primary-600 dark:text-primary-500">Start again</a>
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead>
+                            <tr class="text-left text-xs">
+                                <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 dark:border-base-800">SKU</th>
+                                <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 dark:border-base-800">Item</th>
+                                <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">Inward</th>
+                                <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">Before</th>
+                                <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">After</th>
+                                <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 dark:border-base-800">{{ price_label }}</th>
+                                <th scope="col" class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">Selling price (with GST)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in preview %}
+                                <tr data-testid="inward-line-{{ row.line }}">
+                                    <td class="border-b border-base-200 px-4 py-2 dark:border-base-800">{{ row.sku }}</td>
+                                    <td class="border-b border-base-200 px-4 py-2 dark:border-base-800">{{ row.item }}</td>
+                                    <td class="border-b border-base-200 px-4 py-2 text-right dark:border-base-800">+{{ row.quantity }}</td>
+                                    <td class="border-b border-base-200 px-4 py-2 text-right dark:border-base-800">{{ row.before }}</td>
+                                    <td class="border-b border-base-200 font-semibold px-4 py-2 text-right dark:border-base-800">{{ row.after }}</td>
+                                    <td class="border-b border-base-200 px-4 py-2 dark:border-base-800">
+                                        <label class="sr-only" for="unit-cost-{{ row.line }}">{{ price_label }}, line {{ row.line }}</label>
+                                        <input id="unit-cost-{{ row.line }}" type="text" inputmode="decimal" autocomplete="off" maxlength="16" name="unit_cost_{{ row.line }}"
+                                               value="{% if row.unit_cost is not None %}{{ row.unit_cost }}{% endif %}" placeholder="e.g. 112.50"
+                                               class="bg-white border border-base-200 px-3 py-1.5 rounded-default w-32 dark:bg-base-900 dark:border-base-700"
+                                               data-testid="inward-price-{{ row.line }}"{% if row.warning %} aria-describedby="unit-cost-warning-{{ row.line }}"{% endif %}>
+                                        {% if row.unit_cost is not None and not row.from_file %}<p class="mt-1 text-xs text-font-subtle-light dark:text-font-subtle-dark">Last purchase price</p>{% endif %}
+                                        {% if row.warning %}<p id="unit-cost-warning-{{ row.line }}" class="mt-1 text-amber-700 text-xs dark:text-amber-400" role="status" data-testid="inward-warning-{{ row.line }}">Check: {{ row.warning }} It is still saved.</p>{% endif %}
+                                    </td>
+                                    <td class="border-b border-base-200 px-4 py-2 text-right whitespace-nowrap dark:border-base-800">₹{{ row.selling_price }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="flex gap-3 items-center px-4 py-3">
+                    <input type="hidden" name="confirm" value="yes">
+                    <input type="hidden" name="store" value="{{ form.store.value }}">
+                    <input type="hidden" name="reason" value="{{ form.reason.value }}">
+                    <input type="hidden" name="bill_no" value="{{ form.bill_no.value|default:'' }}">
+                    {# A textarea keeps the line breaks (input values may lose them). #}
+                    <textarea name="payload" hidden readonly aria-hidden="true">{{ form.payload.value }}</textarea>
+                    {% component "unfold/components/button.html" with submit=1 %}Apply inward{% endcomponent %}
+                    <a href="{% url 'admin:inventory_storeinventory_inward' %}" class="text-primary-600 dark:text-primary-500">Start again</a>
+                </div>
             </form>
         </section>
     {% else %}
@@ -49,9 +67,11 @@
             <div class="border-b border-base-200 px-4 py-3 dark:border-base-800">
                 <h2 class="font-semibold text-font-important-light dark:text-font-important-dark">Receive stock into a store</h2>
                 <p class="text-xs text-font-subtle-light dark:text-font-subtle-dark">
-                    CSV with the header <code>{{ header }}</code>, one SKU (or SAP item code) and a whole quantity per line, at most {{ max_rows }} lines.
-                    All lines are applied together or not at all. You see a preview first.
+                    CSV with the header <code>{{ header }}</code>: one SKU (or SAP item code) and a whole quantity per line, at most {{ max_rows }} lines.
+                    <code>unit_cost</code> (purchase price per unit in ₹, without GST) and <code>bill_no</code> (supplier bill number) are optional; leave them out or empty.
+                    All lines are applied together or not at all. You see a preview first, where you can check and change each purchase price.
                 </p>
+                <p class="mt-1 text-xs"><a class="text-primary-600 dark:text-primary-500" href="{% url 'admin:inventory_storeinventory_inward' %}?template=csv" data-testid="inward-template-link">Download the CSV template</a></p>
             </div>
             <form method="post" enctype="multipart/form-data" novalidate class="p-4">
                 {% csrf_token %}
@@ -64,6 +84,7 @@
                 {% include "unfold/helpers/field.html" with field=form.file %}
                 {% include "unfold/helpers/field.html" with field=form.pasted %}
                 {% include "unfold/helpers/field.html" with field=form.reason %}
+                {% include "unfold/helpers/field.html" with field=form.bill_no %}
                 <div class="flex gap-3 items-center">
                     {% component "unfold/components/button.html" with submit=1 %}Preview{% endcomponent %}
                     <a href="{% url 'admin:inventory_storeinventory_changelist' %}" class="text-primary-600 dark:text-primary-500">Cancel</a>
