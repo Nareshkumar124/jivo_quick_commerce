@@ -1,0 +1,42 @@
+**/dgph
+*.mode1v3
+*.mode2v3
+*.moved-aside
+*.pbxuser
+*.perspectivev3
+**/*sync/
+.sconsign.dblite
+.tags*
+**/.vagrant/
+**/DerivedData/
+Icon?
+**/Pods/
+**/.symlinks/
+profile
+xcuserdata
+**/.generated/
+Flutter/App.framework
+Flutter/Flutter.framework
+Flutter/Flutter.podspec
+Flutter/Generated.xcconfig
+Flutter/ephemeral/
+Flutter/app.flx
+Flutter/app.zip
+Flutter/flutter_assets/
+Flutter/flutter_export_environment.sh
+ServiceDefinitions.json
+Runner/GeneratedPluginRegistrant.*
+
+# Exceptions to above rules.
+!default.mode1v3
+!default.mode2v3
+!default.pbxuser
+!default.perspectivev3
+
+# Google Maps SDK for iOS key (DL-80), written by tool/setup_google_maps_ios.sh.
+# Never commit it.
+Flutter/MapsKey.xcconfig*
+
+# Firebase config for in.jivo.rider (push). Placed by hand or by
+# tool/setup_firebase.sh on the Mac; never commit it (also ignored repo-wide).
+Runner/GoogleService-Info.plist
