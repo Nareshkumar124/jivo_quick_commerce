@@ -158,7 +158,7 @@ PRICING_UPPER_BOUNDS = {
     "small_cart_fee": Decimal("500.00"),
     "small_cart_threshold": Decimal("10000.00"),
     "handling_fee": Decimal("500.00"),
-    "cod_max_order_value": Decimal("50000.00"),
+    # cod_max_order_value: no upper bound (owner decision 2026-12-07: any amount).
 }
 
 
