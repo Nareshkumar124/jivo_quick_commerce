@@ -1,7 +1,14 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
 
 // Google Maps SDK for iOS key (DL-80). Empty by default so the app builds
-// without maps; the gitignored MapsKey.xcconfig (tool/setup_google_maps_ios.sh)
-// overrides it. Info.plist exposes it as GMSApiKey for AppDelegate.swift.
+// without maps (manual-address fallback). Set it in one of the gitignored
+// files below; never in this file. Info.plist exposes it as GMSApiKey for
+// AppDelegate.swift. See ios/README-ios.md.
 MAPS_API_KEY_IOS =
+
+// Written by tool/setup_google_maps_ios.sh (older setup; still honoured).
 #include? "MapsKey.xcconfig"
+// Hand-written by the Mac user: MAPS_API_KEY_IOS (and optionally
+// DEVELOPMENT_TEAM). Included last, so it wins.
+#include? "Secrets.xcconfig"

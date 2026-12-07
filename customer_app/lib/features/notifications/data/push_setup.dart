@@ -29,9 +29,10 @@ import 'push_messaging.dart';
 /// here with a top-level `@pragma('vm:entry-point')` function if data-only
 /// messages are ever sent.
 ///
-/// iOS: TODO(ios) add `ios/Runner/GoogleService-Info.plist` per flavor and
-/// the APNs key in the Firebase project (D-19). Until then initialisation
-/// fails on iOS and push is off there.
+/// iOS: the same rule with `ios/Runner/GoogleService-Info.plist` (gitignored,
+/// copied into the app by the "Copy Firebase Config" build phase when present;
+/// `ios/README-ios.md`). Without it initialisation fails and push is off.
+/// Delivery also needs the APNs key uploaded to the Firebase project.
 Future<PushMessaging> initializePush({
   PushChannelTexts? texts,
   Future<void> Function() initializeFirebase = _initializeFirebase,
@@ -72,6 +73,7 @@ PushChannelTexts defaultPushChannelTexts() {
 Future<void> _initializeFirebase() async {
   if (kIsWeb) throw UnsupportedError('No push on the web.');
   // Options come from the platform config (Android: the google-services
-  // resources). Missing config throws, which means "push off".
+  // resources; iOS: GoogleService-Info.plist). Missing config throws, which
+  // means "push off".
   await Firebase.initializeApp().timeout(const Duration(seconds: 10));
 }
