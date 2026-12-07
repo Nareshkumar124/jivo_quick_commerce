@@ -1,6 +1,7 @@
 import Flutter
 import GoogleMaps
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -22,6 +23,11 @@ import UIKit
       GMSServices.provideAPIKey(key)
       mapsKeyProvided = true
     }
+    // flutter_local_notifications shows foreground pushes and routes their
+    // taps; it only sees them when the FlutterAppDelegate is the
+    // notification-centre delegate. firebase_messaging (when Firebase is
+    // configured) wraps this delegate and forwards what is not its own.
+    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

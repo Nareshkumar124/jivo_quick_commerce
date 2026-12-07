@@ -265,7 +265,9 @@ class FlutterLocalNotifier implements LocalNotifier {
       settings: const InitializationSettings(
         android: AndroidInitializationSettings(_smallIcon),
         // Permission is asked through FCM at the right moment, never here.
-        // TODO(ios): foreground presentation once APNs is set up (D-19).
+        // iOS: FCM itself presents nothing in the foreground (no
+        // presentation options set), so this plugin shows the banner, as on
+        // Android; AppDelegate.swift makes it the notification delegate.
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,

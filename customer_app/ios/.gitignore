@@ -36,3 +36,7 @@ Runner/GeneratedPluginRegistrant.*
 # Google Maps SDK for iOS key (DL-80), written by tool/setup_google_maps_ios.sh.
 # Never commit it.
 Flutter/MapsKey.xcconfig*
+
+# Private files the Mac user adds (ios/README-ios.md). Never commit them.
+Flutter/Secrets.xcconfig
+Runner/GoogleService-Info.plist

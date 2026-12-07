@@ -84,6 +84,9 @@ devices without a geocoder service (the picker then shows coordinates).
   and `in.jivo.quick.staging` once the iOS flavors exist) and to the
   **Maps SDK for iOS** API. Never reuse the Android key: its restriction does
   not cover iOS.
+- **Simplest on the Mac:** put `MAPS_API_KEY_IOS = <key>` in the gitignored
+  `ios/Flutter/Secrets.xcconfig` (`ios/README-ios.md`). The script below is
+  the alternative.
 - **Where it lives.** `~/.config/jivo-quick-commerce/google-maps/ios-api-key.txt`
   (one line) on the Mac that builds iOS, or env `MAPS_API_KEY_IOS` (checked
   first, e.g. in CI). `GOOGLE_MAPS_CONFIG_DIR` overrides the folder.
@@ -109,10 +112,9 @@ devices without a geocoder service (the picker then shows coordinates).
   and the screens show their fallback.
 - **CocoaPods.** The project uses Swift Package Manager, but the default iOS
   implementation (`google_maps_flutter_ios` 2.18.x) is CocoaPods-only, so
-  the first macOS build makes Flutter generate `ios/Podfile` and run
-  `pod install` (CocoaPods must be installed). In the generated Podfile set
-  `platform :ios, '15.0'` (the app's deployment target; GoogleMaps 9.x),
-  then `cd ios && pod install`, and commit `Podfile` and `Podfile.lock`.
+  `ios/Podfile` is committed with `platform :ios, '15.0'` (the app's
+  deployment target). The first macOS build runs `pod install` (CocoaPods
+  must be installed); commit the resulting `Podfile.lock`.
 - **Build entry point.** Always build with `flutter build ios` / `flutter run`, or open
   `ios/Runner.xcworkspace` in Xcode, never `Runner.xcodeproj` directly (otherwise
   "No such module 'GoogleMaps'", since the pod is only linked through the workspace
@@ -123,8 +125,6 @@ devices without a geocoder service (the picker then shows coordinates).
   cd customer_app
   flutter pub get --enforce-lockfile
   tool/setup_google_maps_ios.sh --write
-  flutter build ios -t lib/main_dev.dart --no-codesign   # first run generates ios/Podfile
-  # set `platform :ios, '15.0'` in ios/Podfile, then:
   (cd ios && pod install)
   flutter build ios -t lib/main_dev.dart --no-codesign   # no --flavor until iOS flavors exist
   flutter run -t lib/main_dev.dart -d <simulator>        # map shows in the address picker
@@ -188,9 +188,9 @@ exist yet) the build still succeeds:
   Foreground: shown as a local notification on the same channel; a tap routes
   the same way. No Dart background handler is registered (no data-only
   messages in v1).
-- iOS: TODO. Needs `GoogleService-Info.plist` per flavor and the APNs key in
-  the Firebase project; until then `Firebase.initializeApp()` fails on iOS and
-  push is off there.
+- iOS: needs the gitignored `ios/Runner/GoogleService-Info.plist` and the
+  APNs key in the Firebase project (`ios/README-ios.md`); without the file
+  `Firebase.initializeApp()` fails on iOS and push is off there.
 
 ## Payments: Razorpay (D-01)
 
@@ -304,8 +304,9 @@ flutter drive --driver=test_driver/integration_test.dart \
 
 ## iOS: what still needs Xcode
 
-These were set up on Linux, so only the Android flavors exist so far.
-- Bundle ID `in.jivo.quick` and display name "Jivo" are set.
+**Store build on a Mac: follow [`ios/README-ios.md`](ios/README-ios.md)**
+(private files, signing, `flutter build ipa`). Only the Android flavors exist so far.
+- Bundle ID `in.jivo.quick` and display name "Jivo Quick" are set.
 - **Flavors.** There are no `dev`/`staging`/`prod` schemes or build
   configurations yet. Until they exist, run iOS without `--flavor`, e.g.
   `flutter run -t lib/main_dev.dart`. To add them in Xcode:
@@ -315,13 +316,15 @@ These were set up on Linux, so only the Android flavors exist so far.
   - Set `PRODUCT_BUNDLE_IDENTIFIER` (`in.jivo.quick.dev`, `.staging`) and the
     display name per configuration through xcconfig files.
   - Base each flavor xcconfig on `Debug.xcconfig` / `Release.xcconfig` (or
-    add `#include? "MapsKey.xcconfig"`) so it gets the Google Maps key, and
+    add `#include? "MapsKey.xcconfig"` and `#include? "Secrets.xcconfig"`)
+    so it gets the Google Maps key, and
     add the new bundle ids to the iOS key's restriction.
 - **Plain HTTP for dev.** App Transport Security blocks `http://localhost:8001`.
   Allow local networking for the dev configuration only (for example
   `NSAllowsLocalNetworking` in a dev-only Info.plist), never for prod.
 - **iOS build check.** Run `flutter build ios --no-codesign` on a Mac.
-- **Push (D-19).** Add `GoogleService-Info.plist` per flavor (gitignored, like
-  the Android file), enable the Push Notifications and Background Modes →
-  Remote notifications capabilities, and upload the APNs key to the Firebase
-  project. Until then push is off on iOS (`initializePush()` falls back).
+- **Push (D-19).** Set up for the `Runner` (prod) app: drop the gitignored
+  `ios/Runner/GoogleService-Info.plist` in (copied by the "Copy Firebase
+  Config" build phase), and upload the APNs key to the Firebase project. The
+  entitlements and the remote-notification background mode are in the
+  project. Without the file push is off on iOS (`initializePush()` falls back).
