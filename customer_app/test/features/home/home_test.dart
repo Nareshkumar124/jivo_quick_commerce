@@ -37,7 +37,8 @@ void main() {
     expect(find.byKey(const Key('home-quick-actions')), findsOneWidget);
     // "Your usual" is the first previously bought product.
     expect(find.byKey(const Key('home-your-usual')), findsOneWidget);
-    expect(find.byKey(const Key('home-refer-banner')), findsOneWidget);
+    // No built-in refer card (2026-12-07): referrals use an admin banner.
+    expect(find.byKey(const Key('home-refer-banner')), findsNothing);
     expect(find.byKey(const Key('home-trust-strip')), findsOneWidget);
     // No order in progress: no live order card.
     expect(find.byKey(const Key('home-live-order')), findsNothing);

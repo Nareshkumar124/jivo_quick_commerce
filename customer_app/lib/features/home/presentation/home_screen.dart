@@ -214,7 +214,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         SliverToBoxAdapter(
           child: HomeYourUsualCard(product: feed.buyAgain.first),
         ),
-      const SliverToBoxAdapter(child: HomeReferBanner()),
+      // No built-in "Refer a friend" card: the owner promotes referrals with
+      // an admin banner instead (2026-12-07). HomeReferBanner stays for reuse.
       if (feed.banners.isNotEmpty)
         SliverToBoxAdapter(
           child: Padding(

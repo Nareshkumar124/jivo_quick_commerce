@@ -55,8 +55,8 @@ void main() {
     expect(find.text('Search water'), findsOneWidget);
     expect(find.text('All products'), findsOneWidget);
     expect(find.text('YOUR USUAL'), findsOneWidget);
-    expect(find.text('REFER A FRIEND'), findsOneWidget);
-    expect(find.text('Invite now'), findsOneWidget);
+    expect(find.text('REFER A FRIEND'), findsNothing);
+    expect(find.text('Invite now'), findsNothing);
     expect(find.text('Live order tracking'), findsOneWidget);
     expect(find.text('Cash on delivery'), findsOneWidget);
     expect(find.text('Delivery in 24 hours'), findsOneWidget);
@@ -94,10 +94,8 @@ void main() {
     expect(find.text('Our range'), findsOneWidget);
     expect(find.text('All products'), findsNothing);
     expect(find.text('BUY AGAIN'), findsOneWidget);
-    expect(find.text('SHARE JIVO'), findsOneWidget);
-    expect(find.text('Get a free bottle'), findsOneWidget);
-    expect(find.text('After their first delivery'), findsOneWidget);
-    expect(find.text('Share now'), findsOneWidget);
+    // The refer texts have no card on Home any more (2026-12-07).
+    expect(find.text('Get a free bottle'), findsNothing);
     expect(find.text('Fast delivery'), findsOneWidget);
     expect(find.text('Delivery in 24 hours'), findsNothing);
     expect(find.text('Track live'), findsOneWidget);
@@ -120,7 +118,7 @@ void main() {
     expect(_anyText('Pure water at your door'), findsNothing);
   });
 
-  testWidgets('products come before quick actions and the refer banner', (
+  testWidgets('products come before quick actions and the trust strip', (
     tester,
   ) async {
     _tall(tester);
@@ -130,16 +128,12 @@ void main() {
     final actions = tester
         .getTopLeft(find.byKey(const Key('home-quick-actions')))
         .dy;
-    final refer = tester
-        .getTopLeft(find.byKey(const Key('home-refer-banner')))
-        .dy;
     final trust = tester
         .getTopLeft(find.byKey(const Key('home-trust-strip')))
         .dy;
     expect(products, lessThan(actions));
     expect(featured, lessThan(actions));
-    expect(actions, lessThan(refer));
-    expect(refer, lessThan(trust));
+    expect(actions, lessThan(trust));
   });
 
   testWidgets('Home shows the featured product plus at most '
