@@ -6,6 +6,7 @@ import 'package:jivo_core/jivo_core.dart';
 import '../../../app/redirect.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../shared/formatting/eta_format.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../../shared/widgets/state_views.dart';
@@ -250,7 +251,7 @@ class OrderListTile extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        l10n.orderArrivingBy(formatTime(order.etaAt!)),
+                        l10n.orderArrivingBy(formatArrival(l10n, order.etaAt!)),
                         style: muted?.copyWith(
                           color: cc.brandGreen,
                           fontWeight: FontWeight.w700,

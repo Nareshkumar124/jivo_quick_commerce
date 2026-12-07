@@ -163,6 +163,40 @@ void main() {
     expect(find.text('Arriving any moment'), findsOneWidget);
   });
 
+  testWidgets('before the rider is out: "Arriving by" the promise, not a '
+      'countdown', (tester) async {
+    // 10:00 IST; the promise is tomorrow 10:00 IST (24 hours).
+    final now = DateTime.utc(2026, 12, 7, 4, 30);
+    await tester.pumpWidget(
+      harness(
+        Column(
+          children: [
+            EtaCountdown(
+              etaAt: now.add(const Duration(hours: 24)),
+              status: OrderStatus.packing,
+              now: () => now,
+            ),
+            EtaCountdown(
+              etaAt: now.add(const Duration(minutes: 9)),
+              status: OrderStatus.outForDelivery,
+              now: () => now,
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Text &&
+            (w.data ?? '').toLowerCase() ==
+                'arriving by tomorrow, 10:00 am',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Arriving in 9 mins'), findsOneWidget);
+  });
+
   test('progress is 0 before pickup', () {
     const track = OrderTrack(
       orderId: 1,

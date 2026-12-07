@@ -201,9 +201,22 @@ OrderTrack? applyOrderSocketEvent(OrderTrack track, OrderSocketEvent event) {
   switch (event) {
     case OrderStatusEvent(:final status, :final etaAt):
       if (status != track.status) return null;
-      return etaAt == null || etaAt == track.etaAt
+      // `order.status` carries the order's `eta_at`: the promise, which
+      // store staff may move (24 h by default). Out for delivery, `etaAt`
+      // is the rider's live estimate, so only the promise moves (the promise
+      // fills in only while no live estimate is known yet).
+      if (etaAt == null) return track;
+      if (track.outForDelivery) {
+        return etaAt == track.promisedEtaAt && track.etaAt != null
+            ? track
+            : track.copyWith(
+                promisedEtaAt: etaAt,
+                etaAt: track.etaAt ?? etaAt,
+              );
+      }
+      return etaAt == track.etaAt && etaAt == track.promisedEtaAt
           ? track
-          : track.copyWith(etaAt: etaAt);
+          : track.copyWith(etaAt: etaAt, promisedEtaAt: etaAt);
     case RiderLocationEvent(
       :final location,
       :final recordedAt,

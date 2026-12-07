@@ -32,7 +32,7 @@ void main() {
     await app.pump(tester);
 
     // The headline carries the store's real ETA.
-    expect(find.text('Pure water at your door in 14 mins'), findsOneWidget);
+    expect(find.text('Pure water at your door in 24 hours'), findsOneWidget);
     expect(find.text('Home · Flat 4B, MG Road, New Delhi'), findsOneWidget);
     expect(find.byKey(const Key('home-quick-actions')), findsOneWidget);
     // "Your usual" is the first previously bought product.

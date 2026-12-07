@@ -7,6 +7,7 @@ import 'package:jivo_core/jivo_core.dart';
 import '../../../app/redirect.dart';
 import '../../../app/theme.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../shared/formatting/eta_format.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../catalog/domain/catalog_models.dart';
 import '../../location/domain/delivery_location.dart';
@@ -74,7 +75,7 @@ class HomeHeader extends ConsumerWidget {
           if (showEta) ...[
             const TextSpan(text: ' '),
             TextSpan(
-              text: l10n.homeHeadlineEta(eta),
+              text: l10n.homeHeadlineEta(formatDeliveryPromise(l10n, eta)),
               style: TextStyle(color: cc.yellow),
             ),
           ],

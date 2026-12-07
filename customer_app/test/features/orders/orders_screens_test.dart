@@ -2,8 +2,12 @@ import 'package:customer_app/app/repositories.dart';
 import 'package:customer_app/features/cart/data/fake_commerce_backend.dart';
 import 'package:customer_app/features/orders/domain/order.dart';
 import 'package:customer_app/features/tracking/data/track_repository.dart';
+import 'package:customer_app/features/tracking/domain/order_track.dart';
 import 'package:customer_app/features/tracking/presentation/tracking_providers.dart';
+import 'package:customer_app/l10n/generated/app_localizations.dart';
+import 'package:customer_app/shared/formatting/eta_format.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jivo_core/jivo_core.dart';
 
@@ -332,6 +336,81 @@ void main() {
     await openOrder(tester, idOf(OrderStatus.packing));
     expect(find.byKey(const Key('track-order')), findsNothing);
   });
+
+  testWidgets('detail shows "Arriving by" from the promise and updates when '
+      'staff move it', (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final id = idOf(OrderStatus.packing);
+    // Days ahead, so the text is the date form whatever the test clock.
+    final now = DateTime.now().toUtc();
+    final first = now.add(const Duration(days: 3));
+    final moved = now.add(const Duration(days: 5, hours: 2));
+    final repo = _PromiseTrackRepository(
+      orderId: id,
+      status: OrderStatus.packing,
+      promise: first,
+      // A live estimate that must not be shown before the rider is out.
+      live: now.add(const Duration(minutes: 20)),
+    );
+    await openOrders(
+      tester,
+      TestApp(
+        tokens: signedInTokens,
+        commerce: backend,
+        extraOverrides: [
+          trackingAvailableProvider.overrideWithValue(true),
+          trackRepositoryProvider.overrideWithValue(repo),
+          trackPollIntervalProvider.overrideWithValue(Duration.zero),
+        ],
+      ),
+    );
+    await openOrder(tester, id);
+    final detail = find.byKey(const Key('order-detail'));
+    String arriving(DateTime eta) =>
+        'Arriving by ${formatArrival(l10n, eta)}';
+    expect(
+      find.descendant(of: detail, matching: find.text(arriving(first))),
+      findsOneWidget,
+    );
+
+    // The next read (a poll, or a socket-triggered re-read) has the new
+    // promise.
+    repo.promise = moved;
+    final container = ProviderScope.containerOf(tester.element(detail));
+    await container.read(trackProvider(id).notifier).poll();
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: detail, matching: find.text(arriving(moved))),
+      findsOneWidget,
+    );
+    expect(find.text(arriving(first)), findsNothing);
+  });
+}
+
+/// `track/` with a promise ([promise], `eta_at`) and a live estimate.
+class _PromiseTrackRepository implements TrackRepository {
+  _PromiseTrackRepository({
+    required this.orderId,
+    required this.status,
+    required this.promise,
+    required this.live,
+  });
+
+  final int orderId;
+  final OrderStatus status;
+  DateTime promise;
+  final DateTime live;
+
+  @override
+  Future<OrderTrack> fetch(int orderId) async => OrderTrack(
+    orderId: orderId,
+    orderNumber: 'JV-$orderId',
+    status: status,
+    store: const TrackPoint(28.6, 77.2),
+    destination: const TrackPoint(28.61, 77.21),
+    etaAt: live,
+    promisedEtaAt: promise,
+  );
 }
 
 /// A paid online order, `PLACED` (inside the cancel window).

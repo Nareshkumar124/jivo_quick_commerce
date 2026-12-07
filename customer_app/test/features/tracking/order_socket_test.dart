@@ -109,6 +109,53 @@ void main() {
       deliveryOtp: '4821',
     );
 
+    test('order.status with a new eta_at moves the promise (staff edit)', () {
+      final promise = DateTime.utc(2026, 11, 11, 11, 30);
+      final packing = OrderTrack(
+        orderId: 7,
+        orderNumber: 'JV-7',
+        status: OrderStatus.packing,
+        store: const TrackPoint(28.0, 77.0),
+        destination: const TrackPoint(28.1, 77.1),
+        etaAt: at,
+        promisedEtaAt: at,
+      );
+      final next = applyOrderSocketEvent(
+        packing,
+        OrderStatusEvent(
+          orderId: 7,
+          status: OrderStatus.packing,
+          etaAt: promise,
+        ),
+      )!;
+      expect(next.promisedEtaAt, promise);
+      final same = applyOrderSocketEvent(
+        next,
+        OrderStatusEvent(
+          orderId: 7,
+          status: OrderStatus.packing,
+          etaAt: promise,
+        ),
+      );
+      expect(identical(same, next), isTrue);
+    });
+
+    test('out for delivery, order.status moves only the promise', () {
+      final live = at.add(const Duration(minutes: 9));
+      final promise = DateTime.utc(2026, 11, 11, 11, 30);
+      final out = track.copyWith(etaAt: live, promisedEtaAt: at);
+      final next = applyOrderSocketEvent(
+        out,
+        OrderStatusEvent(
+          orderId: 7,
+          status: OrderStatus.outForDelivery,
+          etaAt: promise,
+        ),
+      )!;
+      expect(next.promisedEtaAt, promise);
+      expect(next.etaAt, live);
+    });
+
     test('rider.location moves the rider; an older fix is ignored', () {
       final moved = applyOrderSocketEvent(
         track,
@@ -174,7 +221,9 @@ void main() {
           etaAt: eta,
         ),
       )!;
+      // No live estimate yet: the promise fills in for the countdown.
       expect(same.etaAt, eta);
+      expect(same.promisedEtaAt, eta);
       expect(same.status, OrderStatus.outForDelivery);
       expect(
         identical(

@@ -299,6 +299,7 @@ class OrderTrack {
     required this.destination,
     this.storeName = '',
     this.etaAt,
+    this.promisedEtaAt,
     this.rider,
     this.deliveryOtp,
     this.taskStatus,
@@ -317,6 +318,12 @@ class OrderTrack {
 
   /// The server's ETA (`08 §8`), UTC: the live one when the server has it.
   final DateTime? etaAt;
+
+  /// The order's promised delivery time (`eta_at`), UTC: set at placement
+  /// and changeable by store staff. [etaAt] is the live estimate; screens
+  /// show this promise ("Arriving by …") until the rider is on the way.
+  /// Null once the order is finished.
+  final DateTime? promisedEtaAt;
   final TrackRider? rider;
 
   /// Sent only while `OUT_FOR_DELIVERY` (`06 §2.6`).
@@ -349,6 +356,7 @@ class OrderTrack {
   /// A copy with live socket data applied (`06 §4`).
   OrderTrack copyWith({
     DateTime? etaAt,
+    DateTime? promisedEtaAt,
     TrackRider? rider,
     TrackRoute? route,
     int? distanceRemainingM,
@@ -360,6 +368,7 @@ class OrderTrack {
     destination: destination,
     storeName: storeName,
     etaAt: etaAt ?? this.etaAt,
+    promisedEtaAt: promisedEtaAt ?? this.promisedEtaAt,
     rider: rider ?? this.rider,
     deliveryOtp: deliveryOtp,
     taskStatus: taskStatus,
@@ -380,6 +389,7 @@ class OrderTrack {
     destination: destination,
     storeName: storeName,
     etaAt: etaAt,
+    promisedEtaAt: promisedEtaAt,
     rider: rider?.withoutFix,
     deliveryOtp: deliveryOtp,
     taskStatus: taskStatus,
@@ -428,6 +438,7 @@ class OrderTrack {
       other.store == store &&
       other.destination == destination &&
       other.etaAt == etaAt &&
+      other.promisedEtaAt == promisedEtaAt &&
       other.rider == rider &&
       other.deliveryOtp == deliveryOtp &&
       other.taskStatus == taskStatus &&
@@ -445,6 +456,7 @@ class OrderTrack {
     store,
     destination,
     etaAt,
+    promisedEtaAt,
     rider,
     deliveryOtp,
     taskStatus,

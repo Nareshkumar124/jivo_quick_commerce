@@ -282,7 +282,7 @@ void main() {
       final app = TestApp(tokens: signedInTokens);
       await app.pump(tester);
       // The ETA is the store's (14 in the fake), not the design's 20.
-      expect(find.text('Pure water at your door in 14 mins'), findsOneWidget);
+      expect(find.text('Pure water at your door in 24 hours'), findsOneWidget);
       // No status pill while delivery is fine.
       expect(find.byKey(const Key('home-eta-badge')), findsNothing);
       expect(find.text('Home · Flat 4B, MG Road, New Delhi'), findsOneWidget);

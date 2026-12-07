@@ -59,7 +59,7 @@ void main() {
     expect(find.text('Invite now'), findsOneWidget);
     expect(find.text('Live order tracking'), findsOneWidget);
     expect(find.text('Cash on delivery'), findsOneWidget);
-    expect(find.textContaining('-min delivery'), findsOneWidget);
+    expect(find.text('Delivery in 24 hours'), findsOneWidget);
   });
 
   testWidgets('config texts replace the app texts', (tester) async {
@@ -99,12 +99,12 @@ void main() {
     expect(find.text('After their first delivery'), findsOneWidget);
     expect(find.text('Share now'), findsOneWidget);
     expect(find.text('Fast delivery'), findsOneWidget);
-    expect(find.textContaining('-min delivery'), findsNothing);
+    expect(find.text('Delivery in 24 hours'), findsNothing);
     expect(find.text('Track live'), findsOneWidget);
     expect(find.text('Pay on delivery'), findsOneWidget);
   });
 
-  testWidgets('the headline keeps "in N mins" after a config headline', (
+  testWidgets('the headline keeps "in 24 hours" after a config headline', (
     tester,
   ) async {
     _tall(tester);

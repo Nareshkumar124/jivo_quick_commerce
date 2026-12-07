@@ -175,13 +175,13 @@ abstract class AppLocalizations {
   /// Onboarding slide 1 title.
   ///
   /// In en, this message translates to:
-  /// **'Wellness, delivered fast'**
+  /// **'Wellness, delivered'**
   String get onboardingTitle1;
 
   /// Onboarding slide 1 text.
   ///
   /// In en, this message translates to:
-  /// **'Jivo oils, foods and essentials at your door in minutes.'**
+  /// **'Jivo oils, foods and essentials delivered to your door.'**
   String get onboardingBody1;
 
   /// Onboarding slide 2 title.
@@ -1246,11 +1246,47 @@ abstract class AppLocalizations {
   /// **'View cart'**
   String get viewCart;
 
-  /// Home header: delivery ETA from the server.
+  /// Delivery promise from the server's ETA. duration = formatDeliveryPromise, e.g. 24 hours.
   ///
   /// In en, this message translates to:
-  /// **'{minutes, plural, =1{Delivery in 1 min} other{Delivery in {minutes} mins}}'**
-  String deliveryIn(int minutes);
+  /// **'Delivery in {duration}'**
+  String deliveryIn(String duration);
+
+  /// Delivery promise under an hour, e.g. 14 min.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} min'**
+  String etaDurationMinutes(int n);
+
+  /// Delivery promise under 48 hours, e.g. 24 hours.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 hour} other{{n} hours}}'**
+  String etaDurationHours(int n);
+
+  /// Delivery promise of 48 hours or more, e.g. 3 days.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 day} other{{n} days}}'**
+  String etaDurationDays(int n);
+
+  /// Arrival time when the order arrives today (IST).
+  ///
+  /// In en, this message translates to:
+  /// **'Today, {time}'**
+  String arrivalToday(String time);
+
+  /// Arrival time when the order arrives tomorrow (IST).
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow, {time}'**
+  String arrivalTomorrow(String time);
+
+  /// Arrival time on a later day (IST), e.g. Tue, 8 Dec, 5:00 pm.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}, {time}'**
+  String arrivalOnDate(String date, String time);
 
   /// Home header and location screen title when no location is chosen.
   ///
@@ -4802,11 +4838,11 @@ abstract class AppLocalizations {
   /// **'Pure water at your door'**
   String get homeHeadlineLead;
 
-  /// Home v3 header headline, highlighted part: the store's real ETA.
+  /// Home v3 header headline, highlighted part: the store's real ETA (formatDeliveryPromise, e.g. 24 hours).
   ///
   /// In en, this message translates to:
-  /// **'in {minutes} mins'**
-  String homeHeadlineEta(int minutes);
+  /// **'in {duration}'**
+  String homeHeadlineEta(String duration);
 
   /// Home live order card: small label above the arrival time.
   ///
@@ -4904,16 +4940,16 @@ abstract class AppLocalizations {
   /// **'Show {size} products'**
   String homeFilterSemantics(String size);
 
-  /// Home trust strip: the store's ETA.
+  /// Home trust strip: the store's ETA (formatDeliveryPromise, e.g. 24 hours).
   ///
   /// In en, this message translates to:
-  /// **'{minutes}-min delivery'**
-  String homeTrustDeliveryMinutes(int minutes);
+  /// **'Delivery in {duration}'**
+  String homeTrustDeliveryMinutes(String duration);
 
   /// Home trust strip when the ETA is not known.
   ///
   /// In en, this message translates to:
-  /// **'Quick delivery'**
+  /// **'Home delivery'**
   String get homeTrustDelivery;
 
   /// Home trust strip.
