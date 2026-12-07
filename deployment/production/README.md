@@ -259,6 +259,18 @@ Staff-created orders and store sales (manual orders), owner profit and loss with
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:02501f3 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 02501f3 > DEPLOYED_SHA` (the migrations only add a table, nullable/defaulted columns and permissions, so the old code runs on the new schema; no DB restore needed. To undo the schema too, restore `backups/pre-046e523.dump` with `pg_restore --clean`, which also drops anything saved after it).
 
+### 2026-12-07 update 12: code `66127c9` (owner approved: "make it live")
+
+24-hour promised delivery time, editable by staff (`AppConfig.delivery_promise_minutes`); purchase price and supplier bill no. at stock inward. **Migrations (all backward-compatible):** `catalog.0009_inward_cost_source` (choices only), `cms.0008_delivery_promise` (new column, default 1440), `inventory.0005_stockmovement_bill_no` (new column with `db_default ''`, plus a help-text-only alter of `unit_cost`). No env change, no nginx or compose change. Staging (`jqc`) was updated and checked first (docs/deployment.md §14). Other sites checked before/after (27 names from the current `nginx -T`: `/srv/jqc/logs/server_names-66127c9.txt`; `/srv/jqc/logs/sites-{before,after}-66127c9.txt`): identical status codes, `nginx -T` md5 unchanged (`3619c5c4…`), nginx untouched.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:66127c9` built from pushed `main` (`git -c core.autocrlf=false archive`; source `src/66127c9/`, log `logs/build-66127c9.log`; static manifest present). Pre-deploy dump `backups/pre-66127c9.dump` (+ `.sha256`, 600, checked with `pg_restore -l`: 106 table-data entries). `migrate --plan`: only the three migrations above. `release` (`logs/release-66127c9.log`): `check --deploy` no issues, all three OK. Static copied additively. beat stopped, then web/worker/worker-slow/beat up on the new image (one beat). `compose/DEPLOYED_SHA` = `66127c9`. |
+| Verify | All 7 `jqcprod` containers up, web healthy; `https://quick.jivo.in/health/ready` 200 (`database`/`redis` ok); `/admin/login/` 200; `/ops/` 302 to the login page (200); `GET /api/v1/config/app/` 200; `GET /api/v1/serviceability/` at store JIVOMP01 returns `delivery_promise_text` "Delivery in 24 hours" (1440 min); Celery ping 2 nodes OK; no errors in the app logs. Old images kept. |
+| Staff | User 16 `sunnyji@gmail.com` (owner request: may create orders from the panel). Before: group `Store Staff`, store access `JIVOMP01`, user-level perms as in the 2026-12-04 entry, no `orders.create_staff_order`. In the web shell: added the single user-level permission `orders.create_staff_order` (groups unchanged, no new store access). After: `can_create_staff_orders` True, stores `JIVOMP01` only; checked in a rolled-back transaction: `/ops/orders/new/` and `/ops/` 200. |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:046e523 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 046e523 > DEPLOYED_SHA` (the new columns have DB defaults, so the old code runs on the new schema; no DB restore needed. To undo the schema too, restore `backups/pre-66127c9.dump` with `pg_restore --clean`, which also drops anything saved after it). **Undo the staff grant:** in the web shell, `User.objects.get(pk=16).user_permissions.remove(Permission.objects.get(content_type__app_label="orders", codename="create_staff_order"))`.
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -267,14 +279,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:046e523 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:66127c9 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9
 sudo rm -rf /srv/jqc-prod
 ```
 
