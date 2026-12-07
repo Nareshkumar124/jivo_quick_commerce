@@ -70,12 +70,15 @@ RiderPushChannelTexts defaultPushChannelTexts([
 }
 
 Future<void> _initializeFirebase() async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-    // Android only in v1 (D-07).
-    throw UnsupportedError('Push is Android only.');
+  if (kIsWeb ||
+      (defaultTargetPlatform != TargetPlatform.android &&
+          defaultTargetPlatform != TargetPlatform.iOS)) {
+    throw UnsupportedError('Push needs Android or iOS.');
   }
-  // Options come from the google-services resources. Missing config
-  // throws, which means "push off".
+  // Options come from the platform config: Android's google-services
+  // resources, iOS's GoogleService-Info.plist (copied into the app only when
+  // present, ios/README-ios.md). Missing config throws, which means "push
+  // off".
   await Firebase.initializeApp().timeout(const Duration(seconds: 10));
 }
 

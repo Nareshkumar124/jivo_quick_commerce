@@ -15,14 +15,23 @@ Outputs (all committed, so the build never needs the inputs):
       white wordmark for the pre-Android-12 launch_background (160 dp wide).
   assets/brand/jivo_wordmark.png
       the official dark-green wordmark, trimmed, for in-app use.
+  ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png
+      iOS app icon: full-bleed brand green (iOS rounds the corners, no
+      alpha allowed) with the same face and "RIDER" pill as Android.
+  ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage*.png
+      white wordmark for the iOS launch screen (160 pt wide, on brand green
+      set in LaunchScreen.storyboard).
 
 Needs Pillow, not a project dependency. From rider_app/:
 
-    uv run --with pillow python tool/gen_brand_assets.py [SOURCE_DIR]
+    uv run --with pillow python tool/gen_brand_assets.py [SOURCE_DIR] [--ios-only]
+
+--ios-only writes only the iOS images (leaves Android and assets/ alone).
 """
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -30,6 +39,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 APP = Path(__file__).resolve().parent.parent
 RES = APP / "android/app/src/main/res"
+IOS = APP / "ios/Runner/Assets.xcassets"
 DEFAULT_SRC = APP.parent / "design/incoming/brand-2026-11-23"
 
 # Sampled from fb-logo.jpg; also values/ic_launcher_colors.xml and
@@ -102,9 +112,38 @@ def legacy_icon(fg_big: Image.Image, px: int) -> Image.Image:
     return disc.resize((px, px), Image.LANCZOS)
 
 
+def ios_icon(fg_big: Image.Image, px: int) -> Image.Image:
+    """Square, opaque iOS icon: the adaptive icon's middle 72 units on green."""
+    n = fg_big.width
+    crop = fg_big.crop((round(n * 18 / 108), round(n * 18 / 108), round(n * 90 / 108), round(n * 90 / 108)))
+    tile = Image.new("RGBA", crop.size, GREEN + (255,))
+    tile.alpha_composite(crop)
+    return tile.resize((px, px), Image.LANCZOS).convert("RGB")
+
+
+def write_ios(mark: Image.Image) -> None:
+    big_fg = foreground(mark, 1024 * 108 // 72 + 1)
+    icons = IOS / "AppIcon.appiconset"
+    contents = json.loads((icons / "Contents.json").read_text())
+    for image in contents["images"]:
+        pt = float(image["size"].split("x")[0])
+        px = round(pt * int(image["scale"][0]))
+        ios_icon(big_fg, px).save(icons / image["filename"], optimize=True)
+    launch = IOS / "LaunchImage.imageset"
+    for suffix, k in (("", 1), ("@2x", 2), ("@3x", 3)):
+        sw = 160 * k
+        sh = round(sw * mark.height / mark.width)
+        white(mark).resize((sw, sh), Image.LANCZOS).save(launch / f"LaunchImage{suffix}.png", optimize=True)
+
+
 def main() -> None:
-    src = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SRC
+    args = [a for a in sys.argv[1:] if a != "--ios-only"]
+    src = Path(args[0]) if args else DEFAULT_SRC
     mark = trimmed_wordmark(src)
+    write_ios(mark)
+    if "--ios-only" in sys.argv[1:]:
+        print("iOS brand assets written")
+        return
     big_fg = foreground(mark, 432 * 2)
     for name, scale in DENSITIES.items():
         fg_dir = RES / f"drawable-{name}"

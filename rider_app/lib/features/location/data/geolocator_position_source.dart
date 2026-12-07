@@ -53,12 +53,26 @@ class GeolocatorPositionSource implements PositionSource {
     TrackingIntervals intervals, {
     required bool locationManager,
   }) {
-    final settings = AndroidSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 0,
-      intervalDuration: intervals.sample,
-      forceLocationManager: locationManager,
-    );
+    final LocationSettings settings =
+        defaultTargetPlatform == TargetPlatform.iOS
+        // iOS: keep updating in the background while online (Info.plist
+        // UIBackgroundModes "location"), with the blue status-bar pill so
+        // the rider can see tracking is on. Only runs while the tracking
+        // service runs, i.e. only while online.
+        ? AppleSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 0,
+            activityType: ActivityType.otherNavigation,
+            pauseLocationUpdatesAutomatically: false,
+            allowBackgroundLocationUpdates: true,
+            showBackgroundLocationIndicator: true,
+          )
+        : AndroidSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 0,
+            intervalDuration: intervals.sample,
+            forceLocationManager: locationManager,
+          );
     return Geolocator.getPositionStream(locationSettings: settings).map(
       (p) => LocationPoint(
         lat: p.latitude,

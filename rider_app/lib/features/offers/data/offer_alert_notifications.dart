@@ -58,6 +58,13 @@ class OfferAlertNotifications {
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings(_smallIcon),
+        // The permissions gate asks for notifications (04 §2.1), never this
+        // plugin at start-up.
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
       ),
       onDidReceiveNotificationResponse: (response) {
         final payload = response.payload;
@@ -119,6 +126,7 @@ class OfferAlertNotifications {
         // FLAG_INSISTENT: repeat sound and vibration until the rider acts.
         additionalFlags: Int32List.fromList(const [4]),
       ),
+      iOS: _darwinOffer,
     ),
   );
 
@@ -149,6 +157,7 @@ class OfferAlertNotifications {
         timeoutAfter: timeout.inMilliseconds.clamp(1000, 60000),
         additionalFlags: Int32List.fromList(const [4]),
       ),
+      iOS: _darwinOffer,
     ),
   );
 
@@ -170,4 +179,13 @@ class OfferAlertNotifications {
   }
 
   static final _vibration = Int64List.fromList(const [0, 800, 400, 800]);
+
+  /// iOS: banner and sound also while the app is in front. Time-sensitive
+  /// would need an extra entitlement, so the default level is used.
+  static const _darwinOffer = DarwinNotificationDetails(
+    presentAlert: true,
+    presentBanner: true,
+    presentList: true,
+    presentSound: true,
+  );
 }
