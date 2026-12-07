@@ -203,14 +203,26 @@ class StockMovement(models.Model):
         related_name="stock_movements",
         help_text="The order behind a SALE or RETURN (Phase 3+).",
     )
-    # ADR 0005 (08 §10): the variant's cost (excl. GST) when a DAMAGE or AUDIT_ADJUSTMENT row was
-    # written (stock losses). Null otherwise. Owners only.
+    # ADR 0005 (08 §10): on DAMAGE and AUDIT_ADJUSTMENT rows (stock losses), the variant's cost
+    # (excl. GST) when the row was written. On INWARD rows (ADR 0005 §8, purchase price), the
+    # purchase price per unit (excl. GST) typed at inward, when given; it also became the
+    # variant's cost from that moment (`VariantCost` source INWARD). Null otherwise.
     unit_cost = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         null=True,
         blank=True,
-        help_text="Cost of one unit (excl. GST) then (damage and audit rows).",
+        help_text=(
+            "Cost of one unit (excl. GST): the purchase price on inward rows, the cost then on "
+            "damage and audit rows."
+        ),
+    )
+    bill_no = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_default="",  # old code still running during a deploy inserts without this column
+        help_text="Supplier bill number of an INWARD row (optional).",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

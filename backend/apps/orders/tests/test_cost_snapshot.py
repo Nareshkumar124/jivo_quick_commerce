@@ -187,3 +187,29 @@ def test_damaged_returns_look_costs_up_once(shop):
         (shop.canola_1l.pk, D("180.00")),
         (shop.chia.pk, D("60.00")),
     }
+
+
+class TestInwardPurchasePrice:
+    def test_order_after_inward_uses_the_purchase_price(self, checkout, shop):
+        """P8-TC-PL-27 (ADR 0005 §8): a priced inward becomes the size's cost from that moment,
+        so an order placed after it snapshots the purchase price (and the P&L's history lookup
+        gives the same); an order placed before keeps its old cost."""
+        from apps.catalog.costs import CostBook
+
+        cost(shop.canola_1l, "180.00")
+        checkout.fill((shop.canola_1l, 1))
+        before = Order.objects.get(pk=checkout.place("COD")["order"]["id"])
+        inventory.adjust_stock(
+            store=shop.store_model,
+            variant=shop.canola_1l,
+            delta=24,
+            movement_type=MovementType.INWARD,
+            reason="GRN 5",
+            unit_cost="172.40",
+            bill_no="B-5",
+        )
+        checkout.fill((shop.canola_1l, 1))
+        after = Order.objects.get(pk=checkout.place("COD")["order"]["id"])
+        assert before.items.get().unit_cost == D("180.00")
+        assert after.items.get().unit_cost == D("172.40")
+        assert CostBook([shop.canola_1l.pk]).at(shop.canola_1l.pk, after.placed_at) == D("172.40")

@@ -462,6 +462,13 @@ MODULES: tuple[NavSection, ...] = (
                 ("catalog.view_variantcost",),
                 surface=OPS,
             ),
+            NavItem(
+                "Purchase history",
+                "receipt_long",
+                "ops:purchases",
+                ("catalog.view_variantcost",),
+                surface=OPS,
+            ),
         ),
     ),
     NavSection(

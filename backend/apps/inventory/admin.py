@@ -16,17 +16,15 @@ Rules (docs/admin-panel-architecture.md §5):
 - `StockMovement` (the ledger) is read-only for everyone, superusers included.
 """
 
-import csv
-import io
-import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from decimal import Decimal
 
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import F
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -42,19 +40,24 @@ from unfold.widgets import (
     UnfoldAdminTextInputWidget,
 )
 
+from apps.catalog.costs import last_purchase_prices
 from apps.catalog.models import ProductVariant
 from apps.inventory.models import MovementType, StockMovement, StoreInventory
 from apps.inventory.services import (
+    INWARD_COLUMNS,
+    MAX_BILL_NO,
     MAX_REASON,
     InwardRow,
     adjust_stock,
     apply_inward_batch,
     can_adjust_stock,
+    inward_rows_to_csv,
     set_availability,
     set_counted_stock,
     set_price_override,
     update_inventory_settings,
 )
+from apps.inventory.services import parse_inward_csv as parse_inward_rows
 from apps.ops_console.admin_support import (
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_ROWS,
@@ -95,7 +98,12 @@ ALWAYS_READ_ONLY = (
 )
 
 # Bulk inward CSV (docs/admin-panel-architecture.md §10). Same limits as every admin import.
-INWARD_HEADER = ["sku", "quantity"]
+# Columns: sku,quantity plus the optional unit_cost (purchase price per unit, without GST) and
+# bill_no (ADR 0005 §8); the parser is the service's `parse_inward_csv`.
+INWARD_HEADER = list(INWARD_COLUMNS)
+INWARD_TEMPLATE_NAME = "stock-inward-template.csv"
+PRICE_LABEL = "Purchase price per unit (₹, without GST)"
+BILL_LABEL = "Supplier bill no."
 MAX_INWARD_ROWS = MAX_UPLOAD_ROWS
 MAX_INWARD_BYTES = MAX_UPLOAD_BYTES
 
@@ -402,7 +410,11 @@ class StoreInventoryAdmin(StoreScopedAdminMixin, ReadOnlyHistoryAdmin, ModelAdmi
         )
         if not can_adjust_stock(request.user, inventory.store):
             raise PermissionDenied
-        form = StockAdjustmentForm(request.POST or None)
+        last_price = last_purchase_prices([inventory.variant_id]).get(inventory.variant_id)
+        form = StockAdjustmentForm(
+            request.POST or None,
+            initial={"unit_cost": "" if last_price is None else f"{last_price:.2f}"},
+        )
         if request.method == "POST" and form.is_valid():
             try:
                 movement = form.apply(inventory, request.user)
@@ -418,6 +430,9 @@ class StoreInventoryAdmin(StoreScopedAdminMixin, ReadOnlyHistoryAdmin, ModelAdmi
                         f"{movement.on_hand_after} now on hand.",
                         messages.SUCCESS,
                     )
+                    warning = getattr(movement, "cost_warning", "")
+                    if warning:
+                        self.message_user(request, f"Saved, but check: {warning}", messages.WARNING)
                 return HttpResponseRedirect(
                     reverse("admin:inventory_storeinventory_change", args=[inventory.pk])
                 )
@@ -441,6 +456,13 @@ class StoreInventoryAdmin(StoreScopedAdminMixin, ReadOnlyHistoryAdmin, ModelAdmi
 
     @action(description="Stock inward (CSV)", url_path="inward", permissions=["adjust_stock"])
     def inward(self, request):
+        """Step 1 (upload or paste): parse, pre-fill each line's purchase price (the file's,
+        else the size's last purchase price), dry-run the service and show an editable preview.
+        Step 2 (`confirm=yes`): the payload rows, with the per-line prices as edited
+        (`unit_cost_<line>`), go through `apply_inward_batch` for real. `?template=csv`: the
+        empty CSV with every column."""
+        if request.method == "GET" and request.GET.get("template") == "csv":
+            return inward_template()
         stores = adjustable_stores(request.user)
         confirming = request.method == "POST" and request.POST.get("confirm") == "yes"
         form = InwardForm(
@@ -448,31 +470,49 @@ class StoreInventoryAdmin(StoreScopedAdminMixin, ReadOnlyHistoryAdmin, ModelAdmi
         )
         preview = None
         if request.method == "POST" and form.is_valid():
-            store, rows, reason = form.cleaned_data["store"], form.rows, form.cleaned_data["reason"]
+            data = form.cleaned_data
+            store, reason, bill_no = data["store"], data["reason"], data.get("bill_no", "")
             if not can_adjust_stock(request.user, store):
                 raise PermissionDenied
+            rows = form.rows
+            if confirming:
+                rows = with_posted_prices(rows, request.POST)
+                prefill = {}
+            else:
+                prefill = last_purchase_prices(v.pk for v in resolve_variants(rows).values())
             run = apply_inward_batch if confirming else _dry_inward
             try:
-                movements = run(store=store, rows=rows, reason=reason, actor=request.user)
+                movements = run(
+                    store=store,
+                    rows=rows,
+                    reason=reason,
+                    actor=request.user,
+                    unit_costs=prefill,
+                    bill_no=bill_no,
+                )
             except ValidationError as error:
                 add_service_errors(form, error, InwardForm.SERVICE_FIELDS)
             else:
                 if confirming:
                     units = sum(movement.delta for movement in movements)
+                    priced = sum(1 for movement in movements if movement.unit_cost is not None)
                     self.message_user(
                         request,
                         f"Received {units} unit(s) across {len(movements)} line(s) at "
-                        f"{store.code}.",
+                        f"{store.code}; {priced} line(s) with a purchase price.",
                         messages.SUCCESS,
                     )
+                    for warning in cost_warnings(movements):
+                        self.message_user(request, f"Saved, but check: {warning}", messages.WARNING)
                     changelist = reverse("admin:inventory_storeinventory_changelist")
                     return HttpResponseRedirect(f"{changelist}?store={store.pk}")
-                preview = inward_preview(movements)
+                preview = inward_preview(rows, movements)
                 form = InwardForm(
                     initial={
                         "store": store.pk,
                         "reason": reason,
-                        "payload": rows_to_csv(rows),
+                        "bill_no": bill_no,
+                        "payload": inward_rows_to_csv(rows),
                     },
                     stores=stores,
                     confirming=True,
@@ -485,6 +525,8 @@ class StoreInventoryAdmin(StoreScopedAdminMixin, ReadOnlyHistoryAdmin, ModelAdmi
             "preview": preview,
             "header": ",".join(INWARD_HEADER),
             "max_rows": MAX_INWARD_ROWS,
+            "price_label": PRICE_LABEL,
+            "max_bill_no": MAX_BILL_NO,
         }
         request.current_app = self.admin_site.name
         return TemplateResponse(request, "admin/inventory/storeinventory/inward.html", context)
@@ -516,6 +558,23 @@ class StockAdjustmentForm(forms.Form):
         widget=UnfoldAdminTextInputWidget,
         help_text="Required, e.g. the GRN / invoice number, or what was damaged and why.",
     )
+    # ADR 0005 §8: inward only (ignored for damage and audit counts). Pre-filled with the size's
+    # last purchase price; the service validates it and makes it the size's cost from now.
+    unit_cost = forms.CharField(
+        label=PRICE_LABEL,
+        required=False,
+        max_length=16,
+        widget=UnfoldAdminTextInputWidget(attrs={"inputmode": "decimal", "autocomplete": "off"}),
+        help_text="Inward only. Pre-filled with the last purchase price; change it if the bill "
+        "says otherwise, or clear it if you do not know it.",
+    )
+    bill_no = forms.CharField(
+        label=BILL_LABEL,
+        required=False,
+        max_length=MAX_BILL_NO,
+        widget=UnfoldAdminTextInputWidget,
+        help_text="Inward only, optional.",
+    )
 
     def apply(self, inventory: StoreInventory, actor) -> StockMovement | None:
         kind = self.cleaned_data["kind"]
@@ -529,13 +588,22 @@ class StockAdjustmentForm(forms.Form):
                 reason=reason,
                 actor=actor,
             )
-        movement_type = MovementType.INWARD if kind == self.INWARD else MovementType.DAMAGE
-        delta = quantity if kind == self.INWARD else -quantity
+        if kind == self.INWARD:
+            return adjust_stock(
+                store=inventory.store,
+                variant=inventory.variant,
+                delta=quantity,
+                movement_type=MovementType.INWARD,
+                reason=reason,
+                actor=actor,
+                unit_cost=self.cleaned_data.get("unit_cost") or None,
+                bill_no=self.cleaned_data.get("bill_no", ""),
+            )
         return adjust_stock(
             store=inventory.store,
             variant=inventory.variant,
-            delta=delta,
-            movement_type=movement_type,
+            delta=-quantity,
+            movement_type=MovementType.DAMAGE,
             reason=reason,
             actor=actor,
         )
@@ -549,42 +617,51 @@ def adjustable_stores(user):
 
 
 def parse_inward_csv(text: str) -> list[InwardRow]:
-    """`sku,quantity` lines (docs/admin-panel-architecture.md §10). The header row is optional;
-    line N in messages is the Nth data line, as the service counts."""
-    reader = csv.reader(io.StringIO(text.strip("\r\n")))
-    lines = list(reader)
-    if lines and [cell.strip().lower() for cell in lines[0]] == INWARD_HEADER:
-        lines = lines[1:]
-    if not lines:
-        raise ValidationError("The file has no rows.")
-    if len(lines) > MAX_INWARD_ROWS:
-        raise ValidationError(
-            f"At most {MAX_INWARD_ROWS} rows per file; split it into several files."
-        )
-    rows, errors = [], []
-    for number, cells in enumerate(lines, start=1):
-        if len(cells) != len(INWARD_HEADER):
-            errors.append(f"line {number}: expected 2 values (sku,quantity), found {len(cells)}.")
-            continue
-        sku, quantity = cells[0].strip(), cells[1].strip()
-        if not sku:
-            errors.append(f"line {number}: the SKU is empty.")
-        elif not re.fullmatch(r"[0-9]+", quantity):
-            errors.append(f"line {number}: the quantity must be a whole number above 0.")
-        else:
-            rows.append(InwardRow(sku=sku, quantity=int(quantity)))
-    if errors:
-        raise ValidationError(errors)
-    return rows
+    """`sku,quantity[,unit_cost[,bill_no]]` lines (docs/admin-panel-architecture.md §10; the
+    service's parser, with the admin's row limit). The header row is optional."""
+    return parse_inward_rows(text, max_rows=MAX_INWARD_ROWS)
 
 
-def rows_to_csv(rows: list[InwardRow]) -> str:
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(INWARD_HEADER)
-    for row in rows:
-        writer.writerow([row.sku, row.quantity])
-    return buffer.getvalue()
+def inward_template() -> HttpResponse:
+    response = HttpResponse(
+        ("\ufeff" + ",".join(INWARD_HEADER) + "\r\n").encode("utf-8"),
+        content_type="text/csv; charset=utf-8",
+    )
+    response["Content-Disposition"] = f'attachment; filename="{INWARD_TEMPLATE_NAME}"'
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def resolve_variants(rows: list[InwardRow]) -> dict[str, ProductVariant]:
+    """Code -> variant as the service matches it (SKU first, else SAP item code); unknown codes
+    are left out (the service reports them)."""
+    codes = {row.sku.strip() for row in rows}
+    variants = ProductVariant.objects.select_related("product")
+    found = {v.sap_item_code: v for v in variants.filter(sap_item_code__in=codes)}
+    found.update({v.sku: v for v in variants.filter(sku__in=codes)})
+    return found
+
+
+def with_posted_prices(rows: list[InwardRow], data) -> list[InwardRow]:
+    """The preview's per-line price inputs (`unit_cost_<line>`, 1-based) replace the payload's
+    price; an empty input = no price. A line without an input keeps the payload's value. The
+    service validates every price."""
+    out = []
+    for line, row in enumerate(rows, start=1):
+        key = f"unit_cost_{line}"
+        if key in data:
+            row = replace(row, unit_cost=data.get(key, "").strip()[:32] or None)
+        out.append(row)
+    return out
+
+
+def cost_warnings(movements) -> list[str]:
+    seen: list[str] = []
+    for movement in movements:
+        warning = getattr(movement, "cost_warning", "")
+        if warning and warning not in seen:
+            seen.append(warning)
+    return seen
 
 
 class InwardForm(forms.Form):
@@ -592,24 +669,34 @@ class InwardForm(forms.Form):
     (`confirm=yes`): the previewed rows travel in `payload` and the service runs for real; it
     validates everything again, so the payload needs no trust."""
 
-    SERVICE_FIELDS = {"rows": "file"}
+    SERVICE_FIELDS = {"rows": "file", "bill_no": "bill_no"}
 
     store = forms.ModelChoiceField(queryset=None, widget=UnfoldAdminSelectWidget)
     file = forms.FileField(
         required=False,
         widget=UnfoldAdminFileFieldWidget,
-        help_text="CSV, UTF-8, header sku,quantity. The SKU column also accepts SAP item codes.",
+        help_text="CSV, UTF-8, header sku,quantity and, optionally, unit_cost (purchase price per "
+        "unit, without GST) and bill_no. The SKU column also accepts SAP item codes.",
     )
     pasted = forms.CharField(
         required=False,
         label="Or paste rows",
-        widget=UnfoldAdminTextareaWidget(attrs={"rows": 4, "placeholder": "JV-OIL-1L,24"}),
-        help_text="One sku,quantity per line, for a few items.",
+        widget=UnfoldAdminTextareaWidget(
+            attrs={"rows": 4, "placeholder": "JV-OIL-1L,24\nJV-OIL-5L,6,612.50"}
+        ),
+        help_text="One sku,quantity per line (optionally ,unit_cost), for a few items.",
     )
     reason = forms.CharField(
         max_length=MAX_REASON,
         widget=UnfoldAdminTextInputWidget,
         help_text="Required, e.g. the GRN or invoice number.",
+    )
+    bill_no = forms.CharField(
+        label=BILL_LABEL,
+        required=False,
+        max_length=MAX_BILL_NO,
+        widget=UnfoldAdminTextInputWidget,
+        help_text="Optional, once for the whole inward (a bill_no column in the file wins).",
     )
     payload = forms.CharField(required=False, widget=forms.HiddenInput)
 
@@ -653,30 +740,41 @@ def _dry_inward(**kwargs):
 
 @dataclass(frozen=True)
 class PreviewRow:
+    line: int  # 1-based data line: the price input is `unit_cost_<line>`
     sku: str
     item: str
     quantity: int
     before: int
     after: int
+    unit_cost: Decimal | None  # the price the dry run used (the file's, else the last one)
+    from_file: bool
+    selling_price: Decimal
+    warning: str
 
 
-def inward_preview(movements: list[StockMovement]) -> list[PreviewRow]:
-    variants = ProductVariant.objects.select_related("product").in_bulk(
-        {movement.variant_id for movement in movements}
-    )
-    rows = []
-    for movement in movements:
-        variant = variants[movement.variant_id]
-        rows.append(
+def inward_preview(rows: list[InwardRow], movements: list[StockMovement]) -> list[PreviewRow]:
+    """One row per file line, in file order. The service returns movements in variant-id order
+    (a size's lines keep file order), so the lines are sorted the same way and paired."""
+    variants = resolve_variants(rows)
+    ordered = sorted(enumerate(rows, start=1), key=lambda item: variants[item[1].sku.strip()].pk)
+    preview = []
+    for (line, row), movement in zip(ordered, movements, strict=True):
+        variant = variants[row.sku.strip()]
+        preview.append(
             PreviewRow(
+                line=line,
                 sku=variant.sku,
                 item=f"{variant.product.name} {variant.name}",
                 quantity=movement.delta,
                 before=movement.on_hand_after - movement.delta,
                 after=movement.on_hand_after,
+                unit_cost=movement.unit_cost,
+                from_file=row.unit_cost not in (None, ""),
+                selling_price=variant.selling_price,
+                warning=getattr(movement, "cost_warning", ""),
             )
         )
-    return rows
+    return sorted(preview, key=lambda row: row.line)
 
 
 # --------------------------------------------------------------------------- ledger

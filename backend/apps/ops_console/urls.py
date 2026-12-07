@@ -65,6 +65,7 @@ urlpatterns = [
     path("profit/costs/template.csv", profit_views.cost_template, name="cost-template"),
     path("profit/costs/<int:variant_id>/", profit_views.cost_history_page, name="cost-history"),
     path("profit/costs/<int:variant_id>/set/", profit_views.cost_set, name="cost-set"),
+    path("profit/purchases/", profit_views.purchases_page, name="purchases"),
     # Reports (05 §4, P7)
     path("reports/", report_views.index, name="reports"),
     path(

@@ -305,6 +305,7 @@ class VariantPriceTier(TimeStampedModel):
 class CostSource(models.TextChoices):
     MANUAL = "MANUAL", "Typed in the admin"
     CSV = "CSV", "CSV upload"
+    INWARD = "INWARD", "Purchase price at stock inward"
 
 
 class VariantCostQuerySet(models.QuerySet):
