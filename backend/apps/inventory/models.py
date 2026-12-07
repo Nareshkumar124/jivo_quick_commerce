@@ -242,6 +242,9 @@ class StockMovement(models.Model):
             models.Index(
                 fields=["store", "variant", "-created_at"], name="stockmovement_ledger_idx"
             ),
+            # Per-store date ranges (stock-movement and P&L reports, the store-scoped admin
+            # list): the ledger index above cannot range-scan created_at across variants.
+            models.Index(fields=["store", "created_at"], name="stockmovement_store_time_idx"),
         ]
 
     def __str__(self) -> str:
