@@ -1,6 +1,6 @@
 # Jivo Quick Commerce: policy pages (v1, 2026-11-28)
 
-Status: **published text for launch** (owner instruction 2026-11-28: create the policies, take contact details from shop.jivo.in). Jivo's legal team should still review it. Company: Jivo Wellness Pvt. Ltd., GSTIN 06AAGCJ4460J1ZG, Ganaur (Sonipat, Haryana), from its GST registration certificate (owner, 2026-11-28); phone and email from shop.jivo.in (+91 8595 349 565, info@jivo.in). Still to be added when Jivo gives them: FSSAI licence number, CIN, grievance officer name. The earlier `policy-pages-draft.md` is replaced by this file.
+Status: **published text for launch** (owner instruction 2026-11-28: create the policies, take contact details from shop.jivo.in). Jivo's legal team should still review it. Company: Jivo Wellness Pvt. Ltd. (Play developer; owner 2026-12-08), with Jivo Beverages as its brand; GSTIN 06AAGCJ4460J1ZG belongs to Jivo Beverages Pvt. Ltd., Ganaur (Sonipat, Haryana), from its GST registration certificate (owner, 2026-11-28; label kept on the contact page, owner 2026-12-08); phone and email from shop.jivo.in (+91 8595 349 565, info@jivo.in). Still to be added when Jivo gives them: FSSAI licence number, CIN, grievance officer name. The earlier `policy-pages-draft.md` is replaced by this file.
 
 Slugs (CMS `Page` rows, served in the apps at `GET /api/v1/pages/<slug>/` and on the web at `/legal/<slug>/`): `terms`, `privacy`, `refund-policy`, `delivery-policy`, `contact`, `delete-account`. The text is embedded for the server in `backend/apps/cms/legal_pages.py` and loaded with `manage.py load_legal_pages --base-url https://quick.jivo.in`; change both together.
 
@@ -150,7 +150,7 @@ We deliver only with our own riders inside our delivery areas. We do not ship by
 
 The **Jivo Quick** and **Jivo Rider** apps are run by **Jivo Wellness Pvt. Ltd.**
 Khasra No. 20//9/2 & 10/1/2, Bhakarpur, Ganaur, District Sonipat, Haryana – 131101
-GSTIN: 06AAGCJ4460J1ZG
+GSTIN (Jivo Beverages Pvt. Ltd.): 06AAGCJ4460J1ZG
 
 - **Orders and support:** +91 8595 349 565
 - **Email:** info@jivo.in

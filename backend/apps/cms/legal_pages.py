@@ -194,7 +194,8 @@ outside India.</p>
 """
 
 CONTACT_HTML = f"""<p>The <strong>Jivo Quick</strong> and <strong>Jivo Rider</strong> apps are \
-run by <strong>Jivo Wellness Pvt. Ltd.</strong><br>{_ADDRESS}<br>GSTIN: 06AAGCJ4460J1ZG</p>
+run by <strong>Jivo Wellness Pvt. Ltd.</strong><br>{_ADDRESS}<br>\
+GSTIN (Jivo Beverages Pvt. Ltd.): 06AAGCJ4460J1ZG</p>
 <ul>
 <li><strong>Orders and support:</strong> {_PHONE}</li>
 <li><strong>Email:</strong> {_EMAIL}</li>
