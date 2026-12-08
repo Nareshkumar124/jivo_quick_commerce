@@ -18,11 +18,11 @@ SUPPORT_EMAIL = "info@jivo.in"
 _EMAIL = '<a href="mailto:info@jivo.in">info@jivo.in</a>'
 _PHONE = '<a href="tel:+918595349565">+91 8595 349 565</a>'
 _ADDRESS = "Khasra No. 20//9/2 &amp; 10/1/2, Bhakarpur, Ganaur, District Sonipat, Haryana – 131101"
-_UPDATED = "<p><strong>Last updated: 28 November 2026</strong></p>"
+_UPDATED = "<p><strong>Last updated: 8 December 2026</strong></p>"
 
 TERMS_HTML = f"""{_UPDATED}
 <p>These terms apply to the Jivo Quick Commerce customer app and website ("the app"), run by \
-<strong>Jivo Beverages Pvt. Ltd.</strong>, {_ADDRESS} ("Jivo", "we", "us"). By creating an \
+<strong>Jivo Wellness Pvt. Ltd.</strong>, {_ADDRESS} ("Jivo", "we", "us"). By creating an \
 account or placing an order you agree to these terms, our Privacy policy, our Refund and \
 cancellation policy and our Delivery policy.</p>
 <h2>1. Who can use the app</h2>
@@ -80,9 +80,15 @@ to solve the problem.</p>
 """
 
 PRIVACY_HTML = f"""{_UPDATED}
-<p>Jivo Beverages Pvt. Ltd. ("Jivo", "we") runs the Jivo Quick Commerce apps. This policy explains \
-what personal data we collect, why, and your rights under the Digital Personal Data Protection \
-Act, 2023.</p>
+<p>This privacy policy covers two apps published on Google Play and the App Store by \
+<strong>Jivo Wellness Pvt. Ltd.</strong> ("Jivo", "we"), {_ADDRESS}:</p>
+<ul>
+<li><strong>Jivo Quick</strong>, the customer shopping app (package in.jivo.quick), and the \
+website quick.jivo.in;</li>
+<li><strong>Jivo Rider</strong>, the app for our delivery partners (package in.jivo.rider).</li>
+</ul>
+<p>Jivo Beverages is a brand of Jivo Wellness Pvt. Ltd. This policy explains what personal data \
+we collect, why, and your rights under the Digital Personal Data Protection Act, 2023.</p>
 <h2>What we collect</h2>
 <ul>
 <li><strong>Account:</strong> your phone number and/or email address, name (if you give it).</li>
@@ -126,7 +132,7 @@ is stored encrypted, and staff access is limited by role.</p>
 <h2>Children</h2>
 <p>The app is not meant for anyone under 18. We do not knowingly collect children's data.</p>
 <h2>Contact and grievance</h2>
-<p>Grievance contact, Jivo Beverages Pvt. Ltd., {_ADDRESS}. Email: {_EMAIL}. Phone: {_PHONE}.</p>
+<p>Grievance contact, Jivo Wellness Pvt. Ltd., {_ADDRESS}. Email: {_EMAIL}. Phone: {_PHONE}.</p>
 """
 
 REFUND_HTML = f"""{_UPDATED}
@@ -187,8 +193,8 @@ the order to the store.</li>
 outside India.</p>
 """
 
-CONTACT_HTML = f"""<p><strong>Jivo Quick Commerce</strong> is run by \
-<strong>Jivo Beverages Pvt. Ltd.</strong><br>{_ADDRESS}<br>GSTIN: 06AAGCJ4460J1ZG</p>
+CONTACT_HTML = f"""<p>The <strong>Jivo Quick</strong> and <strong>Jivo Rider</strong> apps are \
+run by <strong>Jivo Wellness Pvt. Ltd.</strong><br>{_ADDRESS}<br>GSTIN: 06AAGCJ4460J1ZG</p>
 <ul>
 <li><strong>Orders and support:</strong> {_PHONE}</li>
 <li><strong>Email:</strong> {_EMAIL}</li>
@@ -196,13 +202,13 @@ CONTACT_HTML = f"""<p><strong>Jivo Quick Commerce</strong> is run by \
 order.</li>
 </ul>
 <p><strong>Grievance contact</strong> (Consumer Protection (E-Commerce) Rules, 2020 and DPDP Act, \
-2023): Grievance Officer, Jivo Beverages Pvt. Ltd., at the address above, {_EMAIL}, {_PHONE}. We \
+2023): Grievance Officer, Jivo Wellness Pvt. Ltd., at the address above, {_EMAIL}, {_PHONE}. We \
 acknowledge complaints within 48 hours and aim to resolve them within one month.</p>
 """
 
 DELETE_ACCOUNT_HTML = f"""{_UPDATED}
-<p>This page explains how to delete your account in the <strong>Jivo Quick Commerce</strong> \
-customer app or the <strong>Jivo Rider</strong> app, run by Jivo Beverages Pvt. Ltd.</p>
+<p>This page explains how to delete your account in the <strong>Jivo Quick</strong> \
+customer app or the <strong>Jivo Rider</strong> app, run by Jivo Wellness Pvt. Ltd.</p>
 <h2>Delete in the app</h2>
 <ol>
 <li>Open the app and log in.</li>
