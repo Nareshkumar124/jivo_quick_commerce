@@ -282,6 +282,29 @@ COD max order value has no upper limit any more (`backend/apps/stores/models.py`
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:66127c9 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 66127c9 > DEPLOYED_SHA` (no schema change; no DB restore needed. A COD max above 50,000 saved meanwhile stays in the DB; the old code only blocks editing it above 50,000 again).
 
+### 2026-12-08 update 14: code `f720260` (owner approved: "update both servers")
+
+Speed, error logging and login-limit fixes (OTP cooldown + hourly/IP limits, verify lockout, write throttles, rider location 30/min; `amount_captured` so refunds count every capture) plus the legal text fix for the Play rejection of the rider app (policies now name **Jivo Quick** and **Jivo Rider**, developer **Jivo Wellness Pvt. Ltd.**, Jivo Beverages as its brand). **Migrations:** `inventory.0006_stockmovement_store_time_idx`, `orders.0009_amount_captured`, `orders.0010_refund_within_captured` (pre-check: 0 orders breaking the new refund rule). Staging first, then production. No env, nginx or compose change.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:f720260` from pushed `main` (`git -c core.autocrlf=false archive`). Pre-deploy dump `backups/pre-f720260.dump` (+ `.sha256`, 600, 106 table-data entries). `release` (`logs/release-f720260.log`): no issues, the 3 migrations applied. Static copied additively. beat stopped, then web/worker/worker-slow/beat up (one beat). `DEPLOYED_SHA` = `f720260`. |
+| Legal | The six pages had no admin edits (`updated_at == created_at`); old bodies saved in `logs/legal-f720260/`. `load_legal_pages --base-url https://quick.jivo.in` (dry run, then real): 6 page bodies changed, config already the same. |
+| Verify | `/health/ready` 200 (database/redis ok, from outside); `/admin/login/` 200; `/ops/` 302; `/api/v1/config/app/` 200; `/legal/privacy/` shows the new names; Celery ping 2 nodes; no log errors. |
+| Other sites | 27 names identical before/after (`/srv/jqc/logs/sites-{before,after}-f720260.txt`). `nginx -T` md5 is now `b2f03d56…` (someone else edited `frontend_exim` on 2026-12-08 06:12 IST, before this run); unchanged by us. exim.jivo.in 503, eximbe.jivo.in 502, www.ecom.jivo.in 502 were already so before the run (not ours). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:318f6f9 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 318f6f9 > DEPLOYED_SHA` (old code does not maintain `amount_captured`; schema rollback only by restoring `pre-f720260.dump`; legal text from `logs/legal-f720260/*-before.html`).
+
+### 2026-12-08 update 15: code `6cb86ff` (owner approved: "update both servers")
+
+Legal text only: the contact page labels the GSTIN as "GSTIN (Jivo Beverages Pvt. Ltd.): 06AAGCJ4460J1ZG" (owner: the GSTIN belongs to Jivo Beverages). **No migrations.** Staging first, then production. Dump `backups/pre-6cb86ff.dump` (+ `.sha256`, 600, 106 entries); `release` OK; `load_legal_pages` changed only the contact page (old body in `logs/legal-f720260/contact-before-6cb86ff.html`). Verified `/health/ready`, `/admin/login/`, `/ops/`, `/api/v1/config/app/`, `/legal/contact/` from outside; Celery 2 nodes; other sites identical, `nginx -T` md5 `b2f03d56…` unchanged.
+
+**Rollback:** as update 14 with `jqcprod-backend:f720260` (the contact text stays in the DB; rerun `load_legal_pages` from the old image to undo it).
+
+### 2026-12-08 Play reviewer rider (owner request)
+
+For the Play review of Jivo Rider: user 22 (`review.rider@jivo.in`, fixed code from `STORE_REVIEW_LOGINS`) registered and approved through the rider and KYC services as Rider id 1 "Play Reviewer": BICYCLE, home store `JIVOMP01`, `cash_limit` 0.00, dummy documents ("REVIEW - DUMMY DOCUMENT") and dummy bank details, left OFFLINE. There is no flag to exclude it from dispatch: it can only go online within 2 km of the store, and staff must not assign orders to it by hand. Undo: `kyc.suspend_rider(1, by=<superuser>, reason="Play review finished")`.
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -290,14 +313,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:318f6f9 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:6cb86ff docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9 jqcprod-backend:f720260 jqcprod-backend:6cb86ff
 sudo rm -rf /srv/jqc-prod
 ```
 
