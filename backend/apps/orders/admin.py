@@ -67,10 +67,23 @@ from apps.ops_console.admin_support import ImportExportPermissionsMixin
 from apps.ops_console.dates import ist_when
 from apps.ops_console.forms import EtaForm, ManualRefundForm, eta_input_value
 from apps.ops_console.money import inr
+from apps.ops_console.new_order import complete_message
 from apps.ops_console.params import parse_ascii_id
-from apps.ops_console.pii import address_lines, can_view_full_phone, customer_label, person_label
+from apps.ops_console.pii import (
+    address_lines,
+    can_view_full_phone,
+    customer_label,
+    mask_phone,
+    person_label,
+)
 from apps.ops_console.scoping import ScopedStoreFilter, StoreScopedAdminMixin
-from apps.orders.choices import ActorType, Fulfilment, OrderStatus, StorePaymentMode
+from apps.orders.choices import (
+    ActorType,
+    Fulfilment,
+    OrderStatus,
+    PaymentStatus,
+    StorePaymentMode,
+)
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
 from apps.orders.presenters import free_items_value
 from apps.payments.models import Payment, Refund
@@ -100,6 +113,10 @@ ETA_SHIFTS = {
     "60": timedelta(hours=1),
     "1440": timedelta(days=1),
 }
+
+# The "Complete order" choice for a pay-later order handed over without money.
+NOT_PAID_YET = ""
+
 
 FULL_SEARCH = ("user__phone", "address_snapshot__receiver_phone")
 BASIC_SEARCH = ("order_number", "coupon_code")
@@ -303,6 +320,7 @@ class OrderItemInline(ReadOnlyInline):
         "gst_rate",
         "mrp_inr",
         "price_inr",
+        "custom_price_note",
         "quantity",
         "quantity_unavailable",
         "line_total_inr",
@@ -328,6 +346,13 @@ class OrderItemInline(ReadOnlyInline):
     @display(description="Line total")
     def line_total_inr(self, obj) -> str:
         return inr(obj.line_total)
+
+    @display(description="Custom price")
+    def custom_price_note(self, obj) -> str:
+        """08 §2.2: a staff-set unit price, with the normal price it replaced."""
+        if not getattr(obj, "price_overridden", False):
+            return "-"
+        return f"Custom price (normal {inr(obj.default_price)})"
 
 
 class PaymentInline(ReadOnlyInline):
@@ -466,7 +491,7 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
     list_per_page = 50
     show_full_result_count = False
     inlines = [OrderItemInline, PaymentInline, RefundInline, StatusHistoryInline]
-    actions_detail = ["change_delivery_time", "complete_order", "issue_refund"]
+    actions_detail = ["change_delivery_time", "complete_order", "mark_paid", "issue_refund"]
     resource_classes = [OrderResource]
     export_form_class = ExportForm
     fieldsets = (
@@ -492,7 +517,19 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
         ),
         (
             "Payment",
-            {"fields": ("payment_method", "payment_badge", "store_payment", "coupon_used")},
+            {
+                "fields": (
+                    "payment_method",
+                    "payment_badge",
+                    "pay_later_note",
+                    "store_payment",
+                    "coupon_used",
+                )
+            },
+        ),
+        (
+            "Vehicle (optional, staff orders)",
+            {"fields": ("vehicle_number", "driver_name", "driver_phone_display")},
         ),
         ("Bill (as charged at placement)", {"fields": ("bill",)}),
         (
@@ -673,27 +710,29 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
         order = get_object_or_404(self.get_queryset(request), pk=unquote(object_id))
         back = reverse("admin:orders_order_change", args=[order.pk])
         error = ""
-        modes = StorePaymentMode.choices
+        modes = list(StorePaymentMode.choices)
+        allowed_modes = set(StorePaymentMode.values)
         chosen = order.store_payment_mode or StorePaymentMode.CASH
+        if order.pay_later:
+            # 08 §2.2 pay later: hand over without money (stays "Payment pending").
+            modes.append((NOT_PAID_YET, "Not paid yet (pay later)"))
+            allowed_modes.add(NOT_PAID_YET)
+            chosen = order.store_payment_mode or NOT_PAID_YET
         if request.method == "POST":
             chosen = request.POST.get("payment_mode", "")
-            if chosen not in StorePaymentMode.values:
+            if chosen not in allowed_modes:
                 error = "Choose how the customer paid: cash or UPI at the store."
             else:
                 from apps.core.net import client_ip
 
                 try:
-                    order_actions.complete_self_order(
+                    done = order_actions.complete_self_order(
                         order, actor=request.user, payment_mode=chosen, ip=client_ip(request)
                     )
                 except order_actions.ActionRefused as refusal:
                     error = refusal.message
                 else:
-                    self.message_user(
-                        request,
-                        f"Order {order.order_number} completed: handed over and paid at the store.",
-                        messages.SUCCESS,
-                    )
+                    self.message_user(request, complete_message(done), messages.SUCCESS)
                     return HttpResponseRedirect(back)
         context = {
             **self.admin_site.each_context(request),
@@ -710,6 +749,87 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
         }
         request.current_app = self.admin_site.name
         return TemplateResponse(request, "admin/orders/order/complete.html", context)
+
+    # ---------------------------------------------------------------- mark paid (08 §2.2)
+
+    def has_mark_paid_permission(self, request, object_id=None) -> bool:
+        """Pay later: shown only on a DELIVERED order still "Payment pending", of the user's
+        stores, for staff who may make staff orders; the service re-checks everything."""
+        if not (
+            self.has_view_permission(request)
+            and capabilities.allowed(request.user, capabilities.NEW_ORDER)
+            and order_actions.available(order_actions.MARK_STAFF_ORDER_PAID)
+        ):
+            return False
+        if object_id is None:
+            return True
+        order_id = parse_ascii_id(str(object_id))
+        state = (
+            self.get_queryset(request)
+            .filter(pk=order_id)
+            .values_list("status", "payment_status", "pay_later")
+            .first()
+            if order_id is not None
+            else None
+        )
+        # An order outside the user's stores: the view answers 404 (IDOR rule), not 403.
+        if state is None:
+            return True
+        if request.method == "POST":
+            # A repeat (double click) on an order already paid reaches the idempotent service.
+            return state[2]
+        return state[:2] == (OrderStatus.DELIVERED, PaymentStatus.PAYMENT_PENDING)
+
+    @action(description="Mark paid", url_path="mark-paid", permissions=["mark_paid"])
+    def mark_paid(self, request, object_id):
+        """08 §2.2 pay later: record how a delivered pay-later order was paid (Cash / UPI)
+        through `orders.services.mark_staff_order_paid` (idempotent; audit `order.mark_paid`)."""
+        if not self.has_view_permission(request) or not capabilities.allowed(
+            request.user, capabilities.NEW_ORDER
+        ):
+            raise PermissionDenied
+        # Scoped first: another store's order is a 404, never fetched and then checked.
+        order = get_object_or_404(self.get_queryset(request), pk=unquote(object_id))
+        back = reverse("admin:orders_order_change", args=[order.pk])
+        error = ""
+        chosen = StorePaymentMode.CASH
+        if request.method == "POST":
+            chosen = request.POST.get("mode", "")
+            if chosen not in StorePaymentMode.values:
+                error = "Choose how the customer paid: cash or UPI."
+            else:
+                from apps.core.net import client_ip
+
+                try:
+                    order_actions.mark_staff_order_paid(
+                        order, actor=request.user, mode=chosen, ip=client_ip(request)
+                    )
+                except order_actions.ActionRefused as refusal:
+                    error = refusal.message
+                else:
+                    self.message_user(
+                        request,
+                        f"Order {order.order_number} marked paid ({inr(order.grand_total)}).",
+                        messages.SUCCESS,
+                    )
+                    return HttpResponseRedirect(back)
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.opts,
+            "title": f"Mark {order.order_number} paid",
+            "order": order,
+            "grand_total": inr(order.grand_total),
+            "modes": StorePaymentMode.choices,
+            "chosen": chosen,
+            "error": error,
+            "can_mark": order.status == OrderStatus.DELIVERED
+            and order.payment_status == PaymentStatus.PAYMENT_PENDING,
+            "back": back,
+        }
+        request.current_app = self.admin_site.name
+        return TemplateResponse(
+            request, "admin/orders/order/mark_paid.html", context, status=400 if error else 200
+        )
 
     # ---------------------------------------------------------------- refund (BUG-0010)
 
@@ -849,9 +969,25 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
 
     @display(description="Paid at the store by")
     def store_payment(self, obj) -> str:
-        if obj.fulfilment != Fulfilment.SELF:
-            return "-"
+        if not obj.store_payment_mode:
+            return "Not paid yet" if obj.pay_later and not obj.paid_later_at else "-"
         return status.badge_for(status.STORE_PAYMENT, obj.store_payment_mode).label
+
+    @display(description="Pay later")
+    def pay_later_note(self, obj) -> str:
+        """08 §2.2: a staff order handed over without money; when it was marked paid."""
+        if not obj.pay_later:
+            return "-"
+        if obj.paid_later_at:
+            return f"Yes, marked paid {ist_when(obj.paid_later_at)}"
+        return "Yes, payment pending"
+
+    @display(description="Driver mobile")
+    def driver_phone_display(self, obj) -> str:
+        """A driver's phone: masked for roles without full customer details."""
+        if not obj.driver_phone:
+            return "-"
+        return obj.driver_phone if _full(obj) else mask_phone(obj.driver_phone)
 
     @display(description="Customer")
     def customer(self, obj) -> str:

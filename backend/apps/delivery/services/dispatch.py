@@ -42,7 +42,7 @@ from apps.delivery.models import (
     Rider,
 )
 from apps.delivery.services.riders import require_rider
-from apps.orders.choices import Fulfilment, OrderStatus, PaymentMethod
+from apps.orders.choices import Fulfilment, OrderStatus
 from apps.orders.models import Order
 from apps.stores.services import haversine_km
 
@@ -177,7 +177,7 @@ def candidates(task: DeliveryTask, order: Order, now) -> list[Rider]:
         )
         .select_related("user")
     )
-    if order.payment_method == PaymentMethod.COD:
+    if order.rider_collects_cash:
         # cash_in_hand + this order's amount must stay within the limit (08 §5 step 1, DL-61 b;
         # no ops override). Riders left out only for cash get the "deposit cash" banner.
         over = F("cash_in_hand") + order.grand_total
@@ -625,10 +625,7 @@ def manual_assign(order_id: int, rider_id: int, *, by, ip: str | None = None) ->
             raise ValidationError("The rider is offline.")
         if DeliveryTask.objects.filter(rider=rider, status__in=RIDER_BUSY_STATUSES).exists():
             raise ValidationError("The rider is on another delivery.")
-        if (
-            order.payment_method == PaymentMethod.COD
-            and rider.cash_in_hand + order.grand_total > rider.cash_limit
-        ):
+        if order.rider_collects_cash and rider.cash_in_hand + order.grand_total > rider.cash_limit:
             raise ApiError(
                 ErrorCode.CASH_LIMIT_EXCEEDED,
                 details={

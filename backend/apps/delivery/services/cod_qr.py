@@ -37,7 +37,7 @@ from apps.delivery import hooks
 from apps.delivery.choices import CodQrStatus
 from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.models import CodQr, DeliveryTask
-from apps.orders.choices import OrderStatus, PaymentMethod
+from apps.orders.choices import OrderStatus
 from apps.orders.models import Order
 from apps.payments.captures import sync_amount_captured
 from apps.payments.switch import REASON, online_payments_enabled
@@ -99,7 +99,7 @@ def _state_error(message: str, task: DeliveryTask, order: Order) -> ApiError:
 
 
 def _check_task(task: DeliveryTask, order: Order) -> None:
-    if order.payment_method != PaymentMethod.COD:
+    if not order.rider_collects_cash:
         raise _state_error(MSG_PREPAID, task, order)
     if task.status != TS.AT_CUSTOMER or order.status != OrderStatus.OUT_FOR_DELIVERY:
         raise _state_error(MSG_NOT_AT_CUSTOMER, task, order)
@@ -288,7 +288,7 @@ def record_credit(
             and not expired
             and amount == qr.amount
             and amount == order.grand_total
-            and order.payment_method == PaymentMethod.COD
+            and order.rider_collects_cash
             and order.status == OrderStatus.OUT_FOR_DELIVERY
             and task.status == TS.AT_CUSTOMER
         )

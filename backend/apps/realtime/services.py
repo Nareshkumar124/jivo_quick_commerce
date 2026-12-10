@@ -19,6 +19,7 @@ from django.db import transaction
 from django.db.models import F, Sum
 from django.utils import timezone
 
+from apps.orders.choices import app_payment_status
 from apps.realtime import contract
 from apps.realtime.groups import live_board_group, order_group, rider_group, store_group
 
@@ -77,7 +78,7 @@ def order_status_data(order) -> dict:
         "order_number": order.order_number,
         "store_id": order.store_id,
         "status": order.status,
-        "payment_status": order.payment_status,
+        "payment_status": app_payment_status(order.payment_status),
         "eta_at": iso(order.eta_at),
         "updated_at": iso(order.updated_at),
     }

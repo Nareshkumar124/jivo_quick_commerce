@@ -39,6 +39,7 @@ Manual orders (08 §2.2 T2s / T15, feature "manual orders"):
         fulfilment, payment_mode=None, address_id=None, new_address=None, rider_id=None,
         expected_grand_total=None, idempotency_key=None, ip=None) -> Placement(order, created)
     orders.services.complete_self_order(by, order_id, *, payment_mode=None, ip=None) -> Order
+    orders.services.mark_staff_order_paid(by, order_id, *, mode, ip=None) -> Order  (pay later)
 
 The services check the role, scope the order to the caller's stores, lock, transition and
 audit. The panel still scopes first (another store's order is a 404 before any call). A service
@@ -77,6 +78,7 @@ RECEIVE_RETURN = "receive_return"
 STAFF_ORDER_BILL = "staff_order_bill"
 PLACE_STAFF_ORDER = "place_staff_order"
 COMPLETE_SELF_ORDER = "complete_self_order"
+MARK_STAFF_ORDER_PAID = "mark_staff_order_paid"
 SET_ETA = "set_eta"
 
 STORE_OPS = "apps.orders.store_ops"
@@ -99,6 +101,7 @@ SERVICES: dict[str, tuple[str, str]] = {
     STAFF_ORDER_BILL: (ORDER_SERVICES, "staff_order_bill"),
     PLACE_STAFF_ORDER: (ORDER_SERVICES, "place_staff_order"),
     COMPLETE_SELF_ORDER: (ORDER_SERVICES, "complete_self_order"),
+    MARK_STAFF_ORDER_PAID: (ORDER_SERVICES, "mark_staff_order_paid"),
     SET_ETA: (STORE_OPS, "set_eta"),
 }
 
@@ -323,3 +326,8 @@ def place_staff_order(store_id: int, *, actor, ip: str | None = None, **kwargs):
 def complete_self_order(order, *, actor, payment_mode: str = "", ip: str | None = None):
     """T15: a PACKED no-rider order handed over and paid at the store."""
     return _call(COMPLETE_SELF_ORDER, actor, order.pk, payment_mode=payment_mode or None, ip=ip)
+
+
+def mark_staff_order_paid(order, *, actor, mode: str, ip: str | None = None):
+    """08 §2.2 pay later: a delivered PAYMENT_PENDING order marked paid (CASH or UPI)."""
+    return _call(MARK_STAFF_ORDER_PAID, actor, order.pk, mode=mode, ip=ip)

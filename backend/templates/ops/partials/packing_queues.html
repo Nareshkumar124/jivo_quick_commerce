@@ -41,6 +41,8 @@
                                         <span data-testid="store-sale-{{ order.order_number }}">Store sale: customer pays <strong>{{ order.grand_total|inr }}</strong> at the store{% if order.store_payment_mode %} ({{ order.get_store_payment_mode_display }}){% endif %}</span>
                                     {% elif ticket.cod %}
                                         <span>Cash on delivery: rider collects <strong>{{ order.grand_total|inr }}</strong></span>
+                                    {% elif order.pay_later %}
+                                        <span data-testid="pay-later-{{ order.order_number }}">Pay later: rider collects nothing (bill <strong>{{ order.grand_total|inr }}</strong>)</span>
                                     {% else %}
                                         <span>Paid online: bill <strong>{{ order.grand_total|inr }}</strong></span>
                                     {% endif %}
@@ -130,8 +132,12 @@
                                                     <legend class="font-semibold">Customer paid by</legend>
                                                     <div class="ops-store-sale__modes">
                                                         {% for value, label in store_payment_modes %}
-                                                            <label class="flex gap-2 items-center"><input type="radio" name="payment_mode" value="{{ value }}" {% if order.store_payment_mode == value or not order.store_payment_mode and forloop.first %}checked{% endif %} data-testid="complete-mode-{{ order.order_number }}-{{ value }}"> {{ label }}</label>
+                                                            <label class="flex gap-2 items-center"><input type="radio" name="payment_mode" value="{{ value }}" {% if order.store_payment_mode == value or not order.store_payment_mode and not order.pay_later and forloop.first %}checked{% endif %} data-testid="complete-mode-{{ order.order_number }}-{{ value }}"> {{ label }}</label>
                                                         {% endfor %}
+                                                        {% if order.pay_later %}
+                                                            {# 08 §2.2 pay later: handed over without money; mark it paid later from the order page. #}
+                                                            <label class="flex gap-2 items-center"><input type="radio" name="payment_mode" value="" {% if not order.store_payment_mode %}checked{% endif %} data-testid="complete-mode-{{ order.order_number }}-later"> Not paid yet (pay later)</label>
+                                                        {% endif %}
                                                     </div>
                                                 </fieldset>
                                                 <button type="submit" id="step-{{ order.pk }}" class="ops-button ops-button--step" data-testid="complete-{{ order.order_number }}">Complete order</button>

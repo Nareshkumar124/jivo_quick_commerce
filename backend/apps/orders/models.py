@@ -165,6 +165,22 @@ class Order(TimeStampedModel):
         db_default="",
         help_text="SELF orders: how the store was paid (a record only). Empty otherwise.",
     )
+    # Staff order extras (08 §2.2, owner decisions 2026-12-10). All optional: existing rows get
+    # the defaults (db_default too, so a previous release can still insert during a deploy).
+    pay_later = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Staff chose pay later: handed over without money (payment_status "
+        "PAYMENT_PENDING until marked paid). Stays true after payment.",
+    )
+    paid_later_at = models.DateTimeField(
+        null=True, blank=True, help_text="Pay later: when staff marked the order paid."
+    )
+    vehicle_number = models.CharField(max_length=20, blank=True, default="", db_default="")
+    driver_name = models.CharField(max_length=100, blank=True, default="", db_default="")
+    driver_phone = models.CharField(
+        max_length=16, blank=True, default="", db_default="", help_text="+91XXXXXXXXXX or empty."
+    )
 
     class Meta:
         constraints = [
@@ -217,9 +233,22 @@ class Order(TimeStampedModel):
                 name="order_refund_within_paid",
             ),
             # 08 §2.2: only a no-rider order records how the store was paid.
+            # 08 §2.2: only a no-rider order, or a pay-later order once paid, records how the
+            # store was paid.
             models.CheckConstraint(
-                condition=Q(store_payment_mode="") | Q(fulfilment=Fulfilment.SELF),
+                condition=Q(store_payment_mode="")
+                | Q(fulfilment=Fulfilment.SELF)
+                | Q(pay_later=True),
                 name="order_store_payment_mode_self_only",
+            ),
+            # Pay later: only COD staff orders; PAYMENT_PENDING only on a pay-later order.
+            models.CheckConstraint(
+                condition=Q(pay_later=False) | Q(payment_method=PaymentMethod.COD),
+                name="order_pay_later_cod_only",
+            ),
+            models.CheckConstraint(
+                condition=~Q(payment_status=PaymentStatus.PAYMENT_PENDING) | Q(pay_later=True),
+                name="order_payment_pending_pay_later_only",
             ),
         ]
         indexes = [
@@ -237,6 +266,7 @@ class Order(TimeStampedModel):
                 "create_staff_order",
                 "Can create orders for customers and complete no-rider orders",
             ),
+            ("set_custom_price", "Can set a custom unit price on staff-made orders"),
         ]
 
     def __str__(self) -> str:
@@ -245,6 +275,12 @@ class Order(TimeStampedModel):
     @property
     def is_active(self) -> bool:
         return self.status in ACTIVE_STATUSES
+
+    @property
+    def rider_collects_cash(self) -> bool:
+        """The rider collects the amount at T10: COD, except a staff "pay later" order (08 §2.2:
+        no COD amount, no QR, no cash ledger entry, no cash-limit check)."""
+        return self.payment_method == PaymentMethod.COD and not self.pay_later
 
 
 class OrderItem(TimeStampedModel):
@@ -294,6 +330,16 @@ class OrderItem(TimeStampedModel):
         blank=True,
         help_text="Cost of one unit (excl. GST) at placement. Empty: no cost was known.",
     )
+    # 08 §2.2 custom unit price (staff orders, 2026-12-10): `selling_price` is the custom price;
+    # `default_price` the price the line would have had (store price after tiers).
+    price_overridden = models.BooleanField(default=False, db_default=False)
+    default_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Custom-priced lines: the normal unit price then. Empty otherwise.",
+    )
 
     class Meta:
         ordering = ["id"]
@@ -317,6 +363,15 @@ class OrderItem(TimeStampedModel):
             models.CheckConstraint(
                 condition=Q(mrp__gte=0) & Q(selling_price__gte=0) & Q(line_total__gte=0),
                 name="orderitem_money_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_overridden=False)
+                | (
+                    Q(is_free=False)
+                    & Q(default_price__isnull=False)
+                    & Q(selling_price__lte=F("mrp"))
+                ),
+                name="orderitem_custom_price_consistent",
             ),
         ]
 

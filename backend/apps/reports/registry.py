@@ -21,6 +21,9 @@ Definitions (⚠ PM defaults, documented in docs/05 §4):
   RETURNED: no cash was collected. They stay in GMV (value ordered) but not in net revenue, and
   their refunds (if any) are left out of Refunded so nothing is subtracted twice.
 - **Net revenue** = GMV - tips - refunded - uncollected COD.
+- **Payment pending** (08 §2.2, staff "pay later") = `grand_total` of live orders still
+  PAYMENT_PENDING (handed over or on the way, not paid yet). They stay in GMV and net revenue
+  (value sold, money still to come); this column shows the money still owed.
 - **Cancelled refunds** = processed refunds of CANCELLED orders: shown on their own, never
   part of GMV or net revenue (those orders are not in GMV).
 - **Product sales** count DELIVERED orders on the IST day of `delivered_at`: units delivered
@@ -106,7 +109,7 @@ def _counted_orders(query: ReportQuery):
 
 def sales_summary(query: ReportQuery) -> Iterator[tuple]:
     """See the module doc for GMV, tips, refunded, net revenue and cancelled refunds."""
-    from apps.orders.choices import OrderStatus, PaymentMethod
+    from apps.orders.choices import OrderStatus, PaymentMethod, PaymentStatus
     from apps.payments.models import Refund, RefundStatus
     from apps.payments.order_refunds import ITEM_UNAVAILABLE
 
@@ -117,6 +120,7 @@ def sales_summary(query: ReportQuery) -> Iterator[tuple]:
     # DL-65: COD orders that failed or came back collected no money.
     uncollected = failed & Q(payment_method=PaymentMethod.COD)
     refundable = live & ~uncollected
+    pending = Q(payment_status=PaymentStatus.PAYMENT_PENDING) & ~failed
     rows = (
         _counted_orders(query)
         .annotate(day=TruncDate("placed_at", tzinfo=ist()))
@@ -137,6 +141,7 @@ def sales_summary(query: ReportQuery) -> Iterator[tuple]:
             live_refunded=Coalesce(Sum("amount_refunded", filter=refundable), ZERO),
             uncollected_cod=Coalesce(Sum("grand_total", filter=uncollected), ZERO),
             cancelled_refunds=Coalesce(Sum("amount_refunded", filter=cancelled), ZERO),
+            payment_pending=Coalesce(Sum("grand_total", filter=live & pending), ZERO),
         )
         .order_by("day", "store__code")
     )
@@ -172,6 +177,7 @@ def sales_summary(query: ReportQuery) -> Iterator[tuple]:
             refunded,
             row["gmv"] - row["tips"] - refunded - row["uncollected_cod"],
             aov,
+            row["payment_pending"],
             unavailable_refunds,
             row["cancelled_refunds"],
             row["uncollected_cod"],
@@ -573,6 +579,7 @@ REPORTS: dict[str, ReportSpec] = {
                 "refunded",
                 "net_revenue",
                 "aov",
+                "payment_pending",
                 "unavailable_refunds",
                 "cancelled_refunds",
                 "uncollected_cod",

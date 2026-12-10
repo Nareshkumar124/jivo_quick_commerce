@@ -71,6 +71,47 @@ class PaymentStatus(models.TextChoices):
     PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED", "Partially refunded"
     COD_PENDING = "COD_PENDING", "Pay on delivery"
     COD_COLLECTED = "COD_COLLECTED", "Paid on delivery"
+    # 08 §2.2 (staff "pay later", owner decision 2026-12-10): a staff-made order handed over
+    # without money; COD_COLLECTED once staff mark it paid. Never sent to the apps (see
+    # `app_payment_status`): the customer and rider apps see COD_PENDING.
+    PAYMENT_PENDING = "PAYMENT_PENDING", "Payment pending"
+
+
+class AppPaymentStatus(models.TextChoices):
+    """The `payment_status` values the customer/rider API and sockets publish
+    (`PaymentStatusEnum`): every `PaymentStatus` except the staff-only PAYMENT_PENDING, so the
+    apps' generated enums never meet an unknown value."""
+
+    PENDING = "PENDING", "Awaiting payment"
+    PAID = "PAID", "Paid"
+    FAILED = "FAILED", "Not paid"
+    REFUND_PENDING = "REFUND_PENDING", "Refund in progress"
+    REFUNDED = "REFUNDED", "Refunded"
+    PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED", "Partially refunded"
+    COD_PENDING = "COD_PENDING", "Pay on delivery"
+    COD_COLLECTED = "COD_COLLECTED", "Paid on delivery"
+
+
+def app_payment_status(value: str) -> str:
+    """`Order.payment_status` as the apps see it: PAYMENT_PENDING (pay later) -> COD_PENDING."""
+    return AppPaymentStatus.COD_PENDING if value == PaymentStatus.PAYMENT_PENDING else value
+
+
+class StaffPaymentOption(models.TextChoices):
+    """08 §2.2: how a staff-made order will be paid (the form's choice, not stored as such).
+    CASH / UPI: SELF only, recorded in `store_payment_mode`. PAY_LATER: SELF or RIDER, the order
+    is `pay_later` with payment_status PAYMENT_PENDING until `mark_staff_order_paid()`."""
+
+    CASH = "CASH", "Cash"
+    UPI = "UPI", "UPI at the store"
+    PAY_LATER = "PAY_LATER", "Pay later"
+
+
+class OrderSource(models.TextChoices):
+    """Where an order came from (derived from `created_by_staff`, for the staff order lists)."""
+
+    APP = "APP", "Customer app"
+    STAFF = "STAFF", "Made by staff"
 
 
 class OrderListStatus(models.TextChoices):

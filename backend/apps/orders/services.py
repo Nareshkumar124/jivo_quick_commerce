@@ -52,6 +52,7 @@ from apps.orders.choices import (
     OrderStatus,
     PaymentMethod,
     PaymentStatus,
+    StaffPaymentOption,
     StorePaymentMode,
 )
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
@@ -566,10 +567,17 @@ def _place(
     return order, True
 
 
-def _create_items(order: Order, paid_lines, free_lines, now) -> list[OrderItem]:
+def _create_items(
+    order: Order, paid_lines, free_lines, now, price_overrides=None
+) -> list[OrderItem]:
     """The order lines (price snapshots), each with its cost snapshot (ADR 0005, 08 §10: the
-    variant's cost at placement, paid lines and free cartons alike; None = cost missing)."""
-    items = [*_order_items(order, paid_lines), *_free_order_items(order, free_lines)]
+    variant's cost at placement, paid lines and free cartons alike; None = cost missing).
+    `price_overrides` (staff orders, 08 §2.2): custom unit prices, applied by the same
+    `cart.services.apply_price_overrides()` as the bill."""
+    items = [
+        *_order_items(order, paid_lines, price_overrides),
+        *_free_order_items(order, free_lines),
+    ]
     snapshot_unit_costs(items, now)
     return OrderItem.objects.bulk_create(items)
 
@@ -680,10 +688,13 @@ def _free_order_items(order: Order, free_lines) -> list[OrderItem]:
     return items
 
 
-def _order_items(order: Order, lines) -> list[OrderItem]:
+def _order_items(order: Order, lines, price_overrides=None) -> list[OrderItem]:
     items = []
-    for line in lines:
-        variant, product, bill_line = line.variant, line.variant.product, line.bill_line
+    overrides = price_overrides or {}
+    billed = cart_services.apply_price_overrides([line.bill_line for line in lines], overrides)
+    for line, bill_line in zip(lines, billed, strict=True):
+        variant, product = line.variant, line.variant.product
+        overridden = variant.pk in overrides
         items.append(
             OrderItem(
                 order=order,
@@ -699,6 +710,8 @@ def _order_items(order: Order, lines) -> list[OrderItem]:
                 selling_price=bill_line.selling_price,
                 quantity=bill_line.quantity,
                 line_total=bill_line.line_total,
+                price_overridden=overridden,
+                default_price=line.bill_line.selling_price if overridden else None,
             )
         )
     return items
@@ -1323,6 +1336,21 @@ MSG_KEY_REUSED = "This form was already used for another order. Reload the page.
 MSG_NOT_SELF = "Only an order without a rider is completed at the store."
 MSG_NOT_PACKED = "Mark the order packed before completing it."
 MSG_STAFF_NO_PERMISSION = "You do not have permission to do this."
+MSG_PRICE_NO_PERMISSION = "You do not have permission to change prices."
+MSG_PRICE_INVALID = "Enter a valid price (0 or more, at most 2 decimals)."
+MSG_PRICE_ABOVE_MRP = "The price of {name} cannot be above its MRP ({mrp})."
+MSG_PRICE_CONFLICT = "A product is listed twice with different prices."
+MSG_PAYMENT_OPTION = "Choose how the customer pays: cash, UPI or pay later."
+MSG_RIDER_PAYMENT_LATER = (
+    "Rider orders are cash on delivery or pay later: choose pay later or leave it empty."
+)
+MSG_DRIVER_PHONE = "Enter a valid 10-digit Indian mobile number for the driver."
+MSG_NOT_PAY_LATER = "This order is not a pay-later order."
+MSG_PAY_AFTER_DELIVERY = "Mark the order paid after it is delivered."
+MSG_PAID_MODE = "Choose how the customer paid: cash or UPI."
+# Error codes on the form errors (`ValidationError.code`) for the custom unit price.
+PRICE_INVALID = "PRICE_INVALID"
+PRICE_ABOVE_MRP = "PRICE_ABOVE_MRP"
 STORE_PICKUP_LABEL = "Store pickup"
 STAFF_KEY_PREFIX = "staff:"
 
@@ -1332,6 +1360,14 @@ def can_create_staff_orders(user) -> bool:
     from apps.accounts.roles import ORDER_STAFF_CREATE
 
     return bool(user and user.is_active and user.is_staff and user.has_perm(ORDER_STAFF_CREATE))
+
+
+def can_set_custom_price(user) -> bool:
+    """08 §2.2 (owner decision 2026-12-10): a custom unit price on a staff-made order needs
+    `orders.set_custom_price` (Super Admin, Store Manager, or the explicit permission)."""
+    from apps.accounts.roles import ORDER_CUSTOM_PRICE
+
+    return bool(user and user.is_active and user.is_staff and user.has_perm(ORDER_CUSTOM_PRICE))
 
 
 def _require_staff_orders(user) -> None:
@@ -1351,15 +1387,45 @@ def _scoped_store(user, store) -> StoreArea:
     return active_store(store_id)  # 404 STORE_NOT_FOUND when deactivated
 
 
+def _price_error(message: str = MSG_PRICE_INVALID, code: str = PRICE_INVALID) -> FormError:
+    return FormError({"lines": [FormError(message, code=code)]})
+
+
+def _price_value(raw) -> Decimal | None:
+    """A typed custom unit price as a Decimal (None/"" = no custom price), or `ValidationError`
+    (code PRICE_INVALID)."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if isinstance(raw, bool | float):
+        raise _price_error()
+    try:
+        price = Decimal(str(raw).strip())
+    except (ArithmeticError, ValueError):
+        raise _price_error() from None
+    if not price.is_finite() or price < 0 or price != price.quantize(Decimal("0.01")):
+        raise _price_error()
+    return price.quantize(Decimal("0.01"))
+
+
 def _staff_items(lines) -> list[CartItem]:
-    """`lines` (`[{"variant_id", "quantity"}]` or `(variant_id, quantity)` pairs) as unsaved
-    `CartItem`s, one per variant (repeats added up), in variant-id order."""
+    """`lines` as unsaved `CartItem`s (see `_staff_lines`)."""
+    return _staff_lines(lines)[0]
+
+
+def _staff_lines(lines) -> tuple[list[CartItem], dict[int, Decimal]]:
+    """`lines` (`[{"variant_id", "quantity", "unit_price"?}]` or `(variant_id, quantity)`
+    pairs) as unsaved `CartItem`s (one per variant, repeats added up, variant-id order) and the
+    typed custom unit prices (variant id -> price; one variant typed with two prices is
+    refused)."""
     from apps.catalog.models import ProductVariant
 
     wanted: dict[int, int] = {}
+    prices: dict[int, Decimal] = {}
     for line in lines or ():
+        price = None
         if isinstance(line, dict):
             variant_id, quantity = line.get("variant_id"), line.get("quantity")
+            price = _price_value(line.get("unit_price"))
         else:
             try:
                 variant_id, quantity = line
@@ -1372,12 +1438,66 @@ def _staff_items(lines) -> list[CartItem]:
         if not valid:
             raise FormError({"lines": [MSG_BAD_LINE]})
         wanted[variant_id] = wanted.get(variant_id, 0) + quantity
+        if price is not None:
+            if prices.get(variant_id, price) != price:
+                raise _price_error(MSG_PRICE_CONFLICT)
+            prices[variant_id] = price
     if not wanted:
         raise FormError({"lines": [MSG_NO_LINES]})
     known = set(ProductVariant.objects.filter(pk__in=wanted).values_list("pk", flat=True))
     if set(wanted) - known:
         raise FormError({"lines": [MSG_UNKNOWN_VARIANT]})
-    return [CartItem(variant_id=pk, quantity=quantity) for pk, quantity in sorted(wanted.items())]
+    items = [CartItem(variant_id=pk, quantity=quantity) for pk, quantity in sorted(wanted.items())]
+    return items, prices
+
+
+def _checked_prices(user, lines, prices: dict[int, Decimal]) -> dict[int, Decimal]:
+    """08 §2.2 custom unit price: `prices` checked against the priced `lines`
+    (`cart.services.price_lines`). A price equal to the line's normal price (store price after
+    tiers) is no custom price. Any other needs `orders.set_custom_price` (`PermissionDenied`)
+    and price <= the variant's MRP (`ValidationError` code PRICE_ABOVE_MRP). Returns the real
+    overrides (variant id -> price)."""
+    overrides = {}
+    for line in lines:
+        price = prices.get(line.variant.pk)
+        if price is None or price == line.unit_price:
+            continue
+        if not can_set_custom_price(user):
+            raise PermissionDenied(MSG_PRICE_NO_PERMISSION)
+        if price > line.variant.mrp:
+            name = f"{line.variant.product.name} {line.variant.name}"
+            message = MSG_PRICE_ABOVE_MRP.format(name=name, mrp=rupees(line.variant.mrp))
+            raise _price_error(message, PRICE_ABOVE_MRP)
+        overrides[line.variant.pk] = price
+    return overrides
+
+
+def _staff_state(user, items, prices, store_id: int, fulfilment: str):
+    """The staff order's `CartState`: lines priced at the store, custom prices checked, billed
+    by `compute_bill()` with them."""
+    lines = cart_services.price_lines(items, store_id)
+    overrides = _checked_prices(user, lines, prices)
+    return cart_services.evaluate_priced(
+        lines, store_id, fulfilment=fulfilment, price_overrides=overrides
+    )
+
+
+def _clean_vehicle(vehicle_number, driver_name, driver_phone) -> dict:
+    """Optional vehicle details (08 §2.2): trimmed; the driver's phone, when given, an Indian
+    mobile stored as +91XXXXXXXXXX."""
+    from apps.accounts.services import customers
+
+    phone = (driver_phone or "").strip()
+    if phone:
+        try:
+            phone = customers.normalise_mobile(phone)
+        except FormError:
+            raise FormError({"driver_phone": [MSG_DRIVER_PHONE]}) from None
+    return {
+        "vehicle_number": " ".join((vehicle_number or "").split()).upper()[:20],
+        "driver_name": " ".join((driver_name or "").split())[:100],
+        "driver_phone": phone,
+    }
 
 
 def _check_fulfilment(fulfilment: str) -> None:
@@ -1390,19 +1510,31 @@ def staff_order_bill(user, store, lines, *, fulfilment: str):
     store by `cart.services.evaluate_lines()` (no coupon, no tip; SELF: no delivery, handling
     or small-cart fee). Returns the `CartState` (`bill`, `lines` with their stock `issue`,
     `free_lines`, `free_offer`). No lines yet (an empty form): an empty bill. Nothing is locked
-    or saved; placement re-checks everything."""
+    or saved; placement re-checks everything. A line may carry `unit_price` (a custom price,
+    checked as at placement: permission and MRP); each line shows `billed_price`."""
     _require_staff_orders(user)
     _check_fulfilment(fulfilment)
     area = _scoped_store(user, store)
-    items = _staff_items(lines) if lines else []
-    return cart_services.evaluate_lines(items, area.pk, fulfilment=fulfilment)
+    if not lines:
+        return cart_services.evaluate_lines([], area.pk, fulfilment=fulfilment)
+    items, prices = _staff_lines(lines)
+    return _staff_state(user, items, prices, area.pk, fulfilment)
 
 
 def staff_request_fingerprint(
-    store_id: int, phone: str, fulfilment: str, payment_mode: str, address, items
+    store_id: int,
+    phone: str,
+    fulfilment: str,
+    payment_mode: str,
+    address,
+    items,
+    prices: dict | None = None,
+    vehicle: dict | None = None,
 ) -> str:
     """What makes two staff placements with one form token "the same"."""
     data = {
+        "prices": {str(k): str(v) for k, v in (prices or {}).items()},
+        "vehicle": vehicle or {},
         "store_id": store_id,
         "phone": phone,
         "fulfilment": fulfilment,
@@ -1415,15 +1547,15 @@ def staff_request_fingerprint(
 
 def _check_staff_options(fulfilment, payment_mode, address_id, new_address, rider_id) -> None:
     if fulfilment == Fulfilment.SELF:
-        if payment_mode not in StorePaymentMode.values:
-            raise FormError({"payment_mode": [MSG_SELF_PAYMENT]})
+        if payment_mode not in StaffPaymentOption.values:
+            raise FormError({"payment_mode": [MSG_PAYMENT_OPTION]})
         if address_id is not None or new_address:
             raise FormError({"address": [MSG_SELF_NO_ADDRESS]})
         if rider_id is not None:
             raise FormError({"rider": [MSG_SELF_NO_RIDER]})
         return
-    if payment_mode:
-        raise FormError({"payment_mode": [MSG_RIDER_PAYMENT]})
+    if payment_mode and payment_mode != StaffPaymentOption.PAY_LATER:
+        raise FormError({"payment_mode": [MSG_RIDER_PAYMENT_LATER]})
     if address_id is None and not new_address:
         raise FormError({"address": [MSG_ADDRESS_REQUIRED]})
     if address_id is not None and new_address:
@@ -1445,6 +1577,9 @@ def place_staff_order(
     expected_grand_total: Decimal | None = None,
     idempotency_key: str | None = None,
     ip: str | None = None,
+    vehicle_number: str = "",
+    driver_name: str = "",
+    driver_phone: str = "",
 ) -> Placement:
     """08 T2s (manual orders, §2.2): ops or a store manager (own stores) places an order for a
     customer from the Ops Console. It goes straight to PLACED (payment_method COD,
@@ -1465,6 +1600,11 @@ def place_staff_order(
       sent, must match (else 409 PRICE_CHANGED). No coupon, no tip.
     - `idempotency_key` (the form's one-time token): a repeat returns the first order
       (`created=False`); the same key with other data is refused.
+    - Extras (owner decisions 2026-12-10): a line may carry `unit_price` (a custom price, needs
+      `orders.set_custom_price`, 0..MRP; stored on the line with `price_overridden` and
+      `default_price`); `payment_mode` PAY_LATER (SELF or RIDER): `pay_later`, payment_status
+      PAYMENT_PENDING, nothing collected at handover (`mark_staff_order_paid()` later), the T2
+      COD checks skipped; optional `vehicle_number`, `driver_name`, `driver_phone`.
 
     Raises `PermissionDenied` (role), `ValidationError` (input; a store outside the user's
     stores is "not found") or `ApiError` (the T2 guards, with a readable `.message`)."""
@@ -1475,12 +1615,13 @@ def place_staff_order(
     payment_mode = payment_mode or ""
     _check_staff_options(fulfilment, payment_mode, address_id, new_address, rider_id)
     area = _scoped_store(by, store)
-    items = _staff_items(lines)
+    items, prices = _staff_lines(lines)
+    vehicle = _clean_vehicle(vehicle_number, driver_name, driver_phone)
     phone = customers.normalise_mobile(customer_phone)
     name = customers.clean_customer_name(customer_name)
     key = f"{STAFF_KEY_PREFIX}{idempotency_key or uuid.uuid4().hex}"[:64]
     fingerprint = staff_request_fingerprint(
-        area.pk, phone, fulfilment, payment_mode, address_id or new_address, items
+        area.pk, phone, fulfilment, payment_mode, address_id or new_address, items, prices, vehicle
     )
     try:
         with transaction.atomic():
@@ -1494,6 +1635,8 @@ def place_staff_order(
                 customer,
                 name=name,
                 items=items,
+                prices=prices,
+                vehicle=vehicle,
                 fulfilment=fulfilment,
                 payment_mode=payment_mode,
                 address=(address_id, new_address),
@@ -1596,6 +1739,8 @@ def _place_staff(
     *,
     name: str,
     items: list[CartItem],
+    prices: dict[int, Decimal],
+    vehicle: dict,
     fulfilment: str,
     payment_mode: str,
     address: tuple[int | None, dict | None],
@@ -1614,12 +1759,23 @@ def _place_staff(
         snapshot, location = store_pickup_snapshot(area.pk, name, customer.phone)
     else:
         snapshot, location = _rider_drop(area, customer, address, now)
-    state = cart_services.evaluate_lines(items, area.pk, fulfilment=fulfilment)
+    state = _staff_state(by, items, prices, area.pk, fulfilment)
     _check_lines(state)
     if expected is not None:
         cart_services.ensure_expected_total(state.bill, expected)
-    if not self_order:
+    pay_later = payment_mode == StaffPaymentOption.PAY_LATER
+    if not self_order and not pay_later:
         _check_cod(state, customer)  # the rider carries the cash: the T2 COD rules
+    custom_prices = [
+        {
+            "variant_id": line.variant.pk,
+            "sku": line.variant.sku,
+            "default_price": money_str(line.unit_price),
+            "price": money_str(state.price_overrides[line.variant.pk]),
+        }
+        for line in state.lines
+        if line.variant.pk in state.price_overrides
+    ]
 
     bill = state.bill
     order_id = _next_order_id()
@@ -1632,7 +1788,7 @@ def _place_staff(
         delivery_location=location,
         status=OrderStatus.PLACED,
         payment_method=PaymentMethod.COD,
-        payment_status=PaymentStatus.COD_PENDING,
+        payment_status=PaymentStatus.PAYMENT_PENDING if pay_later else PaymentStatus.COD_PENDING,
         mrp_total=bill.mrp_total,
         item_total=bill.item_total,
         product_discount=bill.product_discount,
@@ -1649,7 +1805,9 @@ def _place_staff(
         request_fingerprint=fingerprint,
         fulfilment=fulfilment,
         created_by_staff=by,
-        store_payment_mode=payment_mode,
+        store_payment_mode="" if pay_later else payment_mode,
+        pay_later=pay_later,
+        **vehicle,
     )
     OrderStatusHistory.objects.create(
         order=order,
@@ -1657,11 +1815,17 @@ def _place_staff(
         to_status=OrderStatus.PLACED,
         actor=by,
         actor_type=actor_type_for(by),
-        note="T2s: placed by staff, no rider" if self_order else "T2s: placed by staff, rider",
+        note=(
+            ("T2s: placed by staff, no rider" if self_order else "T2s: placed by staff, rider")
+            + (", pay later" if pay_later else "")
+            + "".join(
+                f", {c['sku']} at {c['price']} (was {c['default_price']})" for c in custom_prices
+            )
+        )[:255],
     )
     # Stock rows in variant-id order; the volume-offer cartons re-checked on the locked stock.
     free_lines = _free_lines_on_locked_stock(order, area.pk, state)
-    _create_items(order, state.lines, free_lines, now)
+    _create_items(order, state.lines, free_lines, now, state.price_overrides)
     inventory.reserve(order, area.pk, reservation_lines(state.lines, free_lines))
     audit.record(
         by,
@@ -1669,9 +1833,12 @@ def _place_staff(
         order,
         {
             "fulfilment": fulfilment,
-            "store_payment_mode": payment_mode,
+            "store_payment_mode": order.store_payment_mode,
+            "pay_later": pay_later,
             "grand_total": money_str(order.grand_total),
             "new_customer": new_customer,
+            "custom_prices": custom_prices,
+            "vehicle": any(vehicle.values()),
         },
         ip=ip,
     )
@@ -1722,16 +1889,29 @@ def complete_self_order(
             raise ApiError(
                 ErrorCode.INVALID_STATE_TRANSITION, MSG_NOT_PACKED, details={"status": order.status}
             )
-        mode = payment_mode or order.store_payment_mode or StorePaymentMode.CASH
-        transition(
-            order,
-            OrderStatus.DELIVERED,
-            actor=by,
-            actor_type=actor_type_for(by),
-            note=f"T15: completed at the store ({mode})",
-            payment_status=PaymentStatus.COD_COLLECTED,
-            store_payment_mode=mode,
-        )
+        if order.pay_later and not payment_mode:
+            # Pay later (08 §2.2): handed over without money; stays PAYMENT_PENDING.
+            mode = ""
+            transition(
+                order,
+                OrderStatus.DELIVERED,
+                actor=by,
+                actor_type=actor_type_for(by),
+                note="T15: completed at the store (pay later, not paid yet)",
+            )
+        else:
+            mode = payment_mode or order.store_payment_mode or StorePaymentMode.CASH
+            changes = {"payment_status": PaymentStatus.COD_COLLECTED, "store_payment_mode": mode}
+            if order.pay_later:  # pay later, but paid at the handover after all
+                changes["paid_later_at"] = timezone.now()
+            transition(
+                order,
+                OrderStatus.DELIVERED,
+                actor=by,
+                actor_type=actor_type_for(by),
+                note=f"T15: completed at the store ({mode})",
+                **changes,
+            )
         committed = inventory.commit_reservations(
             order, actor=by, reason=f"Order {order.order_number} completed at the store"
         )
@@ -1744,6 +1924,7 @@ def complete_self_order(
             {
                 "status": [OrderStatus.PACKED, OrderStatus.DELIVERED],
                 "store_payment_mode": mode,
+                "payment_status": order.payment_status,
                 "grand_total": money_str(order.grand_total),
             },
             ip=ip,
@@ -1758,3 +1939,114 @@ def complete_self_order(
 
         transaction.on_commit(invoice)
     return order
+
+
+def mark_staff_order_paid(by, order_id: int, *, mode: str, ip: str | None = None) -> Order:
+    """08 §2.2 pay later: staff record that a delivered pay-later order was paid (`mode` CASH
+    or UPI, a record only: no gateway, no rider cash ledger). PAYMENT_PENDING -> COD_COLLECTED
+    with `store_payment_mode` = `mode` and `paid_later_at`, under the order row lock, audit
+    `order.mark_paid`. Same permission and store scope as the other staff order actions
+    (`orders.create_staff_order`, `staff_orders`): an order of another store is "not found"
+    (`ValidationError`). Idempotent: an order already paid is returned unchanged.
+    Not a pay-later order, or not DELIVERED yet: 409 `INVALID_STATE_TRANSITION`."""
+    from apps.core import audit
+    from apps.orders.store_ops import staff_orders
+
+    _require_staff_orders(by)
+    if mode not in StorePaymentMode.values:
+        raise FormError({"mode": [MSG_PAID_MODE]})
+    with transaction.atomic():
+        order = staff_orders(by).select_for_update(of=("self",)).filter(pk=order_id).first()
+        if order is None:
+            raise FormError(MSG_NOT_FOUND)
+        if not order.pay_later:
+            raise ApiError(
+                ErrorCode.INVALID_STATE_TRANSITION,
+                MSG_NOT_PAY_LATER,
+                details={"status": order.status, "payment_status": order.payment_status},
+            )
+        if order.payment_status != PaymentStatus.PAYMENT_PENDING:
+            return order  # already paid (a repeat): nothing to do
+        if order.status != OrderStatus.DELIVERED:
+            raise ApiError(
+                ErrorCode.INVALID_STATE_TRANSITION,
+                MSG_PAY_AFTER_DELIVERY,
+                details={"status": order.status, "payment_status": order.payment_status},
+            )
+        order.payment_status = PaymentStatus.COD_COLLECTED
+        order.store_payment_mode = mode
+        order.paid_later_at = timezone.now()
+        order.save(
+            update_fields=["payment_status", "store_payment_mode", "paid_later_at", "updated_at"]
+        )
+        audit.record(
+            by,
+            "order.mark_paid",
+            order,
+            {
+                "payment_status": [PaymentStatus.PAYMENT_PENDING, PaymentStatus.COD_COLLECTED],
+                "store_payment_mode": mode,
+                "grand_total": money_str(order.grand_total),
+            },
+            ip=ip,
+        )
+    return order
+
+
+def all_orders(
+    user,
+    *,
+    payment_status: str | None = None,
+    source: str | None = None,
+    status: str | None = None,
+    date_from=None,
+    date_to=None,
+    q: str | None = None,
+):
+    """The "All orders" list for the Ops Console: the user's stores' orders (`staff_orders`),
+    newest first, annotated with `source` (OrderSource: STAFF when `created_by_staff` is set,
+    else APP) and filtered by `payment_status`, `source`, order `status`, the IST placement
+    dates `date_from`..`date_to` (inclusive, `date`s; orders never placed fall back to
+    `created_at`) and `q` (order number, customer phone or name, contains). Store, customer
+    and staff creator are joined."""
+    from django.db.models import Case, Q, Value, When
+    from django.db.models.functions import Coalesce
+
+    from apps.orders.choices import OrderSource
+    from apps.orders.store_ops import staff_orders
+
+    queryset = (
+        staff_orders(user)
+        .select_related("store", "user", "created_by_staff")
+        .annotate(
+            source=Case(
+                When(created_by_staff__isnull=False, then=Value(OrderSource.STAFF)),
+                default=Value(OrderSource.APP),
+            ),
+            placed_or_created=Coalesce("placed_at", "created_at"),
+        )
+        .order_by("-created_at", "-pk")
+    )
+    if payment_status:
+        queryset = queryset.filter(payment_status=payment_status)
+    if source == OrderSource.STAFF:
+        queryset = queryset.filter(created_by_staff__isnull=False)
+    elif source == OrderSource.APP:
+        queryset = queryset.filter(created_by_staff__isnull=True)
+    if status:
+        queryset = queryset.filter(status=status)
+    tz = ZoneInfo(settings.STORE_TIME_ZONE)
+    if date_from:
+        start = datetime(date_from.year, date_from.month, date_from.day, tzinfo=tz)
+        queryset = queryset.filter(placed_or_created__gte=start)
+    if date_to:
+        end = datetime(date_to.year, date_to.month, date_to.day, tzinfo=tz) + timedelta(days=1)
+        queryset = queryset.filter(placed_or_created__lt=end)
+    term = (q or "").strip()
+    if term:
+        queryset = queryset.filter(
+            Q(order_number__icontains=term)
+            | Q(user__phone__icontains=term)
+            | Q(user__name__icontains=term)
+        )
+    return queryset

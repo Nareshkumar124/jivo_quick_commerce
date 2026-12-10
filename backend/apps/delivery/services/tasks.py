@@ -324,7 +324,7 @@ def _check_collection(order: Order, task: DeliveryTask, cod: dict | None) -> Non
     """The COD collection, before the OTP (a mismatch uses no OTP attempt). The amount always
     comes from the order: `cod.amount` must equal it; UPI needs the task's QR PAID (confirmed by
     the server) for that amount; cash is refused once the customer paid the QR."""
-    if order.payment_method != PaymentMethod.COD:
+    if not order.rider_collects_cash:
         if cod:
             raise ApiError(ErrorCode.VALIDATION_ERROR, details={"cod": [MSG_PREPAID]})
         return
@@ -400,7 +400,7 @@ def _complete(
     cash in hand (+), the tip (the per-delivery fee was earned at pickup), the invoice (after
     commit)."""
     changes = {}
-    if order.payment_method == PaymentMethod.COD:
+    if order.rider_collects_cash:  # pay later (08 §2.2): stays PAYMENT_PENDING
         changes["payment_status"] = PaymentStatus.COD_COLLECTED
     transition(
         order,
@@ -415,7 +415,7 @@ def _complete(
     task.delivered_at = now
     task.ended_at = now
     task.save()
-    if order.payment_method == PaymentMethod.COD and cod and cod["mode"] == CodMode.CASH:
+    if order.rider_collects_cash and cod and cod["mode"] == CodMode.CASH:
         cod_qr.close_open(task, now)
         record_cash(rider, order.grand_total, CashEntryType.COD_COLLECTED, order=order)
     earnings.record_tip(task, order, now)
@@ -548,6 +548,7 @@ def _maybe_block_cod(order: Order) -> None:
     refused = DeliveryTask.objects.filter(
         order__user_id=order.user_id,
         order__payment_method=PaymentMethod.COD,
+        order__pay_later=False,
         fail_reason=DeliveryFailReason.CUSTOMER_REFUSED,
     )
     lifted_at = User.objects.filter(pk=order.user_id).values_list("cod_block_lifted_at", flat=True)

@@ -19,7 +19,7 @@ from apps.accounts.choices import RiderStatus
 from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.choices import OfferStatus
 from apps.delivery.models import RIDER_BUSY_STATUSES, DeliveryOffer, DeliveryTask, Rider
-from apps.orders.choices import OrderStatus, PaymentMethod
+from apps.orders.choices import OrderStatus
 from apps.orders.models import Order
 from apps.stores.services import haversine_km, stores_for
 
@@ -230,7 +230,7 @@ def candidates(task: DeliveryTask, order: Order, now=None) -> list[Candidate]:
         .annotate(has_offer=Exists(pending))
         .order_by("pk")[:LIST_LIMIT]
     )
-    cod = order.payment_method == PaymentMethod.COD
+    cod = order.rider_collects_cash
     rows = [
         Candidate(
             rider=rider,

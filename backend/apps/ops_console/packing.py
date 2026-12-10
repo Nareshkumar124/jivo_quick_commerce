@@ -33,7 +33,7 @@ from apps.ops_console import sla, status
 from apps.ops_console.board import CANCELLABLE_STATUSES, units_subquery
 from apps.ops_console.params import text_param_or_404
 from apps.ops_console.scoping import visible_stores
-from apps.orders.choices import OrderStatus, PaymentMethod
+from apps.orders.choices import OrderStatus
 from apps.orders.models import Order, OrderItem
 
 QUEUE_LIMIT = 30
@@ -113,7 +113,7 @@ class Ticket:
 
     @property
     def cod(self) -> bool:
-        return self.order.payment_method == PaymentMethod.COD
+        return self.order.rider_collects_cash
 
     @property
     def late(self) -> bool:
