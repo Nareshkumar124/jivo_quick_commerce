@@ -318,6 +318,18 @@ Staff orders: custom unit price (`orders.set_custom_price`), vehicle/driver deta
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:6cb86ff && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 6cb86ff > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (new columns have DB defaults or are nullable, so the old code still inserts orders; a pay-later order made meanwhile keeps `PAYMENT_PENDING`, which the old code does not know. Schema rollback only by restoring `backups/pre-1f86d32.dump` with `pg_restore --clean`, which drops anything saved after it).
 
+### 2026-12-10 update 17: code `e80ea4a` (owner approved: "make it live now", including the migration)
+
+Staff orders: staff can remove the offer (no free cartons) on a staff order. **Migration:** `orders.0012_order_offer_removed` only (`migrate --plan` showed nothing else): one BooleanField `offer_removed` with `db_default` False. Production first, then staging. No env, nginx or compose change.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:e80ea4a` from pushed `main` (`git -c core.autocrlf=false archive`; log `logs/build-e80ea4a.log`; static manifest present). Pre-deploy dump `backups/pre-e80ea4a.dump` (+ `.sha256`, 600, 106 table-data entries). `release` (`logs/release-e80ea4a.log`): no issues, `orders.0012_order_offer_removed` OK. Static copied additively. beat stopped, then web/worker/worker-slow/beat up (one beat). `DEPLOYED_SHA` = `e80ea4a`; `DEPLOYED_IMAGE` = `jqcprod-backend:e80ea4a`. |
+| Verify | `/health/ready` 200 (database/redis ok, from outside); `/ops/orders/new/` 302 to `/admin/login/`; `/admin/login/` 200; `/api/v1/config/app/` 200; `Order._meta.get_field("offer_removed")` exists; orders 2 / items 4 before and after; Celery ping 2 nodes; no web log errors. Nothing seeded, nothing deleted. |
+| Other sites | `nginx -T` md5 `c270e792…` before and after (unchanged); the 27-name union identical before/after (`/srv/jqc/logs/sites-{before,after}-e80ea4a.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:1f86d32 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 1f86d32 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (the new column has a DB default, so the old code still inserts orders). Schema rollback only by restoring `backups/pre-e80ea4a.dump` with `pg_restore --clean`, which drops anything saved after it.
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -326,14 +338,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:1f86d32 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:e80ea4a docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9 jqcprod-backend:f720260 jqcprod-backend:6cb86ff jqcprod-backend:1f86d32
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9 jqcprod-backend:f720260 jqcprod-backend:6cb86ff jqcprod-backend:1f86d32 jqcprod-backend:e80ea4a
 sudo rm -rf /srv/jqc-prod
 ```
 
