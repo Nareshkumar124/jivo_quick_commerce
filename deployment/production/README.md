@@ -305,6 +305,19 @@ Legal text only: the contact page labels the GSTIN as "GSTIN (Jivo Beverages Pvt
 
 For the Play review of Jivo Rider: user 22 (`review.rider@jivo.in`, fixed code from `STORE_REVIEW_LOGINS`) registered and approved through the rider and KYC services as Rider id 1 "Play Reviewer": BICYCLE, home store `JIVOMP01`, `cash_limit` 0.00, dummy documents ("REVIEW - DUMMY DOCUMENT") and dummy bank details, left OFFLINE. There is no flag to exclude it from dispatch: it can only go online within 2 km of the store, and staff must not assign orders to it by hand. Undo: `kyc.suspend_rider(1, by=<superuser>, reason="Play review finished")`.
 
+### 2026-12-10 update 16: code `1f86d32` (owner approved: "make it live now", including the migration)
+
+Staff orders: custom unit price (`orders.set_custom_price`), vehicle/driver details, pay later, All orders page. **Migration:** `orders.0011_staff_order_extras` only (`migrate --plan` showed nothing else): new columns with `db_default` or nullable, a new permission, `order_store_payment_mode_self_only` dropped and re-added (now also allows pay later), three new check constraints that hold on existing rows. Production first, then staging. No env, nginx or compose change.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:1f86d32` from pushed `main` (`git -c core.autocrlf=false archive`; log `logs/build-1f86d32.log`; static manifest present). Pre-deploy dump `backups/pre-1f86d32.dump` (+ `.sha256`, 600, 106 table-data entries). `release` (`logs/release-1f86d32.log`): no issues, `orders.0011_staff_order_extras` OK. Static copied additively. beat stopped, then web/worker/worker-slow/beat up (one beat). `DEPLOYED_SHA` = `1f86d32`; `DEPLOYED_IMAGE` (new file) = `jqcprod-backend:1f86d32`. |
+| Roles | post_migrate role sync: `orders.set_custom_price` → Super Admin and Store Manager (checked in the shell). |
+| Verify | `/health/ready` 200 (database/redis ok, from outside); `/ops/orders/` 302 to `/admin/login/`; `/admin/login/` 200; `/api/v1/config/app/` 200; `Order._meta.get_field("pay_later")` exists; orders 2 / items 4 before and after (read-only shell); Celery ping 2 nodes; no web log errors. Nothing seeded, nothing deleted. |
+| Other sites | `nginx -T` changed by someone else before this run (`sites-enabled/global-multi-app.conf`, 2026-12-10 13:20 IST): new md5 baseline `c270e792…`, 22 server names (bi, www.bi, hr, sapportal, offer.jivomart.in no longer served, 404). Checked the 27-name union before/after (`/srv/jqc/logs/server_names-check-1f86d32.txt`, `sites-{before,after}-1f86d32.txt`): identical; md5 unchanged by us. |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:6cb86ff && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 6cb86ff > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (new columns have DB defaults or are nullable, so the old code still inserts orders; a pay-later order made meanwhile keeps `PAYMENT_PENDING`, which the old code does not know. Schema rollback only by restoring `backups/pre-1f86d32.dump` with `pg_restore --clean`, which drops anything saved after it).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -313,14 +326,14 @@ and monitoring (step 7). Online payment: put the Razorpay **live** keys and webh
 
 **Stop the app only (keeps DB and infra):**
 ```bash
-cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:6cb86ff docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
+cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:1f86d32 docker compose -p jqcprod -f compose.prod.yml stop web worker worker-slow beat
 ```
 
 **Undo (touches only production):**
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9 jqcprod-backend:f720260 jqcprod-backend:6cb86ff
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9 jqcprod-backend:f720260 jqcprod-backend:6cb86ff jqcprod-backend:1f86d32
 sudo rm -rf /srv/jqc-prod
 ```
 
