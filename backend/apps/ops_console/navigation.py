@@ -219,6 +219,13 @@ MODULES: tuple[NavSection, ...] = (
                 capability="new_order",
             ),
             NavItem(
+                "All orders",
+                "list_alt",
+                "ops:order-list",
+                ("orders.view_order",),
+                surface=OPS,
+            ),
+            NavItem(
                 "Orders",
                 "receipt",
                 "admin:orders_order_changelist",

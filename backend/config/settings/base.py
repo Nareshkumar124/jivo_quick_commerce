@@ -645,7 +645,7 @@ SPECTACULAR_SETTINGS = {
         "CouponIneligibleReasonEnum": "apps.promotions.choices.CouponIneligibleReason",
         "OrderStatusEnum": "apps.orders.choices.OrderStatus",
         "PaymentMethodEnum": "apps.orders.choices.PaymentMethod",
-        "PaymentStatusEnum": "apps.orders.choices.PaymentStatus",
+        "PaymentStatusEnum": "apps.orders.choices.AppPaymentStatus",
         "OrderListStatusEnum": "apps.orders.choices.OrderListStatus",
         "CancelReasonEnum": "apps.orders.choices.CancelReason",
         "WebhookResultEnum": "apps.payments.choices.WebhookResult",

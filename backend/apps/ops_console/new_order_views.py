@@ -28,6 +28,7 @@ from apps.ops_console.order_views import _run
 from apps.ops_console.scoping import scope_to_stores
 from apps.ops_console.views import ops_context
 from apps.orders.models import Order
+from apps.orders.services import can_set_custom_price
 
 TITLE = "New order"
 PAYMENT_MODES = frozenset({new_order.CASH, new_order.UPI})
@@ -38,22 +39,65 @@ def _store(request, source) -> object | None:
 
 
 def _bill(request, store, lines: list[dict], fulfilment: str) -> dict:
-    """The lines + bill partial's context: the service's `CartState`, or its refusal."""
-    context = {"lines": lines, "state": None, "bill_error": "", "store": store}
+    """The lines + bill partial's context: the service's `CartState`, or its refusal.
+
+    A refused custom price (no permission, above MRP, not a number) must not hide the lines, or
+    staff could not fix it: the bill is shown at the normal prices, the typed price stays in its
+    input and the service's message sits on that line (or above the lines)."""
+    context = {
+        "lines": lines,
+        "state": None,
+        "bill_error": "",
+        "store": store,
+        "can_price": can_set_custom_price(request.user),
+        "priced_lines": [],
+        "price_refused": False,
+    }
     if store is None:
         context["bill_error"] = "Choose a store first."
         return context
     if fulfilment not in (new_order.SELF, new_order.RIDER):
         fulfilment = new_order.SELF
     context["fulfilment"] = fulfilment
+    typed = {line["variant_id"]: line["unit_price"] for line in lines if "unit_price" in line}
+    price_error = ""
     try:
-        context["state"] = order_actions.staff_order_bill(
+        state = order_actions.staff_order_bill(
             store.pk, lines, actor=request.user, fulfilment=fulfilment
         )
     except order_actions.ActionUnavailable:
         context["bill_error"] = order_actions.MSG_UNAVAILABLE
+        return context
     except order_actions.ActionRefused as refusal:
-        context["bill_error"] = refusal.message
+        if not typed:
+            context["bill_error"] = refusal.message
+            return context
+        price_error = refusal.message
+        plain = [{k: v for k, v in line.items() if k != "unit_price"} for line in lines]
+        try:
+            state = order_actions.staff_order_bill(
+                store.pk, plain, actor=request.user, fulfilment=fulfilment
+            )
+        except order_actions.ActionRefused as again:
+            context["bill_error"] = again.message
+            return context
+        context["price_refused"] = True
+    context["state"] = state
+    placed = False
+    for line in state.lines:
+        name = f"{line.variant.product.name} {line.variant.name}"
+        error = ""
+        if price_error and line.variant.pk in typed and name in price_error:
+            error, placed = price_error, True
+        context["priced_lines"].append(
+            {
+                "line": line,
+                "value": typed.get(line.variant.pk, line.billed_price),
+                "error": error,
+            }
+        )
+    if price_error and not placed:
+        context["bill_error"] = price_error
     return context
 
 
@@ -199,5 +243,5 @@ def order_complete(request, order_id: int):
         lambda: order_actions.complete_self_order(
             order, actor=request.user, payment_mode=mode, ip=client_ip(request)
         ),
-        f"Order {order.order_number} completed: handed over and paid at the store.",
+        new_order.complete_message,
     )

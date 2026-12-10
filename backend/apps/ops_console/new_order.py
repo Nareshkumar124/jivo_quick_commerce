@@ -36,9 +36,15 @@ SELF = "SELF"
 RIDER = "RIDER"
 CASH = "CASH"
 UPI = "UPI"
+PAY_LATER = "PAY_LATER"
 NEW_ADDRESS = "new"
 
 LINE_PREFIX = "qty_"
+# 08 §2.2 custom unit price: `price_<variant id>` is the typed price, `price_default_<id>` the
+# normal price the input was prefilled with. Unchanged (equal) means no custom price, so a
+# volume tier that moves the normal price never turns a prefilled value into an override.
+PRICE_PREFIX = "price_"
+PRICE_DEFAULT_PREFIX = "price_default_"
 MAX_LINES = 50
 MAX_QUANTITY = 999
 SEARCH_LIMIT = 20
@@ -58,6 +64,9 @@ FIELD_FOR_KEY = {
     "payment_mode": "payment_mode",
     "address": "address",
     "rider": "rider",
+    "vehicle_number": "vehicle_number",
+    "driver_name": "driver_name",
+    "driver_phone": "driver_phone",
     "address.lat": "pin",
     "address.lng": "pin",
     **{f"address.{name}": name for name in ADDRESS_FIELDS},
@@ -94,8 +103,8 @@ class NewOrderForm(forms.Form):
         widget=forms.RadioSelect,
     )
     payment_mode = forms.ChoiceField(
-        label="Customer pays at the store by",
-        choices=((CASH, "Cash"), (UPI, "UPI at the store")),
+        label="Customer pays",
+        choices=((CASH, "Cash"), (UPI, "UPI at the store"), (PAY_LATER, "Pay later")),
         required=False,
         initial=CASH,
         widget=forms.RadioSelect,
@@ -119,6 +128,10 @@ class NewOrderForm(forms.Form):
         required=False, max_digits=12, decimal_places=2, widget=forms.HiddenInput
     )
     token = forms.CharField(widget=forms.HiddenInput)
+    # Optional vehicle details (08 §2.2); the service trims and checks the phone.
+    vehicle_number = _text("Vehicle number", max_length=20, autocomplete="off")
+    driver_name = _text("Driver name", max_length=100, autocomplete="off")
+    driver_phone = _text("Driver mobile", max_length=20, inputmode="tel", autocomplete="off")
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -179,10 +192,16 @@ class NewOrderForm(forms.Form):
             "fulfilment": data["fulfilment"],
             "expected_grand_total": data.get("expected_total"),
             "idempotency_key": data["token"],
+            "vehicle_number": data.get("vehicle_number") or "",
+            "driver_name": data.get("driver_name") or "",
+            "driver_phone": data.get("driver_phone") or "",
         }
         if data["fulfilment"] == SELF:
             kwargs["payment_mode"] = data.get("payment_mode") or None
             return kwargs
+        # A rider order is cash on delivery, or pay later (08 §2.2).
+        if data.get("payment_mode") == PAY_LATER:
+            kwargs["payment_mode"] = PAY_LATER
         choice = data.get("address") or ""
         if choice == NEW_ADDRESS:
             kwargs["new_address"] = self.new_address()
@@ -208,12 +227,21 @@ class NewOrderForm(forms.Form):
         return line_errors
 
 
+def complete_message(order) -> str:
+    """T15 toast / message: a pay-later order handed over without money stays pending."""
+    if getattr(order, "payment_status", None) == "PAYMENT_PENDING":
+        return f"Order {order.order_number} completed: handed over, payment pending (pay later)."
+    return f"Order {order.order_number} completed: handed over and paid at the store."
+
+
 # --------------------------------------------------------------------------- lines
 
 
 def parse_lines(data, *, add: str | None = None, minus: str | None = None) -> list[dict]:
     """`qty_<variant id>` fields as service lines (positive quantities only, at most
-    `MAX_LINES`), with `add` / `minus` (a variant id) applied for the + / - buttons."""
+    `MAX_LINES`), with `add` / `minus` (a variant id) applied for the + / - buttons. A line
+    whose `price_<id>` differs from its `price_default_<id>` carries it as `unit_price` (the
+    service checks the permission and the MRP)."""
     quantities: dict[int, int] = {}
     for key in data:
         if not key.startswith(LINE_PREFIX):
@@ -227,12 +255,41 @@ def parse_lines(data, *, add: str | None = None, minus: str | None = None) -> li
         variant_id = _int(raw)
         if variant_id is not None:
             quantities[variant_id] = min(max(quantities.get(variant_id, 0) + step, 0), MAX_QUANTITY)
-    lines = [
-        {"variant_id": variant_id, "quantity": quantity}
-        for variant_id, quantity in quantities.items()
-        if quantity > 0
-    ]
+    prices = typed_prices(data)
+    lines = []
+    for variant_id, quantity in quantities.items():
+        if quantity <= 0:
+            continue
+        line = {"variant_id": variant_id, "quantity": quantity}
+        if variant_id in prices:
+            line["unit_price"] = prices[variant_id]
+        lines.append(line)
     return lines[:MAX_LINES]
+
+
+def typed_prices(data) -> dict[int, str]:
+    """Variant id -> the typed unit price (raw text, at most 20 characters), only where it
+    differs from the price the input was prefilled with."""
+    prices: dict[int, str] = {}
+    for key in data:
+        if not key.startswith(PRICE_PREFIX) or key.startswith(PRICE_DEFAULT_PREFIX):
+            continue
+        variant_id = _int(key[len(PRICE_PREFIX) :])
+        value = str(data.get(key) or "").strip()[:20]
+        if variant_id is None or not value:
+            continue
+        default = str(data.get(f"{PRICE_DEFAULT_PREFIX}{variant_id}") or "").strip()
+        if default and _same_amount(value, default):
+            continue
+        prices[variant_id] = value
+    return prices
+
+
+def _same_amount(a: str, b: str) -> bool:
+    try:
+        return Decimal(a) == Decimal(b)
+    except InvalidOperation:
+        return False
 
 
 def _int(value) -> int | None:

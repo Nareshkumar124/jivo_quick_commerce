@@ -140,15 +140,14 @@ def _units(order) -> int:
 
 def _payment_type(order) -> str:
     from apps.delivery.choices import PaymentType
-    from apps.orders.choices import PaymentMethod
 
-    return PaymentType.COD if order.payment_method == PaymentMethod.COD else PaymentType.PREPAID
+    # Pay later (08 §2.2): nothing to collect, shown to the rider as prepaid.
+    return PaymentType.COD if order.rider_collects_cash else PaymentType.PREPAID
 
 
 def _cod_amount(order) -> str | None:
-    from apps.orders.choices import PaymentMethod
 
-    return money_str(order.grand_total) if order.payment_method == PaymentMethod.COD else None
+    return money_str(order.grand_total) if order.rider_collects_cash else None
 
 
 def offer_body(offer, order, task) -> dict:

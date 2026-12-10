@@ -14,6 +14,7 @@ from apps.orders.choices import (
     OrderCancelReason,
     OrderStatus,
     PaymentMethod,
+    app_payment_status,
     customer_cancellable,
 )
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
@@ -146,7 +147,7 @@ def order_body(order: Order, now: datetime | None = None) -> dict:
         "order_number": order.order_number,
         "status": order.status,
         "payment_method": order.payment_method,
-        "payment_status": order.payment_status,
+        "payment_status": app_payment_status(order.payment_status),
         "store": {"id": order.store_id, "name": order.store.name},
         "items": [line_body(item) for item in items],
         "item_count": units(items),
@@ -180,7 +181,7 @@ def summary_body(order: Order, now: datetime | None = None) -> dict:
         "order_number": order.order_number,
         "status": order.status,
         "payment_method": order.payment_method,
-        "payment_status": order.payment_status,
+        "payment_status": app_payment_status(order.payment_status),
         "store": {"id": order.store_id, "name": order.store.name},
         "item_count": units(items),
         "line_count": len(items),  # API request #57: from the prefetched lines, no query

@@ -21,8 +21,8 @@ Every cart and coupon operation goes through this module. Callers pass the store
 `X-Store-Id` (`apps.stores.services.StoreArea`: id, name, hours and service area, no query).
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 
@@ -188,6 +188,27 @@ def free_items_value(free_lines: Sequence[BillLine]) -> Decimal:
     return round_money(sum((line.line_mrp_total for line in free_lines), ZERO))
 
 
+def apply_price_overrides(
+    lines: Sequence[BillLine], overrides: Mapping[int, Decimal] | None
+) -> list[BillLine]:
+    """08 §2.2 custom unit price (staff orders): each line whose variant is in `overrides`
+    billed at that price instead (rounded; 0 <= price <= the line's MRP, else ValueError: the
+    service validates first, this is the last guard). The only place a custom price is applied:
+    `compute_bill()` and the order's lines both use it, so the preview and the order agree."""
+    if not overrides:
+        return list(lines)
+    billed = []
+    for line in lines:
+        price = overrides.get(line.variant_id)
+        if price is not None:
+            price = round_money(price)
+            if price < ZERO or price > line.mrp:
+                raise ValueError(f"Custom price {price} outside 0..{line.mrp}")
+            line = replace(line, selling_price=price)
+        billed.append(line)
+    return billed
+
+
 def compute_bill(
     lines: Sequence[BillLine],
     rules: PricingRules,
@@ -198,6 +219,7 @@ def compute_bill(
     fee_caps: Bill | None = None,
     free_lines: Sequence[BillLine] = (),
     fulfilment: str = Fulfilment.RIDER,
+    price_overrides: Mapping[int, Decimal] | None = None,
 ) -> Bill:
     """08 §6.2. `coupon` is a coupon already found applicable (promotions.check_coupon), or
     None. Fee thresholds compare against `item_total`, before the coupon (D-09). An empty cart's
@@ -209,9 +231,14 @@ def compute_bill(
     what it was, so the amount payable never increases.
 
     `fulfilment` SELF (08 §2.2, a no-rider order placed by staff): no delivery fee, no
-    small-cart fee and no handling fee. The only place that rule lives."""
+    small-cart fee and no handling fee. The only place that rule lives.
+
+    `price_overrides` (08 §2.2, staff orders): variant id -> custom unit price, applied by
+    `apply_price_overrides()` before anything else, so the item total, the fee thresholds and a
+    coupon (staff orders have none) all use the billed price. Free lines are never overridden."""
     if not lines:
         return EMPTY_BILL
+    lines = apply_price_overrides(lines, price_overrides)
     mrp_total = round_money(sum((line.line_mrp_total for line in lines), ZERO))
     items_total = item_total(lines)
     coupon_discount = ZERO
@@ -323,6 +350,16 @@ class CartLine:
     price: Decimal | None = None
     tier: object | None = None  # the `VariantPriceTier` applied, if any
     next_price: Decimal | None = None  # this line's lower price at the next tier (the nudge)
+    custom_price: Decimal | None = None  # 08 §2.2 staff orders: the custom unit price, if any
+
+    @property
+    def billed_price(self) -> Decimal:
+        """The unit price billed: the custom price (staff orders) or `unit_price`."""
+        return round_money(self.custom_price) if self.custom_price is not None else self.unit_price
+
+    @property
+    def billed_total(self) -> Decimal:
+        return self.billed_price * self.item.quantity
 
     @property
     def unit_price(self) -> Decimal:
@@ -785,10 +822,17 @@ class CartState:
     # free-carton reward on the cart (the fixed size, else the one the customer picked)
     fixed_free_variant: ProductVariant | None = None
     reward_variant_id: int | None = None
+    # 08 §2.2: staff orders' custom unit prices (variant id -> price); empty for carts
+    price_overrides: dict[int, Decimal] = field(default_factory=dict)
 
     @property
     def bill_lines(self) -> list[BillLine]:
         return [line.bill_line for line in self.lines]
+
+    @property
+    def billed_lines(self) -> list[BillLine]:
+        """The lines as billed: `bill_lines` with the custom prices applied (order snapshot)."""
+        return apply_price_overrides(self.bill_lines, self.price_overrides)
 
     @property
     def item_total(self) -> Decimal:
@@ -916,13 +960,39 @@ def evaluate(cart: Cart, store: StoreArea, user, *, now: datetime | None = None)
 
 
 def evaluate_lines(
-    items: Sequence[CartItem], store_id: int, *, fulfilment: str = Fulfilment.RIDER
+    items: Sequence[CartItem],
+    store_id: int,
+    *,
+    fulfilment: str = Fulfilment.RIDER,
+    price_overrides: Mapping[int, Decimal] | None = None,
 ) -> CartState:
     """08 §2.2 (T2s): a staff order's lines priced like a cart at `store_id`: the same prices,
     tiers, stock checks and volume offer (free cartons), no coupon and no tip, billed by
     `compute_bill()` with the order's `fulfilment` (SELF: no delivery, small-cart or handling
-    fee). `items` are unsaved `CartItem`s (variant id and quantity); nothing is saved."""
-    lines = price_lines(items, store_id)
+    fee). `items` are unsaved `CartItem`s (variant id and quantity); nothing is saved.
+    `price_overrides`: custom unit prices (variant id -> price, already validated), billed by
+    `compute_bill()`; each line keeps its normal price as `unit_price` (the volume offer's
+    cheapest-size rule uses it) and shows the billed one as `billed_price`."""
+    return evaluate_priced(
+        price_lines(items, store_id),
+        store_id,
+        fulfilment=fulfilment,
+        price_overrides=price_overrides,
+    )
+
+
+def evaluate_priced(
+    lines: list[CartLine],
+    store_id: int,
+    *,
+    fulfilment: str = Fulfilment.RIDER,
+    price_overrides: Mapping[int, Decimal] | None = None,
+) -> CartState:
+    """`evaluate_lines()` on lines already priced by `price_lines()` (a staff order checks its
+    custom prices against them first)."""
+    overrides = dict(price_overrides or {})
+    for line in lines:
+        line.custom_price = overrides.get(line.variant.pk)
     rules = pricing_rules(store_id)
     earned = bool(rules.free_unit_every) and paid_units(lines) >= rules.free_unit_every
     fixed = fixed_free_variant(store_id, rules, lines, full=earned)
@@ -932,8 +1002,9 @@ def evaluate_lines(
         rules,
         free_lines=[line.bill_line for line in free_lines],
         fulfilment=fulfilment,
+        price_overrides=overrides,
     )
-    return CartState(lines, rules, None, bill, free_lines, offer, fixed, None)
+    return CartState(lines, rules, None, bill, free_lines, offer, fixed, None, overrides)
 
 
 def _thresholds(state: CartState) -> dict:

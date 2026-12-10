@@ -38,7 +38,7 @@ from apps.delivery.choices import CodMode, DeliveryFailReason
 from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.models import RIDER_BUSY_STATUSES, DeliveryTask, Rider
 from apps.delivery.services import cod_qr, dispatch, tasks
-from apps.orders.choices import ActorType, OrderStatus, PaymentMethod
+from apps.orders.choices import ActorType, OrderStatus
 from apps.stores.services import stores_for
 
 MSG_TASK = "This order has no delivery in that state."
@@ -113,7 +113,7 @@ def confirm_delivery(
         if task.status != TS.AT_CUSTOMER or task.rider_id is None:
             raise ValidationError(MSG_TASK)
         cod = None
-        if order.payment_method == PaymentMethod.COD:
+        if order.rider_collects_cash:
             if cod_mode not in CodMode.values:
                 raise ValidationError(MSG_COD_MODE)
             paid = cod_qr.paid_qr(task)
@@ -299,7 +299,7 @@ def assignable_riders(order_id: int, *, by) -> list[dict]:
         .annotate(distance=Distance("current_location", order.store.location))
         .order_by("distance", "pk")
     )
-    cod = order.payment_method == PaymentMethod.COD
+    cod = order.rider_collects_cash
     return [
         {
             "rider_id": rider.pk,

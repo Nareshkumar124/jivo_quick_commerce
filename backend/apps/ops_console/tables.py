@@ -34,6 +34,15 @@ class Filter:
     apply: Callable[[QuerySet, str], QuerySet]
 
 
+@dataclass(frozen=True)
+class DateFilter:
+    """A date input (YYYY-MM-DD); `apply` gets the parsed `date`. An invalid date is ignored."""
+
+    name: str
+    label: str
+    apply: Callable[[QuerySet, Any], QuerySet]
+
+
 class DataTable:
     def __init__(
         self,
@@ -45,7 +54,7 @@ class DataTable:
         columns: Sequence[Column],
         search_fields: Sequence[str] = (),
         search_placeholder: str = "Search",
-        filters: Sequence[Filter] = (),
+        filters: Sequence[Filter | DateFilter] = (),
         per_page: int = 10,
         empty_title: str = "No results",
         empty_message: str = "",
@@ -74,6 +83,13 @@ class DataTable:
                 ),
             )
         for table_filter in self.filters:
+            if isinstance(table_filter, DateFilter):
+                fields[table_filter.name] = forms.DateField(
+                    label=table_filter.label,
+                    required=False,
+                    widget=UnfoldAdminTextInputWidget(attrs={"type": "date"}),
+                )
+                continue
             fields[table_filter.name] = forms.ChoiceField(
                 label=table_filter.label,
                 required=False,

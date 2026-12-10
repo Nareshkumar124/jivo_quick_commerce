@@ -1,0 +1,7 @@
+{% extends "ops/base.html" %}
+
+{% block content %}
+    {# All orders (app and staff-made), newest first. Context: table (tables.DataTable). #}
+    <p class="mb-4 ops-text-secondary">Every order in your stores, newest first. Open an order for its details and actions.</p>
+    {% include "ops/components/data_table.html" with table=table %}
+{% endblock %}

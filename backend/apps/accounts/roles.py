@@ -284,6 +284,11 @@ ORDER_STAFF_CREATE = "orders.create_staff_order"
 for _role in (OPS, STORE_MANAGER):
     ROLE_PERMISSIONS[_role] = [*ROLE_PERMISSIONS[_role], ORDER_STAFF_CREATE]
 
+# Custom unit price on staff-made orders (08 §2.2, owner decision 2026-12-10): Super Admin
+# (through SUPER_ADMIN_APPS) and Store Manager only; any user with the explicit permission too.
+ORDER_CUSTOM_PRICE = "orders.set_custom_price"
+ROLE_PERMISSIONS[STORE_MANAGER] = [*ROLE_PERMISSIONS[STORE_MANAGER], ORDER_CUSTOM_PRICE]
+
 # Profit and loss (ADR 0005, user decision 2026-12-05): only owners see cost prices, gateway fees
 # in the P&L and profit. `reports.view_profit` and the `catalog.VariantCost` model permissions
 # reach Super Admin through SUPER_ADMIN_APPS ("reports", "catalog") and superusers through

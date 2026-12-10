@@ -26,6 +26,7 @@ from apps.delivery.choices import (
 )
 from apps.orders.choices import (
     ActorType,
+    AppPaymentStatus,
     CancelReason,
     FreeSource,
     OrderCancelReason,
@@ -34,7 +35,6 @@ from apps.orders.choices import (
     OrderRefundStatus,
     OrderStatus,
     PaymentMethod,
-    PaymentStatus,
     RatingTag,
     ReorderIssueReason,
 )
@@ -249,7 +249,7 @@ class OrderSerializer(serializers.Serializer):
     )
     status = serializers.ChoiceField(choices=OrderStatus.choices, help_text="08 §1.")
     payment_method = serializers.ChoiceField(choices=PaymentMethod.choices)
-    payment_status = serializers.ChoiceField(choices=PaymentStatus.choices)
+    payment_status = serializers.ChoiceField(choices=AppPaymentStatus.choices)
     store = OrderStoreSerializer()
     items = OrderLineSerializer(many=True)
     item_count = serializers.IntegerField(
@@ -327,7 +327,7 @@ class OrderSummarySerializer(serializers.Serializer):
     order_number = serializers.CharField()
     status = serializers.ChoiceField(choices=OrderStatus.choices)
     payment_method = serializers.ChoiceField(choices=PaymentMethod.choices)
-    payment_status = serializers.ChoiceField(choices=PaymentStatus.choices)
+    payment_status = serializers.ChoiceField(choices=AppPaymentStatus.choices)
     store = OrderStoreSerializer()
     item_count = serializers.IntegerField(
         min_value=1,

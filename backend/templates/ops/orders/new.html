@@ -65,11 +65,22 @@
                         </label>
                     {% endfor %}
                     {% for error in form.payment_mode.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert">{{ error }}</p>{% endfor %}
-                    <p class="ops-text-subtle text-xs">No delivery or handling fee. The order is marked paid when you press "Complete order" after packing.</p>
+                    <p class="ops-text-subtle text-xs">No delivery or handling fee. The order is marked paid when you press "Complete order" after packing. Pay later: the customer takes the order now and pays afterwards; mark it paid from the order page.</p>
                 </fieldset>
 
                 <div class="ops-sm-form mt-4" x-show="fulfilment === 'RIDER'" x-cloak data-testid="rider-options">
-                    <p class="ops-text-subtle text-xs">Cash on delivery: the rider collects the payment. Pick the delivery address under the customer.</p>
+                    <fieldset class="ops-sm-form" data-testid="rider-payment">
+                        <legend class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">Customer pays</legend>
+                        <label class="flex gap-2 items-center">
+                            <input type="radio" name="payment_mode" value="" x-bind:disabled="fulfilment !== 'RIDER'" {% if form.payment_mode.value != "PAY_LATER" %}checked{% endif %} data-testid="rider-payment-COD">
+                            <span>Cash on delivery (the rider collects it)</span>
+                        </label>
+                        <label class="flex gap-2 items-center">
+                            <input type="radio" name="payment_mode" value="PAY_LATER" x-bind:disabled="fulfilment !== 'RIDER'" {% if form.payment_mode.value == "PAY_LATER" %}checked{% endif %} data-testid="rider-payment-PAY_LATER">
+                            <span>Pay later (the rider collects nothing)</span>
+                        </label>
+                    </fieldset>
+                    <p class="ops-text-subtle text-xs">Pick the delivery address under the customer.</p>
                     <div class="ops-sm-form" x-show="address === '{{ customer.new_value }}'" x-cloak data-testid="new-address">
                         {% include "ops/components/form_field.html" with field=form.house %}
                         {% include "ops/components/form_field.html" with field=form.building_street %}
@@ -86,6 +97,15 @@
                     </div>
                     {% for error in form.rider.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert">{{ error }}</p>{% endfor %}
                 </div>
+
+                <details class="mt-4" {% if form.vehicle_number.value or form.driver_name.value or form.driver_phone.value or form.driver_phone.errors %}open{% endif %} data-testid="vehicle-details">
+                    <summary class="cursor-pointer font-semibold text-xs text-font-important-light dark:text-font-important-dark">Vehicle details (optional)</summary>
+                    <div class="ops-sm-form mt-2">
+                        {% include "ops/components/form_field.html" with field=form.vehicle_number %}
+                        {% include "ops/components/form_field.html" with field=form.driver_name %}
+                        {% include "ops/components/form_field.html" with field=form.driver_phone %}
+                    </div>
+                </details>
             </section>
         </div>
 

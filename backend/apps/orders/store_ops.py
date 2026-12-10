@@ -454,7 +454,7 @@ def mark_item_unavailable(order_id: int, item_id: int, *, unavailable: int, by) 
                 key=f"t8a:{order.pk}:{item.pk}:{unavailable}",
             )
             order_refunds.alert_if_not_refunded(order, refund, context="T8a")
-        if order.payment_method == PaymentMethod.COD and difference > 0:
+        if order.rider_collects_cash and difference > 0:
             # Phase 5: the rider collects the new amount ("collect ₹X, was ₹Y") and is told.
             from apps.delivery.services.dispatch import cod_amount_changed
 
