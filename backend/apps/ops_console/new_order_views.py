@@ -22,9 +22,8 @@ from django.views.decorators.http import require_POST
 from unfold.widgets import UnfoldAdminSelectWidget
 
 from apps.core.net import client_ip
-from apps.ops_console import capabilities, new_order, order_actions
+from apps.ops_console import capabilities, new_order, order_actions, responses
 from apps.ops_console.access import ops_view
-from apps.ops_console.order_views import _run
 from apps.ops_console.scoping import scope_to_stores
 from apps.ops_console.views import ops_context
 from apps.orders.models import Order
@@ -245,7 +244,7 @@ def order_complete(request, order_id: int):
     if mode and mode not in PAYMENT_MODES:
         raise Http404  # a crafted value; the service would refuse it too
     back = reverse("admin:orders_order_change", args=[order.pk])
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: order_actions.complete_self_order(

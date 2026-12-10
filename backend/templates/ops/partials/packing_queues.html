@@ -125,9 +125,10 @@
                                     {% elif order.status == "PACKED" and order.fulfilment == "SELF" %}
                                         {# 08 T15: a store sale is handed over and paid at the store; no rider, no pickup code. #}
                                         {% if caps.new_order and actions.complete_self_order %}
-                                            <form class="ops-store-sale" hx-post="{% url 'ops:order-complete' order.pk %}" hx-swap="none" hx-disabled-elt="find button"
+                                            <form class="ops-store-sale" method="post" action="{% url 'ops:order-complete' order.pk %}" hx-post="{% url 'ops:order-complete' order.pk %}" hx-swap="none" hx-disabled-elt="find button"
                                                   hx-confirm="Hand over order {{ order.order_number }} and confirm the customer paid {{ order.grand_total|inr }} at the store by the method chosen? Stock leaves the store now." data-confirm-title="Complete order" data-confirm-label="Complete order"
                                                   data-testid="complete-box-{{ order.order_number }}">
+                                                {% csrf_token %}
                                                 <fieldset>
                                                     <legend class="font-semibold">Customer paid by</legend>
                                                     <div class="ops-store-sale__modes">

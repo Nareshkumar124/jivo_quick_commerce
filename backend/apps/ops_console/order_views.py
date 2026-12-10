@@ -14,10 +14,8 @@ to 403 (role), 404 (order or line not in scope), 400 (bad input) or 409 (wrong s
 """
 
 import json
-from urllib.parse import quote
 
 from django.conf import settings
-from django.contrib import messages
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -25,7 +23,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from apps.ops_console import board as board_data
-from apps.ops_console import capabilities, order_actions, packing
+from apps.ops_console import capabilities, order_actions, packing, responses
 from apps.ops_console.access import is_htmx, ops_view
 from apps.ops_console.dates import ist_when
 from apps.ops_console.forms import (
@@ -42,7 +40,6 @@ from apps.orders.choices import OrderStatus, StorePaymentMode
 from apps.orders.models import Order
 
 DEFAULT_POLL_SECONDS = 10  # 05 §1.2 "falls back to HTMX polling every 10 s"
-MESSAGE_HEADER = "X-Ops-Message"
 
 
 def poll_seconds() -> int:
@@ -55,42 +52,6 @@ def _common(request) -> dict:
         "actions": order_actions.availability(),
         "poll_seconds": poll_seconds(),
     }
-
-
-def _done(request, message: str, back: str) -> HttpResponse:
-    if is_htmx(request):
-        response = HttpResponse(status=204)
-        response["HX-Trigger"] = json.dumps(
-            {"ops:toast": {"message": message, "tone": "success"}, "ops:refresh": True}
-        )
-        return response
-    messages.success(request, message)
-    return redirect(back)
-
-
-def _refused(request, message: str, status: int, back: str) -> HttpResponse:
-    if is_htmx(request):
-        response = HttpResponse(message, status=status, content_type="text/plain")
-        # Header values must be latin-1: percent-encode, ops.js decodes.
-        response[MESSAGE_HEADER] = quote(message)
-        return response
-    messages.error(request, message)
-    return redirect(back)
-
-
-def _form_message(form) -> str:
-    return " ".join(str(error) for errors in form.errors.values() for error in errors)
-
-
-def _run(request, back: str, call, success) -> HttpResponse:
-    """Run the service call; `success` is the toast text, or a function of the call's result."""
-    try:
-        result = call()
-    except order_actions.ActionUnavailable:
-        return _refused(request, order_actions.MSG_UNAVAILABLE, 501, back)
-    except order_actions.ActionRefused as refusal:
-        return _refused(request, refusal.message, refusal.status, back)
-    return _done(request, success(result) if callable(success) else success, back)
 
 
 # --------------------------------------------------------------------------- live board
@@ -125,11 +86,11 @@ def live_board_columns(request):
 def _cancel(request, order: Order, back: str) -> HttpResponse:
     reasons = order_actions.cancel_reasons()
     if reasons is None or not order_actions.available(order_actions.CANCEL):
-        return _refused(request, order_actions.MSG_UNAVAILABLE, 501, back)
+        return responses.refused(request, order_actions.MSG_UNAVAILABLE, 501, back)
     form = CancelOrderForm(request.POST, reasons=reasons)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
-    return _run(
+        return responses.refused(request, responses.form_message(form), 400, back)
+    return responses.run(
         request,
         back,
         lambda: order_actions.cancel(
@@ -215,17 +176,17 @@ def packing_step(request, code: str, order_id: int, step: str):
         # 08 §8: the accept dialog's "Delivery by"; a time left as shown changes nothing.
         form = EtaForm(request.POST)
         if not form.is_valid():
-            return _refused(request, _form_message(form), 400, back)
+            return responses.refused(request, responses.form_message(form), 400, back)
         eta_at = form.cleaned_data["eta_at"]
         if kept_eta(eta_at, order.eta_at):
             eta_at = None
-        return _run(
+        return responses.run(
             request,
             back,
             lambda: order_actions.accept(order, actor=request.user, eta_at=eta_at),
             success.format(number=order.order_number),
         )
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: action(order, actor=request.user),
@@ -241,8 +202,8 @@ def packing_eta(request, code: str, order_id: int):
     _store, order, back = _store_order(request, code, order_id)
     form = EtaForm(request.POST)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
-    return _run(
+        return responses.refused(request, responses.form_message(form), 400, back)
+    return responses.run(
         request,
         back,
         lambda: order_actions.set_eta(
@@ -263,7 +224,7 @@ def packing_unavailable(request, code: str, order_id: int):
     if not form.is_valid():
         if form.has_error(NON_FIELD_ERRORS, "not_found"):
             return HttpResponse(status=404)  # another order's line: as if it did not exist
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     line = form.line
     total = form.cleaned_data["quantity_unavailable"]
     removed = total - line.quantity_unavailable  # units, for the message only
@@ -276,7 +237,7 @@ def packing_unavailable(request, code: str, order_id: int):
             return f"{name}: already marked; nothing changed."
         return f"{name}: {removed} unit{'s' if removed != 1 else ''} removed."
 
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: order_actions.mark_unavailable(order, line.pk, total, actor=request.user),
@@ -298,10 +259,10 @@ def packing_accepting(request, code: str):
     back = reverse("ops:packing", args=[store.code])
     form = AcceptingForm(request.POST)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     accepting = form.cleaned_data["accepting"]
     message = "Store is taking orders again." if accepting else "Store paused: no new orders."
-    response = _run(
+    response = responses.run(
         request,
         back,
         lambda: order_actions.set_accepting(store, accepting, actor=request.user),

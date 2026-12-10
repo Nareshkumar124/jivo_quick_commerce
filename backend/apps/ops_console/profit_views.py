@@ -12,7 +12,6 @@ services check the permission again (`PermissionDenied` -> 403).
 
 import csv
 import io
-import json
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -26,10 +25,9 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.catalog import costs
 from apps.catalog.models import ProductVariant
-from apps.ops_console import profit
+from apps.ops_console import profit, responses
 from apps.ops_console.access import forbidden, is_htmx, ops_view
 from apps.ops_console.dates import DISPLAY_TZ
-from apps.ops_console.order_views import _form_message, _refused
 from apps.ops_console.params import has_nul
 from apps.ops_console.views import ops_context
 from apps.reports import pnl
@@ -206,17 +204,6 @@ def cost_history_page(request, variant_id: int):
     return render(request, "ops/profit/cost_history.html", context)
 
 
-def _done(request, message: str, back: str) -> HttpResponse:
-    if is_htmx(request):
-        response = HttpResponse(status=204)
-        response["HX-Trigger"] = json.dumps(
-            {"ops:toast": {"message": message, "tone": "success"}, "ops:refresh": True}
-        )
-        return response
-    messages.success(request, message)
-    return redirect(back)
-
-
 def _service_message(error: ValidationError) -> str:
     if hasattr(error, "message_dict"):
         return " ".join(m for msgs in error.message_dict.values() for m in msgs)
@@ -234,7 +221,7 @@ def cost_set(request, variant_id: int):
         back = reverse("ops:costs")
     form = profit.CostForm(request.POST)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     data = form.cleaned_data
     try:
         row = costs.set_variant_cost(
@@ -245,14 +232,14 @@ def cost_set(request, variant_id: int):
             note=data.get("note", ""),
         )
     except PermissionDenied:
-        return _refused(request, costs.MSG_NO_PERMISSION, 403, back)
+        return responses.refused(request, costs.MSG_NO_PERMISSION, 403, back)
     except ValidationError as error:
-        return _refused(request, _service_message(error), 400, back)
+        return responses.refused(request, _service_message(error), 400, back)
     start = timezone.localtime(row.effective_from, DISPLAY_TZ)
     when = "now" if data.get("effective_from") is None else start.strftime("%d %b %Y")
     from apps.ops_console.money import inr
 
-    return _done(
+    return responses.done(
         request, f"Cost of {_label(variant)} saved: {inr(row.unit_cost)} from {when}.", back
     )
 

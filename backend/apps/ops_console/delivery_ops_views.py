@@ -28,9 +28,9 @@ from django.views.decorators.http import require_POST
 from apps.core.net import client_ip
 from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.models import Rider
-from apps.ops_console import capabilities, delivery_ops, order_actions
+from apps.ops_console import capabilities, delivery_ops, order_actions, responses
 from apps.ops_console import dispatch as dispatch_data
-from apps.ops_console.access import ops_view
+from apps.ops_console.access import ops_view, store_param
 from apps.ops_console.delivery_ops_forms import (
     CashDepositForm,
     CreatePayoutsForm,
@@ -38,8 +38,7 @@ from apps.ops_console.delivery_ops_forms import (
     FailDeliveryForm,
     MarkPaidForm,
 )
-from apps.ops_console.order_views import _form_message, _refused, _run, poll_seconds
-from apps.ops_console.params import parse_ascii_id
+from apps.ops_console.order_views import poll_seconds
 from apps.ops_console.views import ops_context
 from apps.orders.choices import OrderStatus
 from apps.stores.services import stores_for
@@ -89,7 +88,7 @@ def _back(task) -> str:
 @require_POST
 def task_unlock_pickup(request, task_id: int):
     task = _task(request, task_id)
-    return _run(
+    return responses.run(
         request,
         _back(task),
         lambda: delivery_ops.unlock_pickup(
@@ -103,7 +102,7 @@ def task_unlock_pickup(request, task_id: int):
 @require_POST
 def task_unlock_otp(request, task_id: int):
     task = _task(request, task_id)
-    return _run(
+    return responses.run(
         request,
         _back(task),
         lambda: delivery_ops.unlock_otp(task.order_id, actor=request.user, ip=client_ip(request)),
@@ -117,8 +116,8 @@ def task_fail(request, task_id: int):
     task = _task(request, task_id)
     form = FailDeliveryForm(request.POST, reasons=delivery_ops.fail_reasons())
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, _back(task))
-    return _run(
+        return responses.refused(request, responses.form_message(form), 400, _back(task))
+    return responses.run(
         request,
         _back(task),
         lambda: delivery_ops.fail_delivery(
@@ -142,7 +141,7 @@ def rider_force_offline(request, rider_id: int):
     )
     if rider is None:
         raise Http404("No such rider.")
-    return _run(
+    return responses.run(
         request,
         reverse("ops:dispatch"),
         lambda: delivery_ops.force_offline(rider.pk, actor=request.user, ip=client_ip(request)),
@@ -153,19 +152,12 @@ def rider_force_offline(request, rider_id: int):
 # --------------------------------------------------------------------------- cash (05 §1.5)
 
 
-def _store_id(request) -> int | None:
-    store_id = parse_ascii_id(request.GET.get("store") or request.POST.get("store") or "")
-    if store_id is None:
-        return None
-    return store_id if stores_for(request.user).filter(pk=store_id).exists() else None
-
-
 def _can_record(user) -> bool:
     return user.has_perm("delivery.record_cash_deposit")
 
 
 def _cash_context(request) -> dict:
-    store_id = _store_id(request)
+    store_id = store_param(request, include_post=True)
     riders = list(delivery_ops.cash_riders(request.user, store_id)[: CASH_LIMIT + 1])
     stores = list(stores_for(request.user).only("pk", "code", "name").order_by("code"))
     if store_id is None and len(stores) == 1:
@@ -215,14 +207,14 @@ def cash_deposit(request, rider_id: int):
     back = reverse("ops:cash")
     form = CashDepositForm(request.POST)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     # The cash is received at the rider's home store (code review). `cash.record_deposit` only
     # checks that the store is one of the user's, so a different posted store is refused here.
     posted = request.POST.get("store", "")
     if posted and posted != str(rider.home_store_id):
-        return _refused(request, MSG_DEPOSIT_STORE, 400, back)
+        return responses.refused(request, MSG_DEPOSIT_STORE, 400, back)
     amount = form.cleaned_data["amount"]
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: delivery_ops.record_deposit(
@@ -280,7 +272,7 @@ def payouts_create(request):
     back = reverse("ops:payouts")
     form = CreatePayoutsForm(request.POST)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     data = form.cleaned_data
 
     def done(payouts) -> str:
@@ -289,7 +281,7 @@ def payouts_create(request):
             return "Nothing to pay for this period."
         return f"{count} payout{'s' if count != 1 else ''} created."
 
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: delivery_ops.create_payouts(
@@ -300,6 +292,9 @@ def payouts_create(request):
 
 
 def _payout(payout_id: int):
+    """Payouts are global (05 §3 "Payouts": Super Admin and Finance, no store scope), so a bare
+    id lookup is right here: every caller is behind `ops_view(capability=PAYOUTS)`, which holds
+    `delivery.manage_payouts`, a permission no store-limited role has (pinned in the tests)."""
     payout = _payout_model().objects.select_related("rider").filter(pk=payout_id).first()
     if payout is None:
         raise Http404("No such payout.")
@@ -313,8 +308,8 @@ def payout_mark_paid(request, payout_id: int):
     back = reverse("ops:payouts")
     form = MarkPaidForm(request.POST)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
-    return _run(
+        return responses.refused(request, responses.form_message(form), 400, back)
+    return responses.run(
         request,
         back,
         lambda: delivery_ops.mark_paid(
@@ -331,7 +326,7 @@ def payout_mark_paid(request, payout_id: int):
 @require_POST
 def payout_void(request, payout_id: int):
     payout = _payout(payout_id)
-    return _run(
+    return responses.run(
         request,
         reverse("ops:payouts"),
         lambda: delivery_ops.void_payout(payout.pk, actor=request.user, ip=client_ip(request)),

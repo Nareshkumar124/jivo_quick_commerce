@@ -32,14 +32,12 @@ from django.templatetags.static import static
 from django.urls import reverse
 
 from apps.ops_console import capabilities, csp, order_actions
-from apps.ops_console.access import forbidden, ops_view
+from apps.ops_console.access import forbidden, ops_view, store_param
 from apps.ops_console.forms import CancelOrderForm
 from apps.ops_console.order_views import poll_seconds
-from apps.ops_console.params import parse_ascii_id
 from apps.ops_console.scoping import scope_to_stores, visible_stores
 from apps.ops_console.status import BADGES, ORDER, TASK
 from apps.ops_console.views import ops_context
-from apps.stores.services import stores_for
 
 # Map providers (static/ops/js/map_provider_<name>.js registers `window.OpsMapProviders[name]`).
 # `OPS_MAP_PROVIDER` (config/admin_ui.py): "auto" = Google Maps JS when `GOOGLE_MAPS_WEB_KEY` is
@@ -120,14 +118,6 @@ def _snapshot_module():
     return live_ops
 
 
-def _store_id(request) -> int | None:
-    """The `store` filter, only if it is one of the user's stores (else no filter)."""
-    store_id = parse_ascii_id(request.GET.get("store", ""))
-    if store_id is None:
-        return None
-    return store_id if stores_for(request.user).filter(pk=store_id).exists() else None
-
-
 def _url_template(name: str) -> str:
     """A URL for id 0; live_map.js puts the real (integer) id in place of `/0/`."""
     return reverse(name, args=[0])
@@ -173,7 +163,7 @@ def live_map(request):
         request,
         title="Live deliveries",
         stores=list(visible_stores(user).only("pk", "code", "name").order_by("code")),
-        store_id=_store_id(request),
+        store_id=store_param(request),
         map_provider=provider,
         map_assets=assets,
         live_map_config=config,
@@ -191,7 +181,7 @@ def live_map(request):
 @ops_view(capability=capabilities.LIVE_BOARD)
 def live_map_data(request):
     try:
-        data = _snapshot_module().snapshot(request.user, store_id=_store_id(request))
+        data = _snapshot_module().snapshot(request.user, store_id=store_param(request))
     except PermissionDenied:
         return forbidden(request)
     return JsonResponse(data, encoder=DjangoJSONEncoder)

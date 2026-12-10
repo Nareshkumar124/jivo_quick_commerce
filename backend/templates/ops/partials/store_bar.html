@@ -16,8 +16,9 @@
                 {% include "unfold/helpers/label.html" with text="Paused: no new orders" variant="danger" %}
             {% endif %}
             {% if caps.toggle_store and actions.set_accepting and store.is_accepting_orders %}
-                <form hx-post="{% url 'ops:packing-accepting' store.code %}" hx-target="#store-bar" hx-swap="outerHTML"
+                <form method="post" action="{% url 'ops:packing-accepting' store.code %}" hx-post="{% url 'ops:packing-accepting' store.code %}" hx-target="#store-bar" hx-swap="outerHTML"
                       hx-confirm="Customers cannot place orders at this store until you resume." data-confirm-title="Pause orders?" data-confirm-label="Pause" data-confirm-tone="danger">
+                    {% csrf_token %}
                     <input type="hidden" name="accepting" value="0">
                     <button type="submit" class="ops-button ops-button--secondary" data-testid="accepting-toggle">Pause orders</button>
                 </form>
@@ -52,7 +53,8 @@
             <span class="material-symbols-outlined" aria-hidden="true">block</span>
             <strong>Paused: customers can't order from this store.</strong>
             {% if caps.toggle_store and actions.set_accepting %}
-                <form class="ml-auto" hx-post="{% url 'ops:packing-accepting' store.code %}" hx-target="#store-bar" hx-swap="outerHTML">
+                <form class="ml-auto" method="post" action="{% url 'ops:packing-accepting' store.code %}" hx-post="{% url 'ops:packing-accepting' store.code %}" hx-target="#store-bar" hx-swap="outerHTML">
+                    {% csrf_token %}
                     <input type="hidden" name="accepting" value="1">
                     <button type="submit" class="ops-button ops-button--on-danger" data-testid="accepting-toggle">Resume orders</button>
                 </form>

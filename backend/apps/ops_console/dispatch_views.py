@@ -22,15 +22,20 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from apps.core.net import client_ip
-from apps.ops_console import capabilities, delivery_ops, delivery_ops_views, order_actions, packing
+from apps.ops_console import (
+    capabilities,
+    delivery_ops,
+    delivery_ops_views,
+    order_actions,
+    packing,
+    responses,
+)
 from apps.ops_console import dispatch as data
-from apps.ops_console.access import ops_view
+from apps.ops_console.access import ops_view, store_param
 from apps.ops_console.forms import AssignRiderForm, ReceiveReturnForm
-from apps.ops_console.order_views import _form_message, _refused, _run, poll_seconds
-from apps.ops_console.params import parse_ascii_id
+from apps.ops_console.order_views import poll_seconds
 from apps.ops_console.scoping import visible_stores
 from apps.ops_console.views import ops_context
-from apps.stores.services import stores_for
 
 DISPATCH_ACTIONS = (
     order_actions.MANUAL_ASSIGN,
@@ -39,16 +44,8 @@ DISPATCH_ACTIONS = (
 )
 
 
-def _store_id(request) -> int | None:
-    """The `store` filter, only if it is one of the user's stores (else no filter)."""
-    store_id = parse_ascii_id(request.GET.get("store", ""))
-    if store_id is None:
-        return None
-    return store_id if stores_for(request.user).filter(pk=store_id).exists() else None
-
-
 def _board_context(request) -> dict:
-    store_id = _store_id(request)
+    store_id = store_param(request)
     return {
         "board": data.board(request.user, store_id),
         "can_force_offline": delivery_ops.available(delivery_ops.FORCE_OFFLINE),
@@ -114,8 +111,8 @@ def task_assign(request, task_id: int):
     back = reverse("ops:dispatch-task", args=[task.pk])
     form = AssignRiderForm(request.POST)
     if not form.is_valid():
-        return _refused(request, "Choose a rider.", 400, back)
-    return _run(
+        return responses.refused(request, "Choose a rider.", 400, back)
+    return responses.run(
         request,
         back,
         lambda: order_actions.manual_assign(
@@ -130,7 +127,7 @@ def task_assign(request, task_id: int):
 def task_unassign(request, task_id: int):
     task = _task(request, task_id)
     back = reverse("ops:dispatch-task", args=[task.pk])
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: order_actions.unassign(task.order_id, actor=request.user, ip=client_ip(request)),
@@ -143,7 +140,7 @@ def task_unassign(request, task_id: int):
 def task_retry(request, task_id: int):
     task = _task(request, task_id)
     back = reverse("ops:dispatch-task", args=[task.pk])
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: order_actions.retry_dispatch(
@@ -189,10 +186,10 @@ def store_receive_return(request, code: str, order_id: int):
     rows = data.returns(store, order_id=order.pk)
     form = ReceiveReturnForm(request.POST, lines=rows[0].lines if rows else [])
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     damaged = form.damaged()
     bad = sum(damaged.values())
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: order_actions.receive_return(

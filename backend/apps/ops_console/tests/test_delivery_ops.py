@@ -393,6 +393,29 @@ def test_payouts_refused_to_ops_and_store_manager(client, world, monkeypatch, ro
     assert method(reverse(url_name)).status_code == 403
 
 
+@pytest.mark.skipif(not HAS_PAYOUTS_54, reason="needs the slice 5.4 payout model")
+@pytest.mark.parametrize("role", [roles.OPS, roles.STORE_MANAGER, roles.STORE_STAFF])
+@pytest.mark.parametrize("url_name", ["ops:payout-paid", "ops:payout-void"])
+def test_payout_buttons_refused_to_store_roles(client, world, role, url_name):
+    """Code audit: `_payout` loads by bare id because payouts are global (05 §3: Super Admin,
+    Finance). A store-limited role posting to a real payout of its own store's rider gets 403
+    and the payout is untouched."""
+    from apps.delivery.models import Payout
+
+    today = timezone.localdate()
+    payout = Payout.objects.create(
+        rider=world["rider"], period_start=today, period_end=today, amount=Decimal("10.00")
+    )
+    user = staff_in_role(role)
+    grant_store_access(user, world["own"])
+    client.force_login(user)
+    response = client.post(reverse(url_name, args=[payout.pk]), {"reference": "UTR9"}, **HX)
+    assert response.status_code == 403
+    payout.refresh_from_db()
+    assert payout.status == "PENDING"
+    assert payout.reference == ""
+
+
 def test_manage_payouts_only_for_finance_among_listed_roles():
     holders = {
         role for role, perms in roles.ROLE_PERMISSIONS.items() if "delivery.manage_payouts" in perms
