@@ -46,7 +46,7 @@
                                     hx-target="#new-order-lines" hx-swap="innerHTML" hx-disabled-elt="this" data-testid="minus-{{ line.variant.sku }}">
                                 <span class="material-symbols-outlined md-18" aria-hidden="true">remove</span>
                             </button>
-                            <input type="number" name="qty_{{ line.variant.pk }}" value="{{ line.item.quantity }}" min="0" max="999" inputmode="numeric"
+                            <input type="number" name="qty_{{ line.variant.pk }}" value="{{ line.item.quantity }}" min="0" max="99999" inputmode="numeric"
                                    class="border border-base-200 bg-white rounded-default text-center w-16 px-1 py-1 dark:bg-base-900 dark:border-base-700"
                                    aria-label="Quantity of {{ line.variant.product.name }} {{ line.variant.name }}"
                                    hx-post="{% url 'ops:new-order-bill' %}" hx-trigger="change" hx-include="#new-order-form" hx-target="#new-order-lines" hx-swap="innerHTML"
