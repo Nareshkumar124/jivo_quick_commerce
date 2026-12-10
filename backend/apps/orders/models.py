@@ -176,6 +176,11 @@ class Order(TimeStampedModel):
     paid_later_at = models.DateTimeField(
         null=True, blank=True, help_text="Pay later: when staff marked the order paid."
     )
+    offer_removed = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text="Staff removed the offer: no free cartons on this order (08 §2.2).",
+    )
     vehicle_number = models.CharField(max_length=20, blank=True, default="", db_default="")
     driver_name = models.CharField(max_length=100, blank=True, default="", db_default="")
     driver_phone = models.CharField(

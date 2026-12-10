@@ -132,6 +132,9 @@ class NewOrderForm(forms.Form):
     vehicle_number = _text("Vehicle number", max_length=20, autocomplete="off")
     driver_name = _text("Driver name", max_length=100, autocomplete="off")
     driver_phone = _text("Driver mobile", max_length=20, inputmode="tel", autocomplete="off")
+    # 08 §2.2 "remove offer": the checkbox sits next to the bill (lines partial), shown only to
+    # staff who may set custom prices; the service checks the permission again.
+    remove_offer = forms.BooleanField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -196,6 +199,8 @@ class NewOrderForm(forms.Form):
             "driver_name": data.get("driver_name") or "",
             "driver_phone": data.get("driver_phone") or "",
         }
+        if data.get("remove_offer"):
+            kwargs["remove_offer"] = True
         if data["fulfilment"] == SELF:
             kwargs["payment_mode"] = data.get("payment_mode") or None
             return kwargs
@@ -235,6 +240,11 @@ def complete_message(order) -> str:
 
 
 # --------------------------------------------------------------------------- lines
+
+
+def wants_no_offer(data) -> bool:
+    """The posted "Remove offer" checkbox (value "1")."""
+    return (data.get("remove_offer") or "") in ("1", "on", "true", "True")
 
 
 def parse_lines(data, *, add: str | None = None, minus: str | None = None) -> list[dict]:

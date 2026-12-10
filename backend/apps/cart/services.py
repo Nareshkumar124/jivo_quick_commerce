@@ -965,6 +965,7 @@ def evaluate_lines(
     *,
     fulfilment: str = Fulfilment.RIDER,
     price_overrides: Mapping[int, Decimal] | None = None,
+    remove_offer: bool = False,
 ) -> CartState:
     """08 §2.2 (T2s): a staff order's lines priced like a cart at `store_id`: the same prices,
     tiers, stock checks and volume offer (free cartons), no coupon and no tip, billed by
@@ -972,12 +973,14 @@ def evaluate_lines(
     fee). `items` are unsaved `CartItem`s (variant id and quantity); nothing is saved.
     `price_overrides`: custom unit prices (variant id -> price, already validated), billed by
     `compute_bill()`; each line keeps its normal price as `unit_price` (the volume offer's
-    cheapest-size rule uses it) and shows the billed one as `billed_price`."""
+    cheapest-size rule uses it) and shows the billed one as `billed_price`.
+    `remove_offer` (staff "remove offer"): no free cartons at all; paid lines unchanged."""
     return evaluate_priced(
         price_lines(items, store_id),
         store_id,
         fulfilment=fulfilment,
         price_overrides=price_overrides,
+        remove_offer=remove_offer,
     )
 
 
@@ -987,16 +990,21 @@ def evaluate_priced(
     *,
     fulfilment: str = Fulfilment.RIDER,
     price_overrides: Mapping[int, Decimal] | None = None,
+    remove_offer: bool = False,
 ) -> CartState:
     """`evaluate_lines()` on lines already priced by `price_lines()` (a staff order checks its
-    custom prices against them first)."""
+    custom prices against them first). `remove_offer`: no free cartons and no `free_offer`
+    (08 §2.2, staff "remove offer"); prices, tiers and fees are unchanged."""
     overrides = dict(price_overrides or {})
     for line in lines:
         line.custom_price = overrides.get(line.variant.pk)
     rules = pricing_rules(store_id)
-    earned = bool(rules.free_unit_every) and paid_units(lines) >= rules.free_unit_every
-    fixed = fixed_free_variant(store_id, rules, lines, full=earned)
-    free_lines, offer = free_cartons(lines, rules, fixed=fixed)
+    if remove_offer:
+        fixed, free_lines, offer = None, [], None
+    else:
+        earned = bool(rules.free_unit_every) and paid_units(lines) >= rules.free_unit_every
+        fixed = fixed_free_variant(store_id, rules, lines, full=earned)
+        free_lines, offer = free_cartons(lines, rules, fixed=fixed)
     bill = compute_bill(
         [line.bill_line for line in lines],
         rules,
