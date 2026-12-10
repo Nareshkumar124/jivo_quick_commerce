@@ -38,13 +38,16 @@ def _store(request, source) -> object | None:
     return new_order.store_for(request.user, source.get("store"))
 
 
-def _bill(request, store, lines: list[dict], fulfilment: str) -> dict:
+def _bill(request, store, lines: list[dict], fulfilment: str, remove_offer: bool = False) -> dict:
     """The lines + bill partial's context: the service's `CartState`, or its refusal.
 
     A refused custom price (no permission, above MRP, not a number) must not hide the lines, or
     staff could not fix it: the bill is shown at the normal prices, the typed price stays in its
-    input and the service's message sits on that line (or above the lines)."""
+    input and the service's message sits on that line (or above the lines).
+
+    `remove_offer` (08 §2.2): the "Remove offer" checkbox; the bill then has no free cartons."""
     context = {
+        "remove_offer": remove_offer,
         "lines": lines,
         "state": None,
         "bill_error": "",
@@ -63,7 +66,7 @@ def _bill(request, store, lines: list[dict], fulfilment: str) -> dict:
     price_error = ""
     try:
         state = order_actions.staff_order_bill(
-            store.pk, lines, actor=request.user, fulfilment=fulfilment
+            store.pk, lines, actor=request.user, fulfilment=fulfilment, remove_offer=remove_offer
         )
     except order_actions.ActionUnavailable:
         context["bill_error"] = order_actions.MSG_UNAVAILABLE
@@ -76,7 +79,11 @@ def _bill(request, store, lines: list[dict], fulfilment: str) -> dict:
         plain = [{k: v for k, v in line.items() if k != "unit_price"} for line in lines]
         try:
             state = order_actions.staff_order_bill(
-                store.pk, plain, actor=request.user, fulfilment=fulfilment
+                store.pk,
+                plain,
+                actor=request.user,
+                fulfilment=fulfilment,
+                remove_offer=remove_offer,
             )
         except order_actions.ActionRefused as again:
             context["bill_error"] = again.message
@@ -138,7 +145,7 @@ def _page(request, form, *, store, lines, line_errors=(), status=200) -> HttpRes
         line_errors=list(line_errors),
         customer=_customer(request, data.get("customer_phone", ""), data.get("address", "")),
         rider_panel=_riders(request, store, data.get("rider", "")),
-        **_bill(request, store, lines, fulfilment),
+        **_bill(request, store, lines, fulfilment, new_order.wants_no_offer(data)),
     )
     response = render(request, "ops/orders/new.html", context)
     response.status_code = status
@@ -194,7 +201,8 @@ def new_order_bill(request):
         request.POST, add=request.POST.get("add"), minus=request.POST.get("minus")
     )
     fulfilment = request.POST.get("fulfilment") or new_order.SELF
-    context = {"request": request, **_bill(request, store, lines, fulfilment)}
+    remove_offer = new_order.wants_no_offer(request.POST)
+    context = {"request": request, **_bill(request, store, lines, fulfilment, remove_offer)}
     return render(request, "ops/partials/new_order_lines.html", context)
 
 

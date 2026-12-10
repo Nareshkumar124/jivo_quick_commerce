@@ -411,3 +411,85 @@ def test_all_orders_filters_and_scope(make_staff, manager, shop, address, user):
     assert services.all_orders(manager, status="PLACED").filter(pk=staff_order.pk).exists()
     assert not OrderItem.objects.filter(order=staff_order, price_overridden=True).exists()
     assert staff_order.fulfilment == Fulfilment.SELF
+
+
+# --------------------------------------------------------------------------- remove offer
+
+
+class TestRemoveOffer:
+    """08 §2.2 "remove offer" (owner decision 2026-12-10): no free cartons on a staff order."""
+
+    def test_default_keeps_the_free_carton(self, manager, shop, water):
+        """P8-TC-SX-RO-01: without `remove_offer` the volume offer applies as before."""
+        lines = [(water.one_litre.pk, 10)]
+        state = services.staff_order_bill(manager, shop.store_model, lines, fulfilment="SELF")
+        assert len(state.free_lines) == 1
+        order = place_self(manager, shop, lines=lines).order
+        assert order.items.filter(is_free=True).count() == 1
+        assert not order.offer_removed
+
+    def test_free_lines_go_in_preview_and_order(self, manager, shop, water):
+        """P8-TC-SX-RO-02: preview and order have no free line, the paid lines and every total
+        are unchanged, preview == order, only paid units reserved; recorded on the order, the
+        creation history and the audit."""
+        from apps.orders.tests.test_manual_orders import inv
+
+        lines = [(water.one_litre.pk, 10)]
+        normal = services.staff_order_bill(manager, shop.store_model, lines, fulfilment="SELF")
+        state = services.staff_order_bill(
+            manager, shop.store_model, lines, fulfilment="SELF", remove_offer=True
+        )
+        assert state.free_lines == []
+        assert state.free_offer is None
+        assert state.bill.free_items_value == D("0.00")
+        for field in ("mrp_total", "item_total", "product_discount", "grand_total"):
+            assert getattr(state.bill, field) == getattr(normal.bill, field)
+        order = place_self(
+            manager,
+            shop,
+            lines=lines,
+            remove_offer=True,
+            expected_grand_total=state.bill.grand_total,
+        ).order
+        assert order.offer_removed
+        assert not order.items.filter(is_free=True).exists()
+        assert order.items.get().quantity == 10
+        for field in ("mrp_total", "item_total", "product_discount", "grand_total"):
+            assert getattr(order, field) == getattr(state.bill, field)
+        assert inv(shop, water.one_litre).reserved == 10
+        assert "offer removed" in OrderStatusHistory.objects.get(order=order).note
+        log = AuditLog.objects.get(action="order.staff_create", object_id=str(order.pk))
+        assert log.changes["offer_removed"] is True
+
+    def test_permission(self, ops, shop, water):
+        """P8-TC-SX-RO-03: Ops (no `orders.set_custom_price`) is refused, preview and placement;
+        nothing is created."""
+        lines = [(water.one_litre.pk, 10)]
+        with pytest.raises(PermissionDenied):
+            services.staff_order_bill(
+                ops, shop.store_model, lines, fulfilment="SELF", remove_offer=True
+            )
+        with pytest.raises(PermissionDenied):
+            place_self(ops, shop, lines=lines, remove_offer=True)
+        assert not Order.objects.exists()
+        assert not place_self(ops, shop, lines=lines, remove_offer=False).order.offer_removed
+
+    def test_items_unavailable_keeps_it_removed(self, manager, shop, water):
+        """P8-TC-SX-RO-04: T8a recalculates from the stored lines: still no free carton."""
+        from apps.orders import store_ops
+
+        order = place_self(manager, shop, lines=[(water.one_litre.pk, 12)], remove_offer=True).order
+        store_ops.accept_order(order.pk, by=manager)
+        item = order.items.get()
+        store_ops.mark_item_unavailable(order.pk, item.pk, unavailable=1, by=manager)
+        order.refresh_from_db()
+        assert not order.items.filter(is_free=True).exists()
+        assert order.item_total == D("110.00") * 11
+        assert order.offer_removed
+
+    def test_same_token_other_offer_choice_is_refused(self, manager, shop, water):
+        """P8-TC-SX-RO-05: the form token replays only the same request."""
+        lines = [(water.one_litre.pk, 10)]
+        place_self(manager, shop, lines=lines, idempotency_key="tok-ro-1")
+        with pytest.raises(ValidationError):
+            place_self(manager, shop, lines=lines, idempotency_key="tok-ro-1", remove_offer=True)

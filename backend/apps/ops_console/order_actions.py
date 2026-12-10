@@ -313,9 +313,14 @@ def receive_return(order, damaged: dict[int, int], *, actor, ip: str | None = No
 # --------------------------------------------------------------------------- manual orders
 
 
-def staff_order_bill(store_id: int, lines: list[dict], *, actor, fulfilment: str):
-    """The live bill of the "New order" form (nothing saved): the service's `CartState`."""
-    return _call(STAFF_ORDER_BILL, actor, store_id, lines, fulfilment=fulfilment)
+def staff_order_bill(
+    store_id: int, lines: list[dict], *, actor, fulfilment: str, remove_offer: bool = False
+):
+    """The live bill of the "New order" form (nothing saved): the service's `CartState`.
+    `remove_offer` (08 §2.2): no free cartons; the service checks the permission."""
+    return _call(
+        STAFF_ORDER_BILL, actor, store_id, lines, fulfilment=fulfilment, remove_offer=remove_offer
+    )
 
 
 def place_staff_order(store_id: int, *, actor, ip: str | None = None, **kwargs):

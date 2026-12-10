@@ -7,7 +7,7 @@ import pytest
 from django.urls import reverse
 
 from apps.accounts import roles
-from apps.cart.tests.conftest import shop  # noqa: F401 - shared fixture
+from apps.cart.tests.conftest import shop, water  # noqa: F401 - shared fixtures
 from apps.core.models import AuditLog
 from apps.ops_console.tests.helpers import login_with_stores, staff_in_role
 from apps.ops_console.tests.test_manual_orders import (  # noqa: F401 - fixtures
@@ -285,3 +285,50 @@ def test_mark_paid_scope_and_roles(client, shop, ops):  # noqa: F811
     assert client.post(mark_url(order), {"mode": "CASH"}).status_code == 403
     order.refresh_from_db()
     assert order.payment_status == PaymentStatus.PAYMENT_PENDING
+
+
+# --------------------------------------------------------------------------- remove offer
+
+
+def water_data(shop, water, **extra):  # noqa: F811
+    return form_data(
+        shop, **{f"qty_{shop.canola_1l.pk}": None, f"qty_{water.one_litre.pk}": "10"}, **extra
+    )
+
+
+def test_remove_offer_checkbox_only_with_permission(client, shop, water, manager, ops):  # noqa: F811
+    """P8-TC-SOX-UI-RO-01: Store Manager sees "Remove offer"; Ops does not."""
+    client.force_login(manager)
+    html = client.post(BILL, water_data(shop, water), **HX).content.decode()
+    assert 'data-testid="remove-offer"' in html
+    assert "Remove offer (no free cartons)" in html
+    assert f'data-testid="free-{water.one_litre.sku}"' in html
+
+    client.force_login(ops)
+    html = client.post(BILL, water_data(shop, water), **HX).content.decode()
+    assert 'data-testid="remove-offer"' not in html
+    assert f'data-testid="free-{water.one_litre.sku}"' in html
+    html = client.post(BILL, water_data(shop, water, remove_offer="1"), **HX).content.decode()
+    assert 'data-testid="bill-error"' in html  # refused by the service
+
+
+def test_remove_offer_rerenders_the_bill_and_places(client, shop, water, manager):  # noqa: F811
+    """P8-TC-SOX-UI-RO-02: ticked, the bill has no free carton (same total, checkbox stays
+    ticked); placement carries it; the admin order page says "Offer removed"."""
+    client.force_login(manager)
+    html = client.post(BILL, water_data(shop, water, remove_offer="1"), **HX).content.decode()
+    assert f'data-testid="free-{water.one_litre.sku}"' not in html
+    assert 'value="1" checked' in html
+    state = services.staff_order_bill(
+        manager, shop.store_model, [(water.one_litre.pk, 10)], fulfilment="SELF", remove_offer=True
+    )
+    response = client.post(
+        NEW,
+        water_data(shop, water, remove_offer="1", expected_total=str(state.bill.grand_total)),
+    )
+    assert response.status_code == 302
+    order = Order.objects.get()
+    assert order.offer_removed
+    assert not order.items.filter(is_free=True).exists()
+    page = client.get(reverse("admin:orders_order_change", args=[order.pk])).content.decode()
+    assert "Offer removed" in page

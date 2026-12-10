@@ -522,6 +522,7 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
                     "payment_method",
                     "payment_badge",
                     "pay_later_note",
+                    "offer_note",
                     "store_payment",
                     "coupon_used",
                 )
@@ -981,6 +982,11 @@ class OrderAdmin(StoreScopedAdminMixin, ImportExportPermissionsMixin, ExportMixi
         if obj.paid_later_at:
             return f"Yes, marked paid {ist_when(obj.paid_later_at)}"
         return "Yes, payment pending"
+
+    @display(description="Offer")
+    def offer_note(self, obj) -> str:
+        """08 §2.2: staff removed the offer (no free cartons) when placing the order."""
+        return "Offer removed" if obj.offer_removed else "-"
 
     @display(description="Driver mobile")
     def driver_phone_display(self, obj) -> str:

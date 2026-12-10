@@ -1,5 +1,14 @@
 {% load ops %}
 {# "New order": the order lines (qty_<variant id> inputs, + / - buttons) and the live bill. Every amount is the server's (orders.services.staff_order_bill -> compute_bill; a store sale has no delivery, small-cart or handling fee); nothing is added up here. The hidden expected_total is the total shown, so placement is refused if prices moved. Context: lines (posted), state (CartState or None), priced_lines ([{line, value, error}]), can_price (orders.set_custom_price), price_refused, bill_error, store. Price per unit (08 §2.2): an input prefilled with the normal price for staff who may change prices (price_default_<id> carries the prefilled value, so an unchanged input is no custom price); read-only text for everyone else. The server checks the permission and the MRP. #}
+{# Remove offer (08 §2.2): only for staff who may set custom prices (can_price); toggling it re-renders this partial, and the checkbox posts with the form at placement. #}
+{% if can_price and store %}
+    <label class="flex items-center gap-2 mb-2 text-sm" data-testid="remove-offer-label">
+        <input type="checkbox" name="remove_offer" value="1" {% if remove_offer %}checked{% endif %}
+               hx-post="{% url 'ops:new-order-bill' %}" hx-trigger="change" hx-include="#new-order-form" hx-target="#new-order-lines" hx-swap="innerHTML"
+               data-testid="remove-offer">
+        Remove offer (no free cartons)
+    </label>
+{% endif %}
 {% if bill_error %}
     <p class="mb-2 text-red-600 dark:text-red-400" role="alert" data-testid="bill-error">{{ bill_error }}</p>
 {% endif %}

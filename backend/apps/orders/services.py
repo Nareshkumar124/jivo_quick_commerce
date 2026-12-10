@@ -1337,6 +1337,7 @@ MSG_NOT_SELF = "Only an order without a rider is completed at the store."
 MSG_NOT_PACKED = "Mark the order packed before completing it."
 MSG_STAFF_NO_PERMISSION = "You do not have permission to do this."
 MSG_PRICE_NO_PERMISSION = "You do not have permission to change prices."
+MSG_OFFER_NO_PERMISSION = "You do not have permission to remove the offer."
 MSG_PRICE_INVALID = "Enter a valid price (0 or more, at most 2 decimals)."
 MSG_PRICE_ABOVE_MRP = "The price of {name} cannot be above its MRP ({mrp})."
 MSG_PRICE_CONFLICT = "A product is listed twice with different prices."
@@ -1472,13 +1473,26 @@ def _checked_prices(user, lines, prices: dict[int, Decimal]) -> dict[int, Decima
     return overrides
 
 
-def _staff_state(user, items, prices, store_id: int, fulfilment: str):
+def _check_remove_offer(user, remove_offer) -> bool:
+    """08 §2.2 "remove offer": only staff who may set custom prices (`PermissionDenied`)."""
+    if not remove_offer:
+        return False
+    if not can_set_custom_price(user):
+        raise PermissionDenied(MSG_OFFER_NO_PERMISSION)
+    return True
+
+
+def _staff_state(user, items, prices, store_id: int, fulfilment: str, remove_offer=False):
     """The staff order's `CartState`: lines priced at the store, custom prices checked, billed
-    by `compute_bill()` with them."""
+    by `compute_bill()` with them (`remove_offer`: no free cartons)."""
     lines = cart_services.price_lines(items, store_id)
     overrides = _checked_prices(user, lines, prices)
     return cart_services.evaluate_priced(
-        lines, store_id, fulfilment=fulfilment, price_overrides=overrides
+        lines,
+        store_id,
+        fulfilment=fulfilment,
+        price_overrides=overrides,
+        remove_offer=remove_offer,
     )
 
 
@@ -1505,20 +1519,24 @@ def _check_fulfilment(fulfilment: str) -> None:
         raise FormError({"fulfilment": [MSG_BAD_FULFILMENT]})
 
 
-def staff_order_bill(user, store, lines, *, fulfilment: str):
+def staff_order_bill(user, store, lines, *, fulfilment: str, remove_offer: bool = False):
     """The live bill for the Ops Console's "New order" form (08 §2.2): `lines` priced at the
     store by `cart.services.evaluate_lines()` (no coupon, no tip; SELF: no delivery, handling
     or small-cart fee). Returns the `CartState` (`bill`, `lines` with their stock `issue`,
     `free_lines`, `free_offer`). No lines yet (an empty form): an empty bill. Nothing is locked
     or saved; placement re-checks everything. A line may carry `unit_price` (a custom price,
-    checked as at placement: permission and MRP); each line shows `billed_price`."""
+    checked as at placement: permission and MRP); each line shows `billed_price`.
+    `remove_offer`: no free cartons (needs `orders.set_custom_price`, else `PermissionDenied`)."""
     _require_staff_orders(user)
     _check_fulfilment(fulfilment)
+    remove_offer = _check_remove_offer(user, remove_offer)
     area = _scoped_store(user, store)
     if not lines:
-        return cart_services.evaluate_lines([], area.pk, fulfilment=fulfilment)
+        return cart_services.evaluate_lines(
+            [], area.pk, fulfilment=fulfilment, remove_offer=remove_offer
+        )
     items, prices = _staff_lines(lines)
-    return _staff_state(user, items, prices, area.pk, fulfilment)
+    return _staff_state(user, items, prices, area.pk, fulfilment, remove_offer)
 
 
 def staff_request_fingerprint(
@@ -1530,9 +1548,11 @@ def staff_request_fingerprint(
     items,
     prices: dict | None = None,
     vehicle: dict | None = None,
+    remove_offer: bool = False,
 ) -> str:
     """What makes two staff placements with one form token "the same"."""
     data = {
+        **({"remove_offer": True} if remove_offer else {}),
         "prices": {str(k): str(v) for k, v in (prices or {}).items()},
         "vehicle": vehicle or {},
         "store_id": store_id,
@@ -1580,6 +1600,7 @@ def place_staff_order(
     vehicle_number: str = "",
     driver_name: str = "",
     driver_phone: str = "",
+    remove_offer: bool = False,
 ) -> Placement:
     """08 T2s (manual orders, §2.2): ops or a store manager (own stores) places an order for a
     customer from the Ops Console. It goes straight to PLACED (payment_method COD,
@@ -1605,6 +1626,9 @@ def place_staff_order(
       `default_price`); `payment_mode` PAY_LATER (SELF or RIDER): `pay_later`, payment_status
       PAYMENT_PENDING, nothing collected at handover (`mark_staff_order_paid()` later), the T2
       COD checks skipped; optional `vehicle_number`, `driver_name`, `driver_phone`.
+    - `remove_offer` (owner decision 2026-12-10, needs `orders.set_custom_price`): no free
+      cartons on this order (volume offer and any other automatic free item); paid lines and
+      prices unchanged; recorded as `offer_removed`.
 
     Raises `PermissionDenied` (role), `ValidationError` (input; a store outside the user's
     stores is "not found") or `ApiError` (the T2 guards, with a readable `.message`)."""
@@ -1614,6 +1638,7 @@ def place_staff_order(
     _check_fulfilment(fulfilment)
     payment_mode = payment_mode or ""
     _check_staff_options(fulfilment, payment_mode, address_id, new_address, rider_id)
+    remove_offer = _check_remove_offer(by, remove_offer)
     area = _scoped_store(by, store)
     items, prices = _staff_lines(lines)
     vehicle = _clean_vehicle(vehicle_number, driver_name, driver_phone)
@@ -1621,7 +1646,15 @@ def place_staff_order(
     name = customers.clean_customer_name(customer_name)
     key = f"{STAFF_KEY_PREFIX}{idempotency_key or uuid.uuid4().hex}"[:64]
     fingerprint = staff_request_fingerprint(
-        area.pk, phone, fulfilment, payment_mode, address_id or new_address, items, prices, vehicle
+        area.pk,
+        phone,
+        fulfilment,
+        payment_mode,
+        address_id or new_address,
+        items,
+        prices,
+        vehicle,
+        remove_offer,
     )
     try:
         with transaction.atomic():
@@ -1637,6 +1670,7 @@ def place_staff_order(
                 items=items,
                 prices=prices,
                 vehicle=vehicle,
+                remove_offer=remove_offer,
                 fulfilment=fulfilment,
                 payment_mode=payment_mode,
                 address=(address_id, new_address),
@@ -1741,6 +1775,7 @@ def _place_staff(
     items: list[CartItem],
     prices: dict[int, Decimal],
     vehicle: dict,
+    remove_offer: bool,
     fulfilment: str,
     payment_mode: str,
     address: tuple[int | None, dict | None],
@@ -1759,7 +1794,7 @@ def _place_staff(
         snapshot, location = store_pickup_snapshot(area.pk, name, customer.phone)
     else:
         snapshot, location = _rider_drop(area, customer, address, now)
-    state = _staff_state(by, items, prices, area.pk, fulfilment)
+    state = _staff_state(by, items, prices, area.pk, fulfilment, remove_offer)
     _check_lines(state)
     if expected is not None:
         cart_services.ensure_expected_total(state.bill, expected)
@@ -1807,6 +1842,7 @@ def _place_staff(
         created_by_staff=by,
         store_payment_mode="" if pay_later else payment_mode,
         pay_later=pay_later,
+        offer_removed=remove_offer,
         **vehicle,
     )
     OrderStatusHistory.objects.create(
@@ -1818,6 +1854,7 @@ def _place_staff(
         note=(
             ("T2s: placed by staff, no rider" if self_order else "T2s: placed by staff, rider")
             + (", pay later" if pay_later else "")
+            + (", offer removed" if remove_offer else "")
             + "".join(
                 f", {c['sku']} at {c['price']} (was {c['default_price']})" for c in custom_prices
             )
@@ -1838,6 +1875,7 @@ def _place_staff(
             "grand_total": money_str(order.grand_total),
             "new_customer": new_customer,
             "custom_prices": custom_prices,
+            "offer_removed": remove_offer,
             "vehicle": any(vehicle.values()),
         },
         ip=ip,
