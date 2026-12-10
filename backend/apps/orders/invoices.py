@@ -256,3 +256,16 @@ def signed_link(invoice: Invoice, now=None) -> dict:
 
 def is_invoiceable(order: Order) -> bool:
     return order.status == OrderStatus.DELIVERED
+
+
+def queue_invoice_on_commit(order_id: int) -> None:
+    """T10 side effect: queue `generate_invoice` for a delivered order once the current
+    transaction commits (idempotent task, safe to retry). One door for every DELIVERED path
+    (rider delivery, staff self-completion)."""
+
+    def _queue() -> None:
+        from apps.orders.tasks import generate_invoice
+
+        generate_invoice.delay(order_id)
+
+    transaction.on_commit(_queue)

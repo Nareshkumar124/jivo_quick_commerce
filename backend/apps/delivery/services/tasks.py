@@ -43,6 +43,7 @@ from apps.delivery.services.shifts import distance_m
 from apps.inventory import services as inventory
 from apps.orders import events
 from apps.orders.choices import ActorType, OrderStatus, PaymentMethod, PaymentStatus
+from apps.orders.invoices import queue_invoice_on_commit
 from apps.orders.models import Order
 from apps.orders.services import transition
 
@@ -420,13 +421,7 @@ def _complete(
         record_cash(rider, order.grand_total, CashEntryType.COD_COLLECTED, order=order)
     earnings.record_tip(task, order, now)
     events.emit(events.DELIVERED, order.pk)
-
-    def invoice() -> None:
-        from apps.orders.tasks import generate_invoice
-
-        generate_invoice.delay(order.pk)
-
-    transaction.on_commit(invoice)
+    queue_invoice_on_commit(order.pk)
 
 
 # --------------------------------------------------------------------------- failure (T13)

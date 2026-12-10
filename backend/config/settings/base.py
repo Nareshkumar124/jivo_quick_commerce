@@ -381,6 +381,27 @@ CELERY_SLOW_TASKS = (
     "referrals.reward_pending_referrals",
 )
 CELERY_TASK_ROUTES = {name: {"queue": CELERY_SLOW_QUEUE} for name in CELERY_SLOW_TASKS}
+# Per-task time limits (code audit 2026-12-10); every other task keeps the globals above
+# (5 min hard / 4 min soft). (hard, soft) seconds. A per-task limit wins over the worker's
+# --time-limit flags, so the slow ones stay below the 1 h broker visibility timeout.
+# - Push / SMS / OTP sends: one provider call (10 s HTTP timeouts) plus DB work. A hung send
+#   is killed quickly instead of holding one of the urgent worker's slots for 5 minutes.
+# - Report exports and mails: as the slow worker's own limits (big exports). Invoice PDF:
+#   one WeasyPrint render and upload.
+CELERY_TASK_TIME_LIMITS = {
+    "notifications.send_push": (90, 60),
+    "notifications.send_sms": (60, 45),
+    "accounts.send_otp_sms": (60, 45),
+    "accounts.send_otp_email": (60, 45),
+    "reports.generate_export": (30 * 60, 25 * 60),
+    "reports.daily_reports_email": (30 * 60, 25 * 60),
+    "reports.daily_report_mail": (30 * 60, 25 * 60),
+    "orders.generate_invoice": (10 * 60, 9 * 60),
+}
+CELERY_TASK_ANNOTATIONS = {
+    name: {"time_limit": hard, "soft_time_limit": soft}
+    for name, (hard, soft) in CELERY_TASK_TIME_LIMITS.items()
+}
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 # Synced into django-celery-beat's tables when beat starts. Times are UTC (21:30 = 03:00 IST).
 CELERY_BEAT_SCHEDULE = {

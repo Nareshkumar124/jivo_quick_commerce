@@ -601,6 +601,10 @@ class RiderOfferSerializer(serializers.Serializer):
         max_digits=6, decimal_places=2, help_text='Store to drop (road estimate), e.g. "2.40".'
     )
     payment_type = serializers.ChoiceField(choices=PaymentType.choices)
+    pay_later = serializers.BooleanField(
+        help_text="True for a staff pay-later order: nothing to collect, `payment_type` is "
+        'PREPAID. Show "Pay later" instead of "Prepaid".'
+    )
     cod_amount = money_or_null("Cash to collect for COD; null for prepaid.")
     estimated_payout = money("What the rider earns for this order (before tips).")
     item_count = serializers.IntegerField()
@@ -718,6 +722,10 @@ class RiderTaskSerializer(serializers.Serializer):
     )
     ready_for_pickup = serializers.BooleanField(help_text="True once the order is PACKED.")
     payment_type = serializers.ChoiceField(choices=PaymentType.choices)
+    pay_later = serializers.BooleanField(
+        help_text="True for a staff pay-later order: nothing to collect, `payment_type` is "
+        'PREPAID. Show "Pay later" instead of "Prepaid".'
+    )
     cod_amount_due = money_or_null(
         "COD: exactly what to collect (it can drop if the store removed items); null if prepaid."
     )
@@ -981,6 +989,10 @@ class TaskHistoryDetailSerializer(TaskHistoryItemSerializer):
     """One past task (04 §2.8 detail). No customer personal data: the drop locality only."""
 
     payment_type = serializers.ChoiceField(choices=PaymentType.choices)
+    pay_later = serializers.BooleanField(
+        help_text="True for a staff pay-later order: nothing to collect, `payment_type` is "
+        'PREPAID. Show "Pay later" instead of "Prepaid".'
+    )
     cod_collected = money_or_null("COD delivered: the amount collected (cash or UPI); else null.")
     items = TaskItemSerializer(many=True)
     item_count = serializers.IntegerField(help_text="Units delivered or returned.")

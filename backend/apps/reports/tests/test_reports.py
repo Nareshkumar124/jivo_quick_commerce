@@ -17,6 +17,8 @@ from celery.exceptions import Retry
 from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db.models import Q
 from django.utils import timezone
 from freezegun import freeze_time
@@ -387,6 +389,23 @@ class TestCsvAndExports:
         services.generate_export(export.pk)
         assert services.purge_old_exports(timezone.now() + timedelta(days=30)) == 1
         assert not ReportExport.objects.exists()
+
+    def test_purge_in_batches_keeps_recent(self, superuser):
+        """Audit 2026-12-10: deleted in pk batches (files first); newer exports stay."""
+        params = {"start": "2026-11-01", "end": "2026-11-01"}
+        old = [
+            ReportExport.objects.create(report="orders", requested_by=superuser, params=params)
+            for _ in range(3)
+        ]
+        old[0].file.save("old.csv", ContentFile(b"a,b"), save=True)
+        name = old[0].file.name
+        ReportExport.objects.filter(pk__in=[e.pk for e in old]).update(
+            created_at=timezone.now() - timedelta(days=365)
+        )
+        recent = ReportExport.objects.create(report="orders", requested_by=superuser, params=params)
+        assert services.purge_old_exports(batch_size=2) == 3
+        assert list(ReportExport.objects.all()) == [recent]
+        assert not default_storage.exists(name)
 
 
 class TestDashboard:

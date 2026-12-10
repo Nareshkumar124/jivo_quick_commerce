@@ -535,13 +535,15 @@ def retry_refund(refund_id: int, *, by) -> Refund:
 # --------------------------------------------------------------------------- sync (06 §5)
 
 
-def sync_refund_status(now=None, limit: int = 200) -> dict:
+def sync_refund_status(now=None, limit: int = 200, max_resend: int = 50) -> dict:
     """06 §5 `sync_refund_status` (beat, every 30 min): refunds still PENDING.
     - With a gateway id: ask the gateway (outside any row lock) and record what it says.
     - Without one, older than `REFUND_STUCK_MINUTES`: the task never finished; send it again
       (`process_refund` adopts a refund the gateway already made for the receipt). A refund
       waiting for a refusal retry counts from its `next_attempt_at` instead, so it is not sent
       early, only when that scheduled run is lost.
+    At most `max_resend` refunds are sent again per run (a backlog after an outage drains over
+    the next runs, counted as "deferred", instead of flooding the queue).
     Idempotent: `record_refund_status` ignores repeats."""
     from apps.payments.gateways import PaymentGatewayError, get_gateway
     from apps.payments.tasks import process_refund
@@ -561,11 +563,13 @@ def sync_refund_status(now=None, limit: int = 200) -> dict:
     stale = now - timedelta(minutes=settings.REFUND_STUCK_MINUTES)
     for refund in pending:
         if not refund.gateway_refund_id:
-            if max(refund.updated_at, refund.next_attempt_at or refund.updated_at) <= stale:
+            if max(refund.updated_at, refund.next_attempt_at or refund.updated_at) > stale:
+                bump("waiting")
+            elif counts.get("resent", 0) >= max_resend:
+                bump("deferred")
+            else:
                 process_refund.delay(refund.pk)
                 bump("resent")
-            else:
-                bump("waiting")
             continue
         try:
             found = gateway.fetch_payment_refunds(refund.payment.gateway_payment_id)

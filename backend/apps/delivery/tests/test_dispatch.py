@@ -142,6 +142,7 @@ def test_current_offer_and_accept(accepted, make_rider, rider_client):
     offer = body["offer"]
     assert offer["store_name"] == accepted.store.name
     assert offer["payment_type"] == "COD"
+    assert offer["pay_later"] is False
     assert offer["cod_amount"] == str(accepted.grand_total)
     assert offer["estimated_payout"] == "30.00"  # base pay, drop at the store's pin
     assert offer["item_count"] == 2

@@ -18,6 +18,7 @@ from apps.core.exceptions import ApiError
 from apps.core.models import AuditLog
 from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.models import DeliveryTask, RiderCashLedger
+from apps.delivery.services import history as rider_history
 from apps.delivery.services import presenters as rider_presenters
 from apps.delivery.services import tasks as rider_tasks
 from apps.orders import presenters, services
@@ -300,6 +301,9 @@ class TestPayLaterRider:
         assert rider_presenters._cod_amount(order) is None
         order = to_packed(order, manager)
         task = DeliveryTask.objects.get(order=order)
+        # Audit 2026-12-10: the additive `pay_later` flag; payment_type stays PREPAID.
+        body = rider_presenters.task_body(task)
+        assert (body["payment_type"], body["pay_later"]) == ("PREPAID", True)
         with transaction.atomic():
             locked = Order.objects.select_for_update().get(pk=order.pk)
             services.transition(locked, "OUT_FOR_DELIVERY", actor_type="rider")
@@ -312,6 +316,8 @@ class TestPayLaterRider:
         order.refresh_from_db()
         assert (order.status, order.payment_status) == ("DELIVERED", "PAYMENT_PENDING")
         assert not RiderCashLedger.objects.filter(order=order).exists()
+        detail = rider_history.detail(rider, task.pk)
+        assert (detail["payment_type"], detail["pay_later"]) == ("PREPAID", True)
         paid = services.mark_staff_order_paid(manager, order.pk, mode="CASH")
         paid.refresh_from_db()
         assert (paid.payment_status, paid.store_payment_mode) == ("COD_COLLECTED", "CASH")

@@ -100,7 +100,9 @@ python_files = ["test_*.py"]
 # --tb=short: long tracebacks print function arguments, and a database connection error then
 # shows the full conninfo, password included (seen during the 2026-11-03 outage). Never use
 # --tb=long or --showlocals against a real database.
-addopts = "--reuse-db --strict-markers -ra --tb=short --cov --cov-report=term-missing:skip-covered"
+# No --cov here (audit 2026-12-10): coverage slows every local run. CI passes it explicitly:
+# `pytest ... --cov --cov-report=term-missing:skip-covered` (fail_under below still applies).
+addopts = "--reuse-db --strict-markers -ra --tb=short"
 filterwarnings = [
     "error::RuntimeWarning",
 ]

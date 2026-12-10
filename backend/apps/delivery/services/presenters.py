@@ -145,6 +145,12 @@ def _payment_type(order) -> str:
     return PaymentType.COD if order.rider_collects_cash else PaymentType.PREPAID
 
 
+def _pay_later(order) -> bool:
+    """Additive flag next to `payment_type` (which stays PREPAID for a pay-later order, so old
+    rider apps keep working): true for a staff pay-later order, i.e. nothing to collect."""
+    return bool(order.pay_later)
+
+
 def _cod_amount(order) -> str | None:
 
     return money_str(order.grand_total) if order.rider_collects_cash else None
@@ -158,6 +164,7 @@ def offer_body(offer, order, task) -> dict:
         "drop_locality": _locality(order),
         "distance_km": str(task.distance_km),
         "payment_type": _payment_type(order),
+        "pay_later": _pay_later(order),
         "cod_amount": _cod_amount(order),
         "estimated_payout": money_str(task.payout_amount),
         "item_count": _units(order),
@@ -247,6 +254,7 @@ def task_body(task) -> dict:
         "order_status": order.status,
         "ready_for_pickup": order.status == OrderStatus.PACKED,
         "payment_type": _payment_type(order),
+        "pay_later": _pay_later(order),
         "cod_amount_due": _cod_amount(order),
         "cod_amount_previous": (
             money_str(previous)

@@ -14,7 +14,12 @@ from apps.core.money import money_str
 from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.models import DeliveryTask, RiderEarning
 from apps.delivery.services import earnings
-from apps.delivery.services.presenters import _cod_amount, _locality, _payment_type
+from apps.delivery.services.presenters import (
+    _cod_amount,
+    _locality,
+    _pay_later,
+    _payment_type,
+)
 
 ENDED = (TS.DELIVERED, TS.RETURNED, TS.CANCELLED)
 MSG_NOT_FOUND = "Task not found."
@@ -78,6 +83,7 @@ def detail(rider, task_id: int) -> dict:
     return {
         **item_body(task),
         "payment_type": _payment_type(order),
+        "pay_later": _pay_later(order),
         "cod_collected": collected,
         "items": items,
         "item_count": sum(item["quantity"] for item in items),

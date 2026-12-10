@@ -20691,6 +20691,7 @@ paths:
                     order_id: 1203
                     order_number: JV-261110-001203
                     payment_type: COD
+                    pay_later: false
                     cod_amount_due: '498.00'
                     cod_amount_previous: null
                     store:
@@ -21154,6 +21155,7 @@ paths:
                       drop_locality: Sector 21, Gurugram
                       distance_km: '2.40'
                       payment_type: COD
+                      pay_later: false
                       cod_amount: '498.00'
                       estimated_payout: '42.00'
                       item_count: 3
@@ -22538,6 +22540,7 @@ paths:
                     order_id: 1203
                     order_number: JV-261110-001203
                     payment_type: COD
+                    pay_later: false
                     cod_amount_due: '498.00'
                     cod_amount_previous: null
                     store:
@@ -22829,6 +22832,7 @@ paths:
                     order_id: 1203
                     order_number: JV-261110-001203
                     payment_type: COD
+                    pay_later: false
                     cod_amount_due: '498.00'
                     cod_amount_previous: null
                     store:
@@ -23342,6 +23346,7 @@ paths:
                     order_id: 1203
                     order_number: JV-261110-001203
                     payment_type: COD
+                    pay_later: false
                     cod_amount_due: '498.00'
                     cod_amount_previous: null
                     store:
@@ -23660,6 +23665,7 @@ paths:
                     order_id: 1203
                     order_number: JV-261110-001203
                     payment_type: COD
+                    pay_later: false
                     cod_amount_due: '498.00'
                     cod_amount_previous: null
                     store:
@@ -23942,6 +23948,7 @@ paths:
                     order_id: 1203
                     order_number: JV-261110-001203
                     payment_type: COD
+                    pay_later: false
                     cod_amount_due: '498.00'
                     cod_amount_previous: null
                     store:
@@ -24259,6 +24266,7 @@ paths:
                       order_id: 1203
                       order_number: JV-261110-001203
                       payment_type: COD
+                      pay_later: false
                       cod_amount_due: '498.00'
                       cod_amount_previous: null
                       store:
@@ -24720,6 +24728,7 @@ paths:
                     payout: '62.00'
                     completed_at: '2026-11-10T09:51:02.000000Z'
                     payment_type: COD
+                    pay_later: false
                     cod_collected: '349.00'
                     items:
                     - name: Jivo Canola Oil
@@ -32135,6 +32144,10 @@ components:
           description: Store to drop (road estimate), e.g. "2.40".
         payment_type:
           $ref: '#/components/schemas/RiderPaymentTypeEnum'
+        pay_later:
+          type: boolean
+          description: 'True for a staff pay-later order: nothing to collect, `payment_type`
+            is PREPAID. Show "Pay later" instead of "Prepaid".'
         cod_amount:
           type: string
           format: decimal
@@ -32164,6 +32177,7 @@ components:
       - id
       - item_count
       - offered_at
+      - pay_later
       - payment_type
       - store_name
       - task_id
@@ -32533,6 +32547,10 @@ components:
           description: True once the order is PACKED.
         payment_type:
           $ref: '#/components/schemas/RiderPaymentTypeEnum'
+        pay_later:
+          type: boolean
+          description: 'True for a staff pay-later order: nothing to collect, `payment_type`
+            is PREPAID. Show "Pay later" instead of "Prepaid".'
         cod_amount_due:
           type: string
           format: decimal
@@ -32662,6 +32680,7 @@ components:
       - order_id
       - order_number
       - order_status
+      - pay_later
       - payment_type
       - picked_up_at
       - pickup_code
@@ -33029,6 +33048,10 @@ components:
           description: When it ended.
         payment_type:
           $ref: '#/components/schemas/RiderPaymentTypeEnum'
+        pay_later:
+          type: boolean
+          description: 'True for a staff pay-later order: nothing to collect, `payment_type`
+            is PREPAID. Show "Pay later" instead of "Prepaid".'
         cod_collected:
           type: string
           format: decimal
@@ -33089,6 +33112,7 @@ components:
       - item_count
       - items
       - order_number
+      - pay_later
       - payment_type
       - payout
       - picked_up_at

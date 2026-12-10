@@ -296,7 +296,8 @@ def _start_payment(order: Order, *, end_on_failure: bool = False) -> Order:
     except PaymentGatewayError as exc:
         logger.warning("Gateway order for %s failed: %s", order.order_number, exc)
         if end_on_failure and not _end_unstarted(order.pk):
-            return Order.objects.get(pk=order.pk)  # a concurrent replay attached an attempt
+            # a concurrent replay attached an attempt; re-read within the owner's orders
+            return own_orders(order.user_id).get(pk=order.pk)
         raise ApiError(ErrorCode.SERVICE_UNAVAILABLE, MSG_GATEWAY_DOWN) from exc
     with transaction.atomic():
         order = _locked_order(order.pk)
@@ -1724,7 +1725,8 @@ def _staff_address(customer, address_id: int | None, new_address: dict | None):
 
 def store_pickup_snapshot(store_id: int, name: str, phone: str) -> tuple[dict, Point]:
     """08 §2.2: a SELF order's address snapshot (the store's own address, "Store pickup", with
-    the customer's name and phone) and its location (the store's)."""
+    the customer's name and phone) and its location (the store's). `store_id` must already be
+    scoped to the staff user (`create_staff_order` passes the `_scoped_store` result)."""
     from apps.accounts.choices import AddressLabel
     from apps.accounts.models import Address
     from apps.stores.models import DarkStore
@@ -1968,14 +1970,9 @@ def complete_self_order(
             ip=ip,
         )
         events.emit(events.DELIVERED, order.pk)
-        order_pk = order.pk
+        from apps.orders.invoices import queue_invoice_on_commit
 
-        def invoice() -> None:
-            from apps.orders.tasks import generate_invoice
-
-            generate_invoice.delay(order_pk)
-
-        transaction.on_commit(invoice)
+        queue_invoice_on_commit(order.pk)
     return order
 
 
