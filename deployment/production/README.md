@@ -330,6 +330,22 @@ Staff orders: staff can remove the offer (no free cartons) on a staff order. **M
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:1f86d32 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 1f86d32 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (the new column has a DB default, so the old code still inserts orders). Schema rollback only by restoring `backups/pre-e80ea4a.dump` with `pg_restore --clean`, which drops anything saved after it.
 
+### 2026-12-10 manual data fix: order JV-261210-000006 quantity (owner request, ~18:34 IST, done by the PM)
+
+Staff order JV-261210-000006 was saved with 999 cases because the Ops Console capped the quantity at 999 (fixed in update 18). Corrected by hand: quantity 999 → 1200 cases, total ₹69,930 → ₹84,000; one extra SALE stock movement of -201 (on hand 201 → 0); invoice `JIVOMP01/26-27/000001` values updated in place and its PDF re-rendered; audit log entry `order.quantity_corrected`. Backup taken first: `backups/pre-qtyfix-20261210.dump` (+ `.sha256`). Undo only by restoring that dump (drops anything saved after it).
+
+### 2026-12-10 update 18: code `d6bc499` (owner approved, urgent)
+
+Ops Console staff orders: the quantity limit is now 99,999 instead of silently capping at 999. Code only, **no migrations** (`migrate --plan`: no planned operations). Production first, then staging. No env, nginx or compose change. No data touched (the manual fix above was left as is).
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:d6bc499` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/d6bc499/`, log `logs/build-d6bc499.log`; static manifest present). Pre-deploy dump `backups/pre-d6bc499.dump` (+ `.sha256`, 600, 106 table-data entries). `release` (`logs/release-d6bc499.log`): no issues, no migrations to apply. Static copied additively. beat stopped, then web/worker/worker-slow/beat up (one beat). `DEPLOYED_SHA` = `d6bc499`; `DEPLOYED_IMAGE` = `jqcprod-backend:d6bc499`. |
+| Verify | `/health/ready` 200 (database/redis ok, from outside); `/admin/login/` 200; `/ops/orders/new/` 302 to `/admin/login/`; orders 5 / items 7 before and after (`logs/counts-{before,after}-d6bc499.txt`), JV-261210-000006 still DELIVERED; Celery ping 2 nodes; no errors in the logs. |
+| Other sites | `nginx -T` md5 `c270e792…` before and after (unchanged); the 27-name union identical before/after (`/srv/jqc/logs/sites-{before,after}-d6bc499.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:e80ea4a && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo e80ea4a > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change, no restore needed).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
@@ -345,7 +361,7 @@ cd /srv/jqc-prod/compose && JQCPROD_IMAGE=jqcprod-backend:e80ea4a docker compose
 ```bash
 cd /srv/jqc-prod/compose && JQCPROD_IMAGE=x docker compose -p jqcprod -f compose.prod.yml down   # keeps volumes
 # full removal, only if nothing is needed:
-docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9 jqcprod-backend:f720260 jqcprod-backend:6cb86ff jqcprod-backend:1f86d32 jqcprod-backend:e80ea4a
+docker volume rm jqcprod_pgdata jqcprod_redisdata jqcprod_miniodata; docker image rm jqcprod-backend:3bdb522 jqcprod-backend:56b778d jqcprod-backend:f1cb51e jqcprod-backend:ff30e9c jqcprod-backend:a231672 jqcprod-backend:1178306 jqcprod-backend:2ff583f jqcprod-backend:1c7724d jqcprod-backend:01e0016 jqcprod-backend:48a9520 jqcprod-backend:2d01b81 jqcprod-backend:c6e24fb jqcprod-backend:02501f3 jqcprod-backend:046e523 jqcprod-backend:66127c9 jqcprod-backend:318f6f9 jqcprod-backend:f720260 jqcprod-backend:6cb86ff jqcprod-backend:1f86d32 jqcprod-backend:e80ea4a jqcprod-backend:d6bc499
 sudo rm -rf /srv/jqc-prod
 ```
 
