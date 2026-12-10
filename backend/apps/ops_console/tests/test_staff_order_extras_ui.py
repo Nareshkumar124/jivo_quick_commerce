@@ -332,3 +332,11 @@ def test_remove_offer_rerenders_the_bill_and_places(client, shop, water, manager
     assert not order.items.filter(is_free=True).exists()
     page = client.get(reverse("admin:orders_order_change", args=[order.pk])).content.decode()
     assert "Offer removed" in page
+
+
+def test_parse_lines_keeps_quantities_above_999():
+    """A staff line of 1,200 units is kept as typed (it used to be cut to 999)."""
+    from apps.ops_console.new_order import MAX_QUANTITY, parse_lines
+
+    assert parse_lines({"qty_7": "1200"}) == [{"variant_id": 7, "quantity": 1200}]
+    assert parse_lines({"qty_7": str(MAX_QUANTITY + 5)})[0]["quantity"] == MAX_QUANTITY
