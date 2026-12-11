@@ -346,6 +346,19 @@ Ops Console staff orders: the quantity limit is now 99,999 instead of silently c
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:e80ea4a && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo e80ea4a > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change, no restore needed).
 
+### 2026-12-11 update 19: code `a7dba40` (owner approved, urgent, including the migrations)
+
+Code-audit fixes, saved customers, customer ledger and part payments on staff pay-later orders (DL-88), per-task Celery time limits (settings only, no env). **Migrations:** `orders.0013_customer_ledger` and `orders.0014_backfill_customer_ledger` only (`migrate --plan` showed nothing else): new `OrderPayment` and `StaffCustomer` tables, `Order.amount_received` with `db_default` 0, new `orders.reverse_payment` permission, new check constraints that hold on existing rows; 0014 backfills (idempotent). Production first, then staging. No env, nginx or compose change.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:a7dba40` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/a7dba40/`, log `logs/build-a7dba40.log`; static manifest present). Pre-deploy dump `backups/pre-a7dba40.dump` (+ `.sha256`, 600, 106 table-data entries). `release` (`logs/release-a7dba40.log`): both migrations OK. New deploy **warnings** (expected, `--fail-level ERROR`, env not changed): `core.W002` POSTGRES_SSLMODE is `disable`; `core.W003` no DB connection reuse (POSTGRES_POOL off, CONN_MAX_AGE 0). Static copied additively. beat stopped, then web/worker/worker-slow/beat up (one beat). `DEPLOYED_SHA` = `a7dba40`; `DEPLOYED_IMAGE` = `jqcprod-backend:a7dba40`. |
+| Data | Backfill: `OrderPayment` 0 (no pay-later order was COD_COLLECTED), `StaffCustomer` 2 (= distinct store/customer pairs of the 4 staff orders). Orders 5 / items 7 before and after (`logs/counts-{before,after}-a7dba40.txt`). JV-261210-000006 still DELIVERED, PAYMENT_PENDING, grand_total 84000.00, amount_received 0.00. Role sync: `orders.reverse_payment` → Store Manager, Super Admin. Nothing else changed, nothing deleted. |
+| Verify | `/health/ready` 200 (database/redis ok, from outside); `/admin/login/` 200; `/ops/customers/` and `/ops/orders/` 302 to `/admin/login/`; Celery ping 2 nodes; no errors in the logs. |
+| Other sites | `nginx -T` md5 `c270e792…` before and after (unchanged); the 27-name union identical before/after (`/srv/jqc/logs/sites-{before,after}-a7dba40.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:d6bc499 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo d6bc499 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (new tables and the `amount_received` column with a DB default are harmless to the old code; payments recorded meanwhile stay in `OrderPayment`, which the old code ignores). Schema rollback only by restoring `backups/pre-a7dba40.dump` with `pg_restore --clean`, which drops anything saved after it.
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
