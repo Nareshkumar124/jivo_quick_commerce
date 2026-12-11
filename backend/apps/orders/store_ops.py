@@ -430,8 +430,12 @@ def mark_item_unavailable(order_id: int, item_id: int, *, unavailable: int, by) 
             "grand_total",
         ):
             setattr(order, field, getattr(bill, field))
+        from apps.orders.staff_payments import after_bill_change
+
+        paid_fields = after_bill_change(order)  # pay later: a lower bill may now be paid
         order.save(
             update_fields=[
+                *paid_fields,
                 "mrp_total",
                 "item_total",
                 "product_discount",

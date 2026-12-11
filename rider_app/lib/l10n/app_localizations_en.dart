@@ -1941,6 +1941,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get codRefresh => 'Refresh';
 
   @override
+  String get payLaterNotice => 'Pay later — don\'t collect cash';
+
+  @override
+  String get chipPayLater => 'Pay later';
+
+  @override
+  String get paymentCheckWithSupport => 'Check with support before delivering';
+
+  @override
+  String get paymentUnknownDetail =>
+      'This order\'s payment is not clear. Don\'t collect cash or hand over the order until support confirms.';
+
+  @override
+  String get chipPaymentUnknown => 'Check payment';
+
+  @override
+  String get historyPaymentPayLater => 'Pay later — no cash collected';
+
+  @override
+  String get historyPaymentUnknown => 'Payment type unknown';
+
+  @override
   String codAmountChangedTitle(String amount) {
     return 'Amount changed: collect $amount';
   }

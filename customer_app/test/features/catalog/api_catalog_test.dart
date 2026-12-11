@@ -207,6 +207,8 @@ Map<String, Object?> detailJson() => {
         'serviceable': true,
         'store': storeJson,
         'eta_minutes': 22,
+        'delivery_promise_minutes': 22,
+        'delivery_promise_text': 'Delivery in 22 mins',
         'message': null,
       },
     );
@@ -612,6 +614,8 @@ void main() {
           'serviceable': false,
           'store': null,
           'eta_minutes': null,
+          'delivery_promise_minutes': null,
+          'delivery_promise_text': null,
           'message': "We're not in your area yet",
         },
       ),

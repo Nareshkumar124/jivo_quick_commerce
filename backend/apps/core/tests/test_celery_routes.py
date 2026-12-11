@@ -93,3 +93,22 @@ def test_every_project_task_is_classified():
     """A new task must be put on purpose in SLOW or URGENT here (and routed if slow)."""
     ours = {name for name in app.tasks if not name.startswith("celery.")} - {"core.ping"}
     assert ours - set(SLOW) - set(URGENT) == set()
+
+
+def test_per_task_time_limits():
+    """Audit 2026-12-10: short limits for push/SMS/OTP sends, long ones for exports and invoice
+    PDFs (annotations); every other task keeps the global 5 min / 4 min."""
+    limits = settings.CELERY_TASK_TIME_LIMITS
+    assert set(limits) <= set(app.tasks)  # no typo
+    for name, (hard, soft) in limits.items():
+        task = app.tasks[name]
+        assert (task.time_limit, task.soft_time_limit) == (hard, soft)
+        assert soft < hard < settings.CELERY_BROKER_TRANSPORT_OPTIONS["visibility_timeout"]
+    for name in ("notifications.send_push", "notifications.send_sms", "accounts.send_otp_sms"):
+        assert limits[name][0] < settings.CELERY_TASK_TIME_LIMIT
+    for name in ("reports.generate_export", "orders.generate_invoice"):
+        assert name in SLOW
+        assert limits[name][0] > settings.CELERY_TASK_TIME_LIMIT
+    assert app.conf.task_time_limit == settings.CELERY_TASK_TIME_LIMIT == 5 * 60
+    other = app.tasks["delivery.dispatch_order"]
+    assert other.time_limit is None  # falls back to the global limit

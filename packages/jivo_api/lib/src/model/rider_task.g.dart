@@ -21,6 +21,8 @@ abstract class _$RiderTaskCWProxy {
 
   RiderTask paymentType(RiderPaymentTypeEnum paymentType);
 
+  RiderTask payLater(bool payLater);
+
   RiderTask codAmountDue(String? codAmountDue);
 
   RiderTask codAmountPrevious(String? codAmountPrevious);
@@ -83,6 +85,7 @@ abstract class _$RiderTaskCWProxy {
     OrderStatusEnum orderStatus,
     bool readyForPickup,
     RiderPaymentTypeEnum paymentType,
+    bool payLater,
     String? codAmountDue,
     String? codAmountPrevious,
     TaskStore store,
@@ -139,6 +142,9 @@ class _$RiderTaskCWProxyImpl implements _$RiderTaskCWProxy {
   @override
   RiderTask paymentType(RiderPaymentTypeEnum paymentType) =>
       this(paymentType: paymentType);
+
+  @override
+  RiderTask payLater(bool payLater) => this(payLater: payLater);
 
   @override
   RiderTask codAmountDue(String? codAmountDue) =>
@@ -240,6 +246,7 @@ class _$RiderTaskCWProxyImpl implements _$RiderTaskCWProxy {
     Object? orderStatus = const $CopyWithPlaceholder(),
     Object? readyForPickup = const $CopyWithPlaceholder(),
     Object? paymentType = const $CopyWithPlaceholder(),
+    Object? payLater = const $CopyWithPlaceholder(),
     Object? codAmountDue = const $CopyWithPlaceholder(),
     Object? codAmountPrevious = const $CopyWithPlaceholder(),
     Object? store = const $CopyWithPlaceholder(),
@@ -294,6 +301,10 @@ class _$RiderTaskCWProxyImpl implements _$RiderTaskCWProxy {
           ? _value.paymentType
           // ignore: cast_nullable_to_non_nullable
           : paymentType as RiderPaymentTypeEnum,
+      payLater: payLater == const $CopyWithPlaceholder()
+          ? _value.payLater
+          // ignore: cast_nullable_to_non_nullable
+          : payLater as bool,
       codAmountDue: codAmountDue == const $CopyWithPlaceholder()
           ? _value.codAmountDue
           // ignore: cast_nullable_to_non_nullable
@@ -418,6 +429,7 @@ RiderTask _$RiderTaskFromJson(Map<String, dynamic> json) => $checkedCreate(
         'order_status',
         'ready_for_pickup',
         'payment_type',
+        'pay_later',
         'cod_amount_due',
         'cod_amount_previous',
         'store',
@@ -473,6 +485,7 @@ RiderTask _$RiderTaskFromJson(Map<String, dynamic> json) => $checkedCreate(
           unknownValue: RiderPaymentTypeEnum.unknownDefaultOpenApi,
         ),
       ),
+      payLater: $checkedConvert('pay_later', (v) => v as bool),
       codAmountDue: $checkedConvert('cod_amount_due', (v) => v as String?),
       codAmountPrevious: $checkedConvert(
         'cod_amount_previous',
@@ -575,6 +588,7 @@ RiderTask _$RiderTaskFromJson(Map<String, dynamic> json) => $checkedCreate(
     'orderStatus': 'order_status',
     'readyForPickup': 'ready_for_pickup',
     'paymentType': 'payment_type',
+    'payLater': 'pay_later',
     'codAmountDue': 'cod_amount_due',
     'codAmountPrevious': 'cod_amount_previous',
     'customerAddress': 'customer_address',
@@ -604,6 +618,7 @@ Map<String, dynamic> _$RiderTaskToJson(RiderTask instance) => <String, dynamic>{
   'order_status': _$OrderStatusEnumEnumMap[instance.orderStatus]!,
   'ready_for_pickup': instance.readyForPickup,
   'payment_type': _$RiderPaymentTypeEnumEnumMap[instance.paymentType]!,
+  'pay_later': instance.payLater,
   'cod_amount_due': instance.codAmountDue,
   'cod_amount_previous': instance.codAmountPrevious,
   'store': instance.store.toJson(),

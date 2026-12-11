@@ -32,6 +32,8 @@ class RiderOffer {
 
     required this.paymentType,
 
+    required this.payLater,
+
     required this.codAmount,
 
     required this.estimatedPayout,
@@ -68,6 +70,10 @@ class RiderOffer {
   )
   final RiderPaymentTypeEnum paymentType;
 
+  /// True for a staff pay-later order: nothing to collect, `payment_type` is PREPAID. Show \"Pay later\" instead of \"Prepaid\".
+  @JsonKey(name: r'pay_later', required: true, includeIfNull: false)
+  final bool payLater;
+
   /// Cash to collect for COD; null for prepaid.
   @JsonKey(name: r'cod_amount', required: true, includeIfNull: true)
   final String? codAmount;
@@ -96,6 +102,7 @@ class RiderOffer {
           other.dropLocality == dropLocality &&
           other.distanceKm == distanceKm &&
           other.paymentType == paymentType &&
+          other.payLater == payLater &&
           other.codAmount == codAmount &&
           other.estimatedPayout == estimatedPayout &&
           other.itemCount == itemCount &&
@@ -110,6 +117,7 @@ class RiderOffer {
       dropLocality.hashCode +
       distanceKm.hashCode +
       paymentType.hashCode +
+      payLater.hashCode +
       (codAmount == null ? 0 : codAmount.hashCode) +
       estimatedPayout.hashCode +
       itemCount.hashCode +

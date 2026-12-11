@@ -53,6 +53,8 @@ TOKEN_RE = re.compile(r"^[0-9a-f]{32}\Z")
 
 MSG_PIN = "Enter the map pin as latitude, longitude (e.g. 28.4595, 77.0266)."
 MSG_PHONE = "Enter a valid 10-digit mobile number."
+MSG_REQUIRED = "This field is required."
+SAVED_LIMIT = 10
 
 # Service error keys -> the form field that shows them ("address.lat" -> the pin field).
 ADDRESS_FIELDS = ("house", "building_street", "landmark", "area", "city", "state", "pincode")
@@ -67,6 +69,7 @@ FIELD_FOR_KEY = {
     "vehicle_number": "vehicle_number",
     "driver_name": "driver_name",
     "driver_phone": "driver_phone",
+    "saved_customer": "saved_customer",
     "address.lat": "pin",
     "address.lng": "pin",
     **{f"address.{name}": name for name in ADDRESS_FIELDS},
@@ -92,10 +95,15 @@ class NewOrderForm(forms.Form):
     store scope, the customer, stock, minimums, serviceability, COD and the total)."""
 
     store = forms.TypedChoiceField(label="Store", coerce=int, widget=UnfoldAdminSelectWidget)
-    customer_phone = _text(
-        "Customer mobile", required=True, max_length=20, inputmode="tel", autocomplete="off"
+    # Required unless a saved customer is picked (`clean`); the template marks them.
+    customer_phone = _text("Customer mobile", max_length=20, inputmode="tel", autocomplete="off")
+    customer_name = _text("Customer name", autocomplete="off")
+    # Customer ledger (DL-88): a saved customer of the store (`orders.customer_book`) instead of
+    # the phone; the service checks it is an active one of this store.
+    saved_customer = forms.IntegerField(required=False, min_value=1, widget=forms.HiddenInput)
+    save_customer = forms.BooleanField(
+        label="Save this customer for next time", required=False, initial=True
     )
-    customer_name = _text("Customer name", required=True, autocomplete="off")
     fulfilment = forms.ChoiceField(
         label="Assign a rider?",
         choices=((SELF, "No: store sale (customer takes it at the store)"), (RIDER, "Yes")),
@@ -168,6 +176,10 @@ class NewOrderForm(forms.Form):
 
     def clean(self):
         data = super().clean()
+        if not data.get("saved_customer"):
+            for name in ("customer_phone", "customer_name"):
+                if name not in self.errors and not (data.get(name) or "").strip():
+                    self.add_error(name, MSG_REQUIRED)
         if data.get("fulfilment") == SELF:  # the address fields are hidden and unused
             for name in ("pin", "rider"):
                 self.errors.pop(name, None)
@@ -189,8 +201,9 @@ class NewOrderForm(forms.Form):
         sends a payment mode only; a rider order an address (saved id or typed) and the rider."""
         data = self.cleaned_data
         kwargs = {
-            "customer_phone": data["customer_phone"],
-            "customer_name": data["customer_name"],
+            "customer_phone": data.get("customer_phone") or "",
+            "customer_name": data.get("customer_name") or "",
+            "save_customer": bool(data.get("save_customer")),
             "lines": lines,
             "fulfilment": data["fulfilment"],
             "expected_grand_total": data.get("expected_total"),
@@ -201,6 +214,10 @@ class NewOrderForm(forms.Form):
         }
         if data.get("remove_offer"):
             kwargs["remove_offer"] = True
+        if data.get("saved_customer"):
+            kwargs["saved_customer_id"] = data["saved_customer"]
+            kwargs["save_customer"] = True
+            del kwargs["customer_phone"]
         if data["fulfilment"] == SELF:
             kwargs["payment_mode"] = data.get("payment_mode") or None
             return kwargs
@@ -234,8 +251,10 @@ class NewOrderForm(forms.Form):
 
 def complete_message(order) -> str:
     """T15 toast / message: a pay-later order handed over without money stays pending."""
-    if getattr(order, "payment_status", None) == "PAYMENT_PENDING":
-        return f"Order {order.order_number} completed: handed over, payment pending (pay later)."
+    from apps.orders.choices import STAFF_DUE_STATUSES
+
+    if getattr(order, "payment_status", None) in STAFF_DUE_STATUSES:
+        return f"Order {order.order_number} completed: handed over, money still due (pay later)."
     return f"Order {order.order_number} completed: handed over and paid at the store."
 
 
@@ -381,6 +400,8 @@ class CustomerLookup:
     customer: object | None = None
     label: str = ""
     addresses: list = None  # [(id, [lines])]
+    saved: object | None = None  # the picked saved customer (`StaffCustomer`)
+    default_address_id: int | None = None
 
 
 def lookup_customer(user, phone: str) -> CustomerLookup:
@@ -406,6 +427,56 @@ def lookup_customer(user, phone: str) -> CustomerLookup:
         label=customer_label(customer, full=full),
         addresses=addresses,
     )
+
+
+def lookup_saved(user, store, saved_id) -> CustomerLookup | None:
+    """The picked saved customer (an active one of `store`, in the user's stores) with their
+    saved addresses, or None (unknown, switched off or another store's: never trusted)."""
+    from apps.accounts.services.addresses import live_addresses
+    from apps.orders import customer_book
+
+    saved_id = _int(saved_id)
+    if store is None or saved_id is None:
+        return None
+    saved = customer_book.saved_customers(user, store=store).filter(pk=saved_id).first()
+    if saved is None:
+        return None
+    full = can_view_full_phone(user)
+    rows = live_addresses(saved.user).order_by("-is_default", "-pk")[:ADDRESS_LIMIT]
+    return CustomerLookup(
+        phone_ok=True,
+        customer=saved.user,
+        label=saved_label(saved, full=full),
+        addresses=[(a.pk, address_lines(_snapshot(a), full=full)) for a in rows],
+        saved=saved,
+        default_address_id=customer_book.default_address_id(saved),
+    )
+
+
+def saved_label(saved, *, full: bool) -> str:
+    """ "Asha Verma (Verma Stores), +91 XXXXXX2233": the saved name, business and phone."""
+    from apps.ops_console.pii import mask_phone
+
+    name = saved.name if not saved.business_name else f"{saved.name} ({saved.business_name})"
+    phone = saved.user.phone if full else mask_phone(saved.user.phone)
+    return f"{name}, {phone}" if phone else name
+
+
+def search_saved(user, store, query: str) -> list:
+    """Saved customers of `store` matching `query` (name, business; phone digits only for
+    roles that see full phones, so a search never reveals masked digits)."""
+    from apps.orders import customer_book
+
+    if store is None:
+        return []
+    query = " ".join((query or "").split())[:60]
+    if not can_view_full_phone(user):
+        query = "".join(ch for ch in query if not ch.isdigit()).strip()
+    if not query:
+        return []
+    full = can_view_full_phone(user)
+    rows = customer_book.saved_customers(user, store=store, q=query)[:SAVED_LIMIT]
+    return [(row, saved_label(row, full=full)) for row in rows]
 
 
 def _snapshot(address) -> dict:

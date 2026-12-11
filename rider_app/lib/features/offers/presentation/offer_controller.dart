@@ -172,9 +172,23 @@ class OfferController extends Notifier<OfferState> {
     if (_ended.length > 50) _ended.remove(_ended.first);
   }
 
+  /// An accept or reject is in flight: a second tap does nothing, and a
+  /// poll that answers meanwhile is ignored (the tap's answer wins).
+  bool _acting = false;
+
+  /// Bumped whenever the rider acts on an offer (accept, reject) or it
+  /// ends. A fetch started before a bump answers about an older moment and
+  /// is dropped, so a slow poll can never bring back an offer just
+  /// accepted, rejected or ended.
+  int _epoch = 0;
+
+  /// `offer.withdrawn` / `offer.expired` that arrived while the accept was
+  /// in flight. Used only if the accept does not give a task.
+  OfferEndReason? _endedWhileAccepting;
+
   /// Shows [received] unless another offer or a task is in progress.
   void present(ReceivedOffer received) {
-    if (_busyWithTask) return;
+    if (_busyWithTask || _acting) return;
     if (state.phase != OfferPhase.none && !state.isEnded) return;
     if (_ended.contains(received.offer.id)) return;
     final countdown = OfferCountdown(
@@ -193,11 +207,16 @@ class OfferController extends Notifier<OfferState> {
   /// Polling fallback (and the app start from an offer notification).
   Future<void> refresh() async {
     if (!ref.read(riderWorkActiveProvider) || _busyWithTask) return;
-    if (state.phase != OfferPhase.none) return;
+    if (state.phase != OfferPhase.none || _acting) return;
+    final epoch = _epoch;
     try {
       final received = await _repo.fetchCurrentOffer();
-      if (received != null && ref.mounted) present(received);
+      // Overtaken by the rider's tap or an ending: stale, dropped.
+      if (!ref.mounted || epoch != _epoch || _acting) return;
+      if (received != null) present(received);
     } on Object catch (e) {
+      // Deliberate: a background poll; the next tick (or the socket) tries
+      // again. 426/503 still reach the app-control screens.
       final error = ApiError.from(e);
       if (ref.mounted) reportAppControlError(ref, error);
       debugPrint('OfferController.refresh: ${error.code}');
@@ -214,16 +233,18 @@ class OfferController extends Notifier<OfferState> {
     if (state.isOpen && !state.isEnded) return;
     if (state.isEnded && state.offer?.id != offerId) acknowledge();
     if (state.isEnded) return; // already says how this offer ended
+    final epoch = _epoch;
     final ReceivedOffer? received;
     try {
       received = await _repo.fetchCurrentOffer();
     } on Object catch (e) {
+      // Deliberate: the push / poll path shows the offer once reachable.
       final error = ApiError.from(e);
       if (ref.mounted) reportAppControlError(ref, error);
       debugPrint('OfferController.openFromNotification: ${error.code}');
       return;
     }
-    if (!ref.mounted || _busyWithTask) return;
+    if (!ref.mounted || _busyWithTask || _acting || epoch != _epoch) return;
     if (received != null) present(received);
     if (state.isOpen || offerId == null) return;
     _ended.add(offerId);
@@ -240,20 +261,34 @@ class OfferController extends Notifier<OfferState> {
 
   Future<void> accept() async {
     final offer = state.offer;
-    if (state.phase != OfferPhase.showing || offer == null) return;
+    if (_acting || state.phase != OfferPhase.showing || offer == null) return;
     if (state.countdown?.isExpired(_now()) ?? false) {
       _end(OfferPhase.expired);
       return;
     }
+    _acting = true;
+    _epoch++;
+    _endedWhileAccepting = null;
     state = OfferState(
       phase: OfferPhase.accepting,
       offer: offer,
       countdown: state.countdown,
     );
     try {
+      await _accept(offer);
+    } finally {
+      _acting = false;
+      _endedWhileAccepting = null;
+    }
+  }
+
+  Future<void> _accept(DeliveryOffer offer) async {
+    try {
       final task = await _repo.accept(offer.id);
       if (!ref.mounted) return;
       _stopRinging();
+      // Never shown again, even if a slow poll still lists it.
+      _forget(offer);
       ref.read(taskFlowControllerProvider.notifier).assigned(task);
       state = const OfferState();
     } on Object catch (e) {
@@ -272,6 +307,11 @@ class OfferController extends Notifier<OfferState> {
       switch (error.code) {
         case ApiErrorCode.offerExpired:
           _end(OfferPhase.expired);
+        // The order was cancelled meanwhile (`offer.withdrawn`): "Order
+        // cancelled" says more than "another rider took it".
+        case ApiErrorCode.offerTaken
+            when _endedWhileAccepting == OfferEndReason.cancelled:
+          _end(OfferPhase.withdrawn);
         case ApiErrorCode.offerTaken:
           _end(OfferPhase.taken);
         default:
@@ -293,6 +333,12 @@ class OfferController extends Notifier<OfferState> {
       state = const OfferState();
       return;
     }
+    // The server ended the offer while the accept was in flight and no
+    // task came of it: say how it ended instead of offering it again.
+    if (_endedWhileAccepting case final reason?) {
+      _endFor(reason);
+      return;
+    }
     final countdown = state.countdown;
     if (countdown == null || countdown.isExpired(_now())) {
       _end(OfferPhase.expired);
@@ -310,7 +356,9 @@ class OfferController extends Notifier<OfferState> {
   /// if the call fails: the server treats an unanswered offer as rejected.
   Future<void> reject({OfferRejectReason? reason}) async {
     final offer = state.offer;
-    if (state.phase != OfferPhase.showing || offer == null) return;
+    if (_acting || state.phase != OfferPhase.showing || offer == null) return;
+    _acting = true;
+    _epoch++;
     state = OfferState(
       phase: OfferPhase.rejecting,
       offer: offer,
@@ -321,9 +369,13 @@ class OfferController extends Notifier<OfferState> {
     try {
       await _repo.reject(offer.id, reason: reason);
     } on Object catch (e) {
+      // Deliberate: the offer closes anyway; the server treats an
+      // unanswered offer as rejected (and it is never shown again here).
       final error = ApiError.from(e);
       if (ref.mounted) reportAppControlError(ref, error);
       debugPrint('OfferController.reject: ${error.code}');
+    } finally {
+      _acting = false;
     }
     if (ref.mounted) state = const OfferState();
   }
@@ -335,19 +387,28 @@ class OfferController extends Notifier<OfferState> {
     OfferEndReason reason = OfferEndReason.cancelled,
   }) {
     if (state.offer?.id != offerId) return;
-    // An accept in flight gets its own answer (OFFER_TAKEN or a task).
+    // An accept in flight gets its own answer (OFFER_TAKEN or a task); the
+    // reason is kept for when that answer is lost (_afterUncertainAccept).
+    if (state.phase == OfferPhase.accepting) {
+      _endedWhileAccepting = reason;
+      return;
+    }
     if (state.phase == OfferPhase.showing ||
         state.phase == OfferPhase.rejecting) {
-      switch (reason) {
-        case OfferEndReason.riderOffline:
-          _closeAfterServerOffline();
-        case OfferEndReason.cancelled:
-          _end(OfferPhase.withdrawn);
-        case OfferEndReason.expired:
-          _end(OfferPhase.expired);
-        case OfferEndReason.taken:
-          _end(OfferPhase.taken);
-      }
+      _endFor(reason);
+    }
+  }
+
+  void _endFor(OfferEndReason reason) {
+    switch (reason) {
+      case OfferEndReason.riderOffline:
+        _closeAfterServerOffline();
+      case OfferEndReason.cancelled:
+        _end(OfferPhase.withdrawn);
+      case OfferEndReason.expired:
+        _end(OfferPhase.expired);
+      case OfferEndReason.taken:
+        _end(OfferPhase.taken);
     }
   }
 
@@ -368,6 +429,7 @@ class OfferController extends Notifier<OfferState> {
   }
 
   void _end(OfferPhase phase) {
+    _epoch++;
     _forget(state.offer);
     _stopRinging();
     state = OfferState(phase: phase, offer: state.offer);

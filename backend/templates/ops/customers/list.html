@@ -1,0 +1,10 @@
+{% extends "ops/base.html" %}
+
+{% block content %}
+    {# Saved customers (DL-88) with what they owe. Money: orders.ledger.customer_balances. Context: table (tables.DataTable). #}
+    <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
+        <p class="ops-text-secondary">Customers saved in your stores, highest dues first. Open one for the ledger and to record payments.</p>
+        <a class="ops-button" href="{% url 'ops:customer-new' %}" data-testid="add-customer">Add customer</a>
+    </div>
+    {% include "ops/components/data_table.html" with table=table %}
+{% endblock %}

@@ -18,6 +18,7 @@ import '../domain/rider_task.dart';
 import '../domain/task_rules.dart';
 import '../domain/task_status.dart';
 import 'cod_amount_changed_notice.dart';
+import 'collection_notice.dart';
 import 'task_flow_controller.dart';
 import 'task_map_section.dart';
 import 'task_providers.dart';
@@ -101,7 +102,10 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
 
   void _continueFromOtp() {
     if (!_otpComplete) return;
-    if (!widget.task.isCod) {
+    final task = ref.read(taskFlowControllerProvider).task ?? widget.task;
+    // Prepaid and pay later: the OTP alone delivers. COD goes on to the
+    // collection; an unknown payment to the "check with support" block.
+    if (!CodRules.needsCollectionStep(task)) {
       unawaited(_deliver(null));
       return;
     }
@@ -212,6 +216,11 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
           ),
         ),
         const SizedBox(height: TaskSpace.section),
+        // Pay later (collect nothing) or a payment to check with support.
+        CollectionNotice(
+          collection: CodRules.forTask(task),
+          margin: const EdgeInsets.only(bottom: TaskSpace.section),
+        ),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: taskCardDecoration(
@@ -260,8 +269,12 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
         exitLink: CantDeliverLink(
           onPressed: () => context.push(Routes.taskFail),
         ),
-        buttonKey: Key(task.isCod ? 'otp-continue' : 'task-deliver'),
-        label: task.isCod ? l10n.otpContinue : l10n.taskDeliver,
+        buttonKey: Key(
+          CodRules.needsCollectionStep(task) ? 'otp-continue' : 'task-deliver',
+        ),
+        label: CodRules.needsCollectionStep(task)
+            ? l10n.otpContinue
+            : l10n.taskDeliver,
         busy: state.busy != null,
         onPressed: _otpComplete ? _continueFromOtp : null,
         errorKey: const Key('task-error'),
@@ -270,8 +283,10 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
     );
   }
 
-  /// A COD task without a usable amount (RD-02): no cash or UPI action,
-  /// only Refresh, so the rider never confirms an unknown amount.
+  /// A COD task without a usable amount (RD-02), or a payment type this
+  /// version does not know ([Collection.checkWithSupport]): no cash, UPI
+  /// or deliver action, only Refresh and Call support, so the rider never
+  /// confirms an unknown amount nor hands over an unclear order.
   Widget _amountMissing(
     BuildContext context,
     AppLocalizations l10n,
@@ -281,31 +296,36 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
     task: task,
     title: l10n.codTitle,
     content: [
-      Container(
-        key: const Key('cod-amount-missing'),
-        padding: const EdgeInsets.all(TaskSpace.pad),
-        decoration: taskCodDecoration(),
-        child: Row(
-          children: [
-            const TaskIconBadge(
-              icon: Icons.sync_problem,
-              size: 44,
-              background: TaskPalette.card,
-              foreground: TaskPalette.onYellow,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                l10n.codAmountMissing,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: TaskPalette.onYellow,
-                  fontWeight: FontWeight.w700,
+      const CollectionNotice(
+        collection: Collection.checkWithSupport,
+        margin: EdgeInsets.only(bottom: 8),
+      ),
+      if (task.isCod)
+        Container(
+          key: const Key('cod-amount-missing'),
+          padding: const EdgeInsets.all(TaskSpace.pad),
+          decoration: taskCodDecoration(),
+          child: Row(
+            children: [
+              const TaskIconBadge(
+                icon: Icons.sync_problem,
+                size: 44,
+                background: TaskPalette.card,
+                foreground: TaskPalette.onYellow,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  l10n.codAmountMissing,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: TaskPalette.onYellow,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       const SizedBox(height: 8),
       TextButton(
         key: const Key('cod-back'),
@@ -354,7 +374,10 @@ class _AtCustomerStepState extends ConsumerState<AtCustomerStep> {
     final theme = Theme.of(context);
     final amount = codAmountText(task);
     final busy = state.busy != null;
-    if (amount == null) return _amountMissing(context, l10n, state, task);
+    if (amount == null ||
+        CodRules.forTask(task) == Collection.checkWithSupport) {
+      return _amountMissing(context, l10n, state, task);
+    }
     final qr = task.codQr;
     final Widget actions;
     final showQr = qr != null && !_cashConfirmed && !_preferCash;

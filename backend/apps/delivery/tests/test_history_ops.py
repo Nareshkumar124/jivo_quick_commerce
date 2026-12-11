@@ -115,6 +115,7 @@ def test_history_detail_scope_and_privacy(flow, make_rider, rider_client):
     body = done.client.get(url).json()
     assert body["task_id"] == done.task_id
     assert body["payment_type"] == "COD"
+    assert body["pay_later"] is False
     assert body["cod_collected"] == str(done.order.grand_total)
     assert body["earnings"]["lines"][0]["type"] == "BASE"
     assert body["item_count"] == 2

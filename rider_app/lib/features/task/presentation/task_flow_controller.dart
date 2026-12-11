@@ -34,6 +34,11 @@ enum TaskLocalError {
   /// COD not collected or not confirmed ([CodProblem]).
   codIncomplete,
 
+  /// Unknown payment type or no usable COD amount
+  /// ([CodProblem.checkWithSupport]): "Check with support before
+  /// delivering"; `deliver` is not sent.
+  paymentCheckWithSupport,
+
   /// "Not reachable" before the calls and the 10-minute wait, or "Other"
   /// without a note ([FailBlock]).
   failNotAllowedYet,
@@ -429,24 +434,27 @@ class TaskFlowController extends Notifier<TaskFlowState> {
   /// amount sent is the server's amount due, unchanged.
   Future<bool> deliver({required String otp, CodCollection? collection}) {
     final task = state.task;
-    if (task != null &&
-        TaskAction.deliver.allowedIn(task.status) &&
-        validateCodForDeliver(task, collection) != null) {
-      state = state.copyWith(
-        clearErrors: true,
-        localError: TaskLocalError.codIncomplete,
-      );
-      return Future.value(false);
+    if (task != null && TaskAction.deliver.allowedIn(task.status)) {
+      final problem = CodRules.validateDeliver(task, collection);
+      if (problem != null) {
+        state = state.copyWith(
+          clearErrors: true,
+          localError: problem == CodProblem.checkWithSupport
+              ? TaskLocalError.paymentCheckWithSupport
+              : TaskLocalError.codIncomplete,
+        );
+        return Future.value(false);
+      }
     }
-    return _run(
-      TaskAction.deliver,
-      (task) => _repo.deliver(
+    return _run(TaskAction.deliver, (task) {
+      final cod = CodRules.deliverPayload(task, collection);
+      return _repo.deliver(
         task.id,
         otp: otp,
-        codMode: task.isCod ? collection?.mode : null,
-        codAmount: task.isCod ? task.codAmountDue : null,
-      ),
-    );
+        codMode: cod.mode,
+        codAmount: cod.amount,
+      );
+    });
   }
 
   /// Failed delivery (T13): the task moves on to RETURNING.
@@ -633,6 +641,8 @@ class TaskFlowController extends Notifier<TaskFlowState> {
         state = state.copyWith(clearErrors: true);
       }
     } on Object catch (e) {
+      // Deliberate: the action's own error is already on screen with its
+      // retry; the poll (armed by the caller) reads the task again.
       debugPrint('TaskFlowController.reconcile: ${ApiError.from(e).code}');
     }
   }

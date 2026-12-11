@@ -318,6 +318,7 @@ OFFER = {
     "drop_locality": "Sector 21, Gurugram",
     "distance_km": "2.40",
     "payment_type": "COD",
+    "pay_later": False,
     "cod_amount": "498.00",
     "estimated_payout": "42.00",
     "item_count": 3,
@@ -336,6 +337,7 @@ _TASK_BASE = {
     "order_id": 1203,
     "order_number": "JV-261110-001203",
     "payment_type": "COD",
+    "pay_later": False,
     "cod_amount_due": "498.00",
     "cod_amount_previous": None,
     "store": {
@@ -656,6 +658,7 @@ PAYOUTS = {
 HISTORY_DETAIL = {
     **HISTORY["results"][0],
     "payment_type": "COD",
+    "pay_later": False,
     "cod_collected": "349.00",
     "items": [{"name": "Jivo Canola Oil", "variant": "1 L", "quantity": 2}],
     "item_count": 2,

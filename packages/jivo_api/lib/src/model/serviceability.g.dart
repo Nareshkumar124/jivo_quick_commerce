@@ -13,6 +13,10 @@ abstract class _$ServiceabilityCWProxy {
 
   Serviceability etaMinutes(int? etaMinutes);
 
+  Serviceability deliveryPromiseMinutes(int? deliveryPromiseMinutes);
+
+  Serviceability deliveryPromiseText(String? deliveryPromiseText);
+
   Serviceability message(String? message);
 
   /// This function **does support** nullification of nullable fields. All `null` values passed to `non-nullable` fields will be ignored. You can also use `Serviceability(...).copyWith.fieldName(...)` to override fields one at a time with nullification support.
@@ -25,6 +29,8 @@ abstract class _$ServiceabilityCWProxy {
     bool serviceable,
     StoreStatus? store,
     int? etaMinutes,
+    int? deliveryPromiseMinutes,
+    String? deliveryPromiseText,
     String? message,
   });
 }
@@ -46,6 +52,14 @@ class _$ServiceabilityCWProxyImpl implements _$ServiceabilityCWProxy {
   Serviceability etaMinutes(int? etaMinutes) => this(etaMinutes: etaMinutes);
 
   @override
+  Serviceability deliveryPromiseMinutes(int? deliveryPromiseMinutes) =>
+      this(deliveryPromiseMinutes: deliveryPromiseMinutes);
+
+  @override
+  Serviceability deliveryPromiseText(String? deliveryPromiseText) =>
+      this(deliveryPromiseText: deliveryPromiseText);
+
+  @override
   Serviceability message(String? message) => this(message: message);
 
   @override
@@ -59,6 +73,8 @@ class _$ServiceabilityCWProxyImpl implements _$ServiceabilityCWProxy {
     Object? serviceable = const $CopyWithPlaceholder(),
     Object? store = const $CopyWithPlaceholder(),
     Object? etaMinutes = const $CopyWithPlaceholder(),
+    Object? deliveryPromiseMinutes = const $CopyWithPlaceholder(),
+    Object? deliveryPromiseText = const $CopyWithPlaceholder(),
     Object? message = const $CopyWithPlaceholder(),
   }) {
     return Serviceability(
@@ -74,6 +90,15 @@ class _$ServiceabilityCWProxyImpl implements _$ServiceabilityCWProxy {
           ? _value.etaMinutes
           // ignore: cast_nullable_to_non_nullable
           : etaMinutes as int?,
+      deliveryPromiseMinutes:
+          deliveryPromiseMinutes == const $CopyWithPlaceholder()
+          ? _value.deliveryPromiseMinutes
+          // ignore: cast_nullable_to_non_nullable
+          : deliveryPromiseMinutes as int?,
+      deliveryPromiseText: deliveryPromiseText == const $CopyWithPlaceholder()
+          ? _value.deliveryPromiseText
+          // ignore: cast_nullable_to_non_nullable
+          : deliveryPromiseText as String?,
       message: message == const $CopyWithPlaceholder()
           ? _value.message
           // ignore: cast_nullable_to_non_nullable
@@ -92,30 +117,56 @@ extension $ServiceabilityCopyWith on Serviceability {
 // JsonSerializableGenerator
 // **************************************************************************
 
-Serviceability _$ServiceabilityFromJson(Map<String, dynamic> json) =>
-    $checkedCreate('Serviceability', json, ($checkedConvert) {
-      $checkKeys(
-        json,
-        requiredKeys: const ['serviceable', 'store', 'eta_minutes', 'message'],
-      );
-      final val = Serviceability(
-        serviceable: $checkedConvert('serviceable', (v) => v as bool),
-        store: $checkedConvert(
-          'store',
-          (v) => v == null
-              ? null
-              : StoreStatus.fromJson(v as Map<String, dynamic>),
-        ),
-        etaMinutes: $checkedConvert('eta_minutes', (v) => (v as num?)?.toInt()),
-        message: $checkedConvert('message', (v) => v as String?),
-      );
-      return val;
-    }, fieldKeyMap: const {'etaMinutes': 'eta_minutes'});
+Serviceability _$ServiceabilityFromJson(
+  Map<String, dynamic> json,
+) => $checkedCreate(
+  'Serviceability',
+  json,
+  ($checkedConvert) {
+    $checkKeys(
+      json,
+      requiredKeys: const [
+        'serviceable',
+        'store',
+        'eta_minutes',
+        'delivery_promise_minutes',
+        'delivery_promise_text',
+        'message',
+      ],
+    );
+    final val = Serviceability(
+      serviceable: $checkedConvert('serviceable', (v) => v as bool),
+      store: $checkedConvert(
+        'store',
+        (v) =>
+            v == null ? null : StoreStatus.fromJson(v as Map<String, dynamic>),
+      ),
+      etaMinutes: $checkedConvert('eta_minutes', (v) => (v as num?)?.toInt()),
+      deliveryPromiseMinutes: $checkedConvert(
+        'delivery_promise_minutes',
+        (v) => (v as num?)?.toInt(),
+      ),
+      deliveryPromiseText: $checkedConvert(
+        'delivery_promise_text',
+        (v) => v as String?,
+      ),
+      message: $checkedConvert('message', (v) => v as String?),
+    );
+    return val;
+  },
+  fieldKeyMap: const {
+    'etaMinutes': 'eta_minutes',
+    'deliveryPromiseMinutes': 'delivery_promise_minutes',
+    'deliveryPromiseText': 'delivery_promise_text',
+  },
+);
 
 Map<String, dynamic> _$ServiceabilityToJson(Serviceability instance) =>
     <String, dynamic>{
       'serviceable': instance.serviceable,
       'store': instance.store?.toJson(),
       'eta_minutes': instance.etaMinutes,
+      'delivery_promise_minutes': instance.deliveryPromiseMinutes,
+      'delivery_promise_text': instance.deliveryPromiseText,
       'message': instance.message,
     };

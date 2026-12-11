@@ -15,6 +15,7 @@ import '../shared/formatting/formatters.dart';
 import '../shared/storage/app_flags.dart';
 import 'app.dart';
 import 'providers.dart';
+import 'repositories.dart' show fakeApiCompiledIn;
 
 /// Starts the app for [flavor]. Called by `main_<flavor>.dart`.
 Future<void> bootstrap(Flavor flavor) async {
@@ -57,7 +58,7 @@ SessionManager createSession({
   required TokenStore store,
 }) => SessionManager(
   store: store,
-  refresher: env.useFakeApi
+  refresher: fakeApiCompiledIn && env.useFakeApi
       ? FakeTokenRefresher()
       : ApiTokenRefresher.forEnv(env: env, clientInfo: clientInfo),
 );

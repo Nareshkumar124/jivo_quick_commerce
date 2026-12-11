@@ -18,7 +18,7 @@
     {% endif %}
 
     <form id="new-order-form" method="post" action="{% url 'ops:new-order' %}" novalidate
-          x-data="{ fulfilment: '{{ form.fulfilment.value|default:'SELF'|escapejs }}', address: '{{ customer.selected|escapejs }}' }"
+          x-data="{ fulfilment: '{{ form.fulfilment.value|default:'SELF'|escapejs }}', address: '{{ customer.selected|escapejs }}', saved: '{{ customer.saved_id|escapejs }}' }"
           data-ops-confirm="Place this order? Stock is kept aside for it at once." data-confirm-title="Place order" data-confirm-label="Place order"
           data-testid="new-order-form">
         {% csrf_token %}
@@ -29,13 +29,31 @@
                 <h2 id="new-order-customer-title" class="font-semibold mb-3 text-font-important-light dark:text-font-important-dark">1. Store and customer</h2>
                 <div class="ops-sm-form">
                     {% include "ops/components/form_field.html" with field=form.store %}
-                    {% include "ops/components/form_field.html" with field=form.customer_phone %}
+                    <div x-show="!saved" data-testid="saved-search">
+                        <label for="new-order-saved-q" class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">Saved customer</label>
+                        <input id="new-order-saved-q" type="search" name="saved_q" autocomplete="off" placeholder="Search saved customers: name, business or mobile"
+                               class="border border-base-200 bg-white font-medium min-w-20 placeholder-base-400 rounded-default shadow-xs text-font-default-light text-sm focus:outline-2 focus:-outline-offset-2 focus:outline-primary-600 px-3 py-2 w-full dark:bg-base-900 dark:border-base-700 dark:text-font-default-dark"
+                               hx-post="{% url 'ops:new-order-saved-customers' %}" hx-trigger="input changed delay:300ms, search"
+                               hx-include="#id_store, #new-order-saved-q" hx-target="#new-order-saved-hits" hx-swap="innerHTML"
+                               x-on:keydown.enter.prevent="" data-testid="saved-search-input">
+                        <div id="new-order-saved-hits" class="mt-2" aria-live="polite"></div>
+                        <p class="ops-text-subtle text-xs mt-1">Or type a new customer below.</p>
+                    </div>
+                    <div x-show="!saved" class="ops-sm-form" data-testid="phone-fields">
+                        {% include "ops/components/form_field.html" with field=form.customer_phone %}
+                    </div>
                     {% include "ops/components/form_field.html" with field=form.customer_name %}
+                    <label class="flex gap-2 items-center text-xs" x-show="!saved" data-testid="save-customer">
+                        <input type="checkbox" name="save_customer" value="1" {% if form.save_customer.value %}checked{% endif %}>
+                        <span>{{ form.save_customer.label }}</span>
+                    </label>
+                    {% for error in form.saved_customer.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert" data-testid="saved-customer-error">{{ error }}</p>{% endfor %}
                     <div id="new-order-customer" aria-live="polite"
-                         hx-post="{% url 'ops:new-order-customer' %}" hx-trigger="change from:#id_customer_phone"
-                         hx-include="#id_customer_phone, [name=address]:checked" hx-swap="innerHTML" hx-sync="this:replace"
+                         hx-post="{% url 'ops:new-order-customer' %}" hx-trigger="change from:#id_customer_phone, change from:#id_store"
+                         hx-include="#id_customer_phone, #id_store, [name=address]:checked" hx-swap="innerHTML" hx-sync="this:replace"
+                         x-on:change.window="if ($event.target.id === 'id_store') saved = ''"
                          data-testid="customer-panel">
-                        {% include "ops/partials/new_order_customer.html" with lookup=customer.lookup phone_typed=customer.phone_typed new_value=customer.new_value %}
+                        {% include "ops/partials/new_order_customer.html" with lookup=customer.lookup phone_typed=customer.phone_typed new_value=customer.new_value selected=customer.selected saved_id=customer.saved_id %}
                     </div>
                     {% for error in form.address.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert" data-testid="address-error">{{ error }}</p>{% endfor %}
                 </div>

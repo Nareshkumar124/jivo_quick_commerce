@@ -13,6 +13,7 @@ import 'package:jivo_api/jivo_api.dart'
         TicketSummary;
 import 'package:jivo_core/jivo_core.dart';
 
+import '../../../shared/api/safe_mapping.dart';
 import '../../../shared/fake_api_endpoint.dart';
 import '../../../shared/paging.dart';
 import '../domain/support_models.dart';
@@ -78,7 +79,7 @@ class ApiSupportRepository implements SupportRepository {
     final body = (await _api.getSupportApi().supportTicketsList(page: page))
         .data!;
     return Page(
-      items: [for (final t in body.results) ticketOfSummary(t)],
+      items: mapRows(body.results, ticketOfSummary, label: 'ticket'),
       nextPage: pageOfNext(body.next),
       count: body.count,
     );
@@ -96,8 +97,10 @@ class ApiSupportRepository implements SupportRepository {
     () async => threadOf(
       (await _api.getSupportApi().supportTicketsCreate(
         ticketCreateRequest: api.TicketCreateRequest(
-          category: api.TicketCategoryEnum.values.firstWhere(
-            (c) => c.value == draft.topic.code,
+          category: wireEnumOf(
+            api.TicketCategoryEnum.values,
+            draft.topic.code,
+            wireOf: (c) => c.value,
           ),
           message: draft.message,
           taskId: draft.linkedTaskId,
@@ -135,7 +138,11 @@ class ApiSupportRepository implements SupportRepository {
           contentType: DioMediaType('image', 'jpeg'),
         ),
       )).data!;
-      return UploadedAttachment(key: body.key, url: Uri.parse(body.url));
+      final url = Uri.tryParse(body.url);
+      if (url == null) {
+        throw const ApiError(code: ApiErrorCode.unknown, rawCode: 'BAD_URL');
+      }
+      return UploadedAttachment(key: body.key, url: url);
     },
   );
 }
@@ -166,7 +173,7 @@ TicketThread threadOf(api.Ticket t) => TicketThread(
     payoutId: t.payoutId,
     lastMessage: t.lastMessage,
   ),
-  messages: [for (final m in t.messages) _messageOf(m)],
+  messages: mapRows(t.messages, _messageOf, label: 'message'),
   canReply: t.canReply,
 );
 

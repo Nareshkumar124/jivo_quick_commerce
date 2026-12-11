@@ -48,6 +48,7 @@ class TaskHistoryDetail {
     required this.paymentType,
     required this.items,
     required this.itemCount,
+    this.payLater = false,
     this.codCollected,
     this.assignedAt,
     this.pickedUpAt,
@@ -62,6 +63,9 @@ class TaskHistoryDetail {
 
   final TaskHistoryEntry entry;
   final PaymentType paymentType;
+
+  /// `pay_later`: a staff "pay later" order, nothing was collected.
+  final bool payLater;
   final List<HistoryItem> items;
   final int itemCount;
 

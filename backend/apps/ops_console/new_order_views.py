@@ -22,9 +22,8 @@ from django.views.decorators.http import require_POST
 from unfold.widgets import UnfoldAdminSelectWidget
 
 from apps.core.net import client_ip
-from apps.ops_console import capabilities, new_order, order_actions
+from apps.ops_console import capabilities, new_order, order_actions, responses
 from apps.ops_console.access import ops_view
-from apps.ops_console.order_views import _run
 from apps.ops_console.scoping import scope_to_stores
 from apps.ops_console.views import ops_context
 from apps.orders.models import Order
@@ -108,13 +107,26 @@ def _bill(request, store, lines: list[dict], fulfilment: str, remove_offer: bool
     return context
 
 
-def _customer(request, phone: str, selected: str) -> dict:
-    """The customer partial's context (who the phone belongs to, their saved addresses)."""
+def _customer(request, phone: str, selected: str, *, store=None, saved_id=None) -> dict:
+    """The customer partial's context: the picked saved customer (DL-88), else who the typed
+    phone belongs to; and their saved addresses (a saved customer's default is preselected)."""
+    saved = new_order.lookup_saved(request.user, store, saved_id) if saved_id else None
+    if saved is not None:
+        if not selected and saved.default_address_id is not None:
+            selected = str(saved.default_address_id)
+        return {
+            "lookup": saved,
+            "phone_typed": True,
+            "selected": selected,
+            "new_value": new_order.NEW_ADDRESS,
+            "saved_id": saved.saved.pk,
+        }
     return {
         "lookup": new_order.lookup_customer(request.user, phone),
         "phone_typed": bool((phone or "").strip()),
         "selected": selected,
         "new_value": new_order.NEW_ADDRESS,
+        "saved_id": "",
     }
 
 
@@ -143,7 +155,13 @@ def _page(request, form, *, store, lines, line_errors=(), status=200) -> HttpRes
         title=TITLE,
         form=form,
         line_errors=list(line_errors),
-        customer=_customer(request, data.get("customer_phone", ""), data.get("address", "")),
+        customer=_customer(
+            request,
+            data.get("customer_phone", ""),
+            data.get("address", ""),
+            store=store,
+            saved_id=data.get("saved_customer"),
+        ),
         rider_panel=_riders(request, store, data.get("rider", "")),
         **_bill(request, store, lines, fulfilment, new_order.wants_no_offer(data)),
     )
@@ -222,10 +240,30 @@ def new_order_customer(request):
     context = {
         "request": request,
         **_customer(
-            request, request.POST.get("customer_phone", ""), request.POST.get("address", "")
+            request,
+            request.POST.get("customer_phone", ""),
+            request.POST.get("address", ""),
+            store=_store(request, request.POST),
+            saved_id=request.POST.get("saved_customer"),
         ),
     }
     return render(request, "ops/partials/new_order_customer.html", context)
+
+
+@ops_view(capability=capabilities.NEW_ORDER)
+@require_POST
+def new_order_saved_customers(request):
+    """HTMX: the chosen store's saved customers matching `q` (name, business or phone). POST,
+    so a typed phone never lands in a URL (server logs)."""
+    store = _store(request, request.POST)
+    query = request.POST.get("saved_q", "")
+    context = {
+        "request": request,
+        "store": store,
+        "hits": new_order.search_saved(request.user, store, query),
+        "typed": bool(query.strip()),
+    }
+    return render(request, "ops/partials/new_order_saved_hits.html", context)
 
 
 @ops_view(capability=capabilities.NEW_ORDER)
@@ -245,7 +283,7 @@ def order_complete(request, order_id: int):
     if mode and mode not in PAYMENT_MODES:
         raise Http404  # a crafted value; the service would refuse it too
     back = reverse("admin:orders_order_change", args=[order.pk])
-    return _run(
+    return responses.run(
         request,
         back,
         lambda: order_actions.complete_self_order(

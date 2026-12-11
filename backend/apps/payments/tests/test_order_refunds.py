@@ -4,6 +4,7 @@ fake gateway's "down" switch (P3-TC-63)."""
 
 from datetime import timedelta
 from decimal import Decimal
+from unittest import mock
 
 import pytest
 from django.contrib.auth.models import Group
@@ -148,6 +149,19 @@ class TestRetryAndSync:
         with django_capture_on_commit_callbacks(execute=True):
             assert order_refunds.sync_refund_status() == {"resent": 1}
         assert Refund.objects.get(pk=other.pk).status == RefundStatus.PROCESSED
+
+    def test_sync_caps_resends_per_run(self, paid, superuser):
+        """Audit 2026-12-10: at most `max_resend` stuck refunds are sent again per run; the
+        rest are counted as deferred and go out in a later run."""
+        first = order_refunds.manual_refund(paid.pk, D("10"), by=superuser)
+        second = order_refunds.manual_refund(paid.pk, D("20"), by=superuser)
+        Refund.objects.filter(pk__in=[first.pk, second.pk]).update(
+            updated_at=timezone.now() - timedelta(minutes=30)
+        )
+        with mock.patch("apps.payments.tasks.process_refund.delay") as delay:
+            assert order_refunds.sync_refund_status(max_resend=1) == {"resent": 1, "deferred": 1}
+            assert delay.call_count == 1
+            assert order_refunds.sync_refund_status() == {"resent": 2}
 
     def test_sync_with_the_gateway_down(self, paid, superuser):
         refund = order_refunds.manual_refund(paid.pk, D("100"), by=superuser)

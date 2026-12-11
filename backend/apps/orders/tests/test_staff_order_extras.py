@@ -18,6 +18,7 @@ from apps.core.exceptions import ApiError
 from apps.core.models import AuditLog
 from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.models import DeliveryTask, RiderCashLedger
+from apps.delivery.services import history as rider_history
 from apps.delivery.services import presenters as rider_presenters
 from apps.delivery.services import tasks as rider_tasks
 from apps.orders import presenters, services
@@ -246,16 +247,15 @@ class TestPayLaterSelf:
         assert done.paid_later_at is not None
 
     def test_mark_paid_guards(self, make_staff, manager, shop):
-        """P8-TC-SX-12: not delivered yet / not pay later: INVALID_STATE_TRANSITION; bad mode
-        refused; another store's manager gets "not found" (IDOR); roles without the permission
-        get PermissionDenied."""
+        """P8-TC-SX-12: not pay later: INVALID_STATE_TRANSITION; bad mode refused; another
+        store's manager gets "not found" (IDOR); roles without the permission get
+        PermissionDenied. (DL-88: marking paid before delivery is allowed, see
+        test_staff_ledger.)"""
         order = place_self(manager, shop, mode="PAY_LATER").order
-        with pytest.raises(ApiError) as exc:
-            services.mark_staff_order_paid(manager, order.pk, mode="CASH")
-        assert exc.value.error_code == "INVALID_STATE_TRANSITION"
         normal = place_self(manager, shop, phone="+919800000014").order
-        with pytest.raises(ApiError):
+        with pytest.raises(ApiError) as exc:
             services.mark_staff_order_paid(manager, normal.pk, mode="CASH")
+        assert exc.value.error_code == "INVALID_STATE_TRANSITION"
         with pytest.raises(ValidationError):
             services.mark_staff_order_paid(manager, order.pk, mode="CARD")
         other = make_staff(roles.STORE_MANAGER, shop.other_store_model)
@@ -300,6 +300,9 @@ class TestPayLaterRider:
         assert rider_presenters._cod_amount(order) is None
         order = to_packed(order, manager)
         task = DeliveryTask.objects.get(order=order)
+        # Audit 2026-12-10: the additive `pay_later` flag; payment_type stays PREPAID.
+        body = rider_presenters.task_body(task)
+        assert (body["payment_type"], body["pay_later"]) == ("PREPAID", True)
         with transaction.atomic():
             locked = Order.objects.select_for_update().get(pk=order.pk)
             services.transition(locked, "OUT_FOR_DELIVERY", actor_type="rider")
@@ -312,6 +315,8 @@ class TestPayLaterRider:
         order.refresh_from_db()
         assert (order.status, order.payment_status) == ("DELIVERED", "PAYMENT_PENDING")
         assert not RiderCashLedger.objects.filter(order=order).exists()
+        detail = rider_history.detail(rider, task.pk)
+        assert (detail["payment_type"], detail["pay_later"]) == ("PREPAID", True)
         paid = services.mark_staff_order_paid(manager, order.pk, mode="CASH")
         paid.refresh_from_db()
         assert (paid.payment_status, paid.store_payment_mode) == ("COD_COLLECTED", "CASH")

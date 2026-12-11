@@ -33,7 +33,8 @@ final signOutCleanupProvider = Provider<void>((ref) {
     ref.invalidate(authFlowProvider);
     // The cart and any unknown-outcome Idempotency-Key belong to the user
     // who signed out (the dev fake backend plays a per-user server).
-    ref.invalidate(fakeCommerceBackendProvider);
+    // Guarded so a store release compiles the fake backend out.
+    if (fakeApiCompiledIn) ref.invalidate(fakeCommerceBackendProvider);
     ref.invalidate(cartProvider);
     ref.invalidate(checkoutProvider);
     ref.invalidate(pendingPaymentProvider);

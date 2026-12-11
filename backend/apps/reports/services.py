@@ -338,13 +338,20 @@ def export_download_url(user, export_id: int) -> str:
     return url
 
 
-def purge_old_exports(now=None) -> int:
-    """Delete exports (rows and files) older than `REPORT_EXPORT_RETENTION_DAYS`."""
+def purge_old_exports(now=None, batch_size: int = 500) -> int:
+    """Delete exports (rows and files) older than `REPORT_EXPORT_RETENTION_DAYS`, in pk batches
+    of `batch_size` (files first, then one DELETE per batch)."""
     cutoff = (now or timezone.now()) - timedelta(days=settings.REPORT_EXPORT_RETENTION_DAYS)
+    old = ReportExport.objects.filter(created_at__lt=cutoff).order_by("pk")
     count = 0
-    for export in ReportExport.objects.filter(created_at__lt=cutoff).iterator():
-        if export.file:
-            export.file.delete(save=False)
-        export.delete()
-        count += 1
-    return count
+    last_pk = 0
+    while True:
+        batch = list(old.filter(pk__gt=last_pk).values_list("pk", "file")[:batch_size])
+        if not batch:
+            return count
+        for _pk, name in batch:
+            if name:
+                default_storage.delete(name)
+        last_pk = batch[-1][0]
+        ReportExport.objects.filter(pk__in=[pk for pk, _name in batch]).delete()
+        count += len(batch)

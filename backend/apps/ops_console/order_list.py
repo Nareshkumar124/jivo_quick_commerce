@@ -27,6 +27,7 @@ from apps.ops_console.tables import Column, DataTable, DateFilter, Filter
 from apps.ops_console.views import ops_context
 from apps.orders.choices import OrderStatus, PaymentMethod, PaymentStatus
 from apps.orders.models import Order
+from apps.orders.staff_payments import with_dues
 
 PERMISSION = "orders.view_order"
 PER_PAGE = 50
@@ -71,23 +72,32 @@ def _payment(order, *, can_mark: bool = False) -> str:
         else order.payment_method,
         _badge(status.ORDER_PAYMENT, order.payment_status),
     )
-    if can_mark and _markable(order):
-        # 08 §2.2 pay later: the "Mark paid" page (POST + CSRF there; the service re-checks).
+    if order.needs_settlement:
+        cell = format_html(
+            '{}<span class="block text-red-600 text-xs dark:text-red-400"'
+            ' data-testid="needs-settlement-{}">Needs settlement</span>',
+            cell,
+            order.order_number,
+        )
+    if can_mark and order.pay_later and (order.amount_due > 0 or order.needs_settlement):
+        # 08 §2.2 pay later (DL-88): the order's payments page (record / history; POST + CSRF
+        # there; the service re-checks the scope and the amount due).
         cell = format_html(
             '{}<a class="block font-semibold mt-1 text-primary-600 text-xs dark:text-primary-500"'
-            ' href="{}" data-testid="mark-paid-{}">Mark paid</a>',
+            ' href="{}" data-testid="record-payment-{}">Record payment</a>',
             cell,
-            reverse("admin:orders_order_mark_paid", args=[order.pk]),
+            reverse("ops:order-payments", args=[order.pk]),
             order.order_number,
         )
     return cell
 
 
-def _markable(order) -> bool:
-    return (
-        order.payment_status == PaymentStatus.PAYMENT_PENDING
-        and order.status == OrderStatus.DELIVERED
-    )
+def _received(order) -> str:
+    return inr(order.amount_received) if order.pay_later else "-"
+
+
+def _due(order) -> str:
+    return inr(order.amount_due) if order.pay_later else "-"
 
 
 def _source_filter(queryset, value):
@@ -120,7 +130,7 @@ def orders_table(request) -> dict:
     full = can_view_full_phone(user)
     can_mark = capabilities.allowed(user, capabilities.NEW_ORDER)
     queryset = (
-        scope_to_stores(Order.objects.all(), user)
+        with_dues(scope_to_stores(Order.objects.all(), user))
         .select_related("user", "store", "created_by_staff")
         .order_by("-created_at", "-id")
     )
@@ -168,6 +178,8 @@ def orders_table(request) -> dict:
             Column("Payment", lambda o: _payment(o, can_mark=can_mark)),
             Column("Status", lambda o: _badge(status.ORDER, o.status)),
             Column("Total", lambda o: inr(o.grand_total), css="text-right whitespace-nowrap"),
+            Column("Received", _received, css="text-right whitespace-nowrap"),
+            Column("Due", _due, css="text-right whitespace-nowrap"),
         ],
         search_fields=search_fields,
         search_placeholder=(

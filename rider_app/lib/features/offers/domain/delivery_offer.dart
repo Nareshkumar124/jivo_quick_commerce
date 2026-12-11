@@ -13,6 +13,7 @@ class DeliveryOffer {
     required this.paymentType,
     required this.estimatedPayout,
     required this.expiresAt,
+    this.payLater = false,
     this.codAmount,
     this.taskId,
     this.itemCount,
@@ -33,6 +34,9 @@ class DeliveryOffer {
   /// Store → customer, as the server sends it (`"2.4"`).
   final String distanceKm;
   final PaymentType paymentType;
+
+  /// `pay_later`: a staff "pay later" order, nothing to collect.
+  final bool payLater;
 
   /// COD amount to collect (`"249.00"`), null for prepaid.
   final String? codAmount;

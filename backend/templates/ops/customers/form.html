@@ -1,0 +1,28 @@
+{% extends "ops/base.html" %}
+
+{% block content %}
+    {# Add / edit a saved customer (orders.customer_book via order_actions). Context: form, customer (edit), duplicate_id. #}
+    <section class="bg-white border border-base-200 max-w-2xl ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+        {% if form.non_field_errors %}
+            <div class="mb-4 ops-consequence ops-consequence--danger" role="alert" data-testid="form-errors">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+        {% endif %}
+        {% if duplicate_id %}
+            <p class="mb-4" data-testid="duplicate-link">This mobile is already saved in this store: <a class="font-semibold text-primary-600 dark:text-primary-500" href="{% url 'ops:customer-ledger' duplicate_id %}">open that customer</a>.</p>
+        {% endif %}
+        {% if customer %}<p class="mb-4 ops-text-secondary">{{ customer.store.code }} · the mobile number cannot change (save a new number as a new customer).</p>{% endif %}
+        <form method="post" novalidate class="ops-sm-form" data-testid="customer-form">
+            {% csrf_token %}
+            {% for field in form %}
+                {% if field.name == "is_active" %}
+                    <label class="flex gap-2 items-center"><input type="checkbox" name="is_active" value="1" {% if field.value %}checked{% endif %}> {{ field.label }}</label>
+                {% else %}
+                    {% include "ops/components/form_field.html" with field=field %}
+                {% endif %}
+            {% endfor %}
+            <div class="flex flex-wrap gap-2">
+                <button type="submit" class="ops-button" data-testid="save-customer">Save</button>
+                <a class="ops-button ops-button--secondary" href="{% if customer %}{% url 'ops:customer-ledger' customer.pk %}{% else %}{% url 'ops:customer-list' %}{% endif %}">Cancel</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

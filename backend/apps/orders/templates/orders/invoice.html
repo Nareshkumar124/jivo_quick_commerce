@@ -38,7 +38,8 @@
   {% if invoice.igst != 0 %}<tr><td>IGST</td><td class="num">₹{{ totals.igst }}</td></tr>{% else %}<tr><td>CGST</td><td class="num">₹{{ totals.cgst }}</td></tr><tr><td>SGST</td><td class="num">₹{{ totals.sgst }}</td></tr>{% endif %}
   <tr><td><strong>Invoice total</strong></td><td class="num"><strong>₹{{ totals.total }}</strong></td></tr>
   {% if order.tip %}<tr><td>Rider tip (passed to the rider; not part of this invoice)</td><td class="num">₹{{ totals.tip }}</td></tr>{% endif %}
-  <tr><td>{% if order.pay_later and order.payment_status == "PAYMENT_PENDING" %}Amount due (pay later){% elif order.payment_method == "COD" %}Amount due (cash on delivery){% else %}Amount paid{% endif %}</td><td class="num">₹{{ totals.grand_total }}</td></tr>
+  {% for label, amount in payment_lines %}<tr><td>{{ label }}</td><td class="num">₹{{ amount }}</td></tr>
+  {% endfor %}
 </table>
 </body>
 </html>

@@ -193,6 +193,7 @@ class RiderAvatar extends StatelessWidget {
         child: Image.network(
           url!,
           key: const Key('rider-photo'),
+          cacheWidth: (44 * MediaQuery.devicePixelRatioOf(context)).round(),
           fit: BoxFit.cover,
           excludeFromSemantics: true,
           errorBuilder: (_, _, _) => placeholder,

@@ -1,6 +1,6 @@
 {% extends "admin/base_site.html" %}
 {% load unfold %}
-{# "Mark paid" (08 §2.2 pay later): a delivered order handed over without money is marked paid (Cash / UPI) through orders.services.mark_staff_order_paid via ops_console.order_actions. A repeat on an order already paid changes nothing (the service). The amount is the order's stored grand total; nothing is computed here. Context: order, grand_total, modes, chosen, error, can_mark, back. #}
+{# "Mark paid" (08 §2.2 pay later, DL-88): a pay-later order with money due is marked paid in full (Cash / UPI) through orders.services.mark_staff_order_paid via ops_console.order_actions. A repeat on an order already paid changes nothing (the service). The amount is the order's stored grand total; nothing is computed here. Context: order, grand_total, due, payments_url, modes, chosen, error, can_mark, back. #}
 
 {% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} change-form{% endblock %}
 
@@ -11,8 +11,9 @@
             <p class="text-xs text-font-subtle-light dark:text-font-subtle-dark">{{ order.store.code }} · Pay later</p>
         </div>
         <dl class="grid grid-cols-2 gap-4 p-4">
-            <div><dt class="text-xs text-font-subtle-light dark:text-font-subtle-dark">Customer pays</dt><dd class="font-semibold text-lg" data-testid="grand-total">{{ grand_total }}</dd></div>
-            <div><dt class="text-xs text-font-subtle-light dark:text-font-subtle-dark">What happens</dt><dd>The order's payment becomes "COD collected" with the method you choose.</dd></div>
+            <div><dt class="text-xs text-font-subtle-light dark:text-font-subtle-dark">Bill</dt><dd class="font-semibold text-lg" data-testid="grand-total">{{ grand_total }}</dd></div>
+            <div><dt class="text-xs text-font-subtle-light dark:text-font-subtle-dark">Still due (paid in full now)</dt><dd class="font-semibold text-lg" data-testid="due">{{ due }}</dd></div>
+            <div class="col-span-2"><dt class="text-xs text-font-subtle-light dark:text-font-subtle-dark">What happens</dt><dd>One payment of what is still due is recorded with the method you choose; the order becomes "COD collected". For part payments, bank transfer or cheque use <a class="text-primary-600 dark:text-primary-500" href="{{ payments_url }}" data-testid="payments-link">Payments</a>.</dd></div>
         </dl>
 
         <form method="post" novalidate class="border-t border-base-200 p-4 dark:border-base-800">
@@ -33,7 +34,7 @@
                     <a href="{{ back }}" class="text-primary-600 dark:text-primary-500">Back to the order</a>
                 </div>
             {% else %}
-                <p class="mb-4" data-testid="not-markable">Nothing to mark: only a delivered pay-later order that is still "Payment pending" can be marked paid.</p>
+                <p class="mb-4" data-testid="not-markable">Nothing to mark: nothing is due on this order (already paid, or cancelled).</p>
                 <a href="{{ back }}" class="text-primary-600 dark:text-primary-500">Back to the order</a>
             {% endif %}
         </form>

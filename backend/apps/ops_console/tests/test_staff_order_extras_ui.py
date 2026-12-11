@@ -227,16 +227,16 @@ def mark_url(order) -> str:
 
 
 def test_mark_paid_flow_and_idempotent(client, shop, manager):  # noqa: F811
-    """P8-TC-SOX-UI-05: the order page and the All orders row offer "Mark paid"; it records
-    the method, audits, and a repeat changes nothing."""
+    """P8-TC-SOX-UI-05: the order page offers "Mark paid" and the All orders row "Record
+    payment" (DL-88); it records the method, audits, and a repeat changes nothing."""
     order = delivered_pay_later(manager, shop)
     client.force_login(manager)
     change = client.get(reverse("admin:orders_order_change", args=[order.pk])).content.decode()
     assert mark_url(order) in change
     assert "Payment pending" in change
     listing = client.get("/ops/orders/").content.decode()
-    assert f'data-testid="mark-paid-{order.order_number}"' in listing
-    assert mark_url(order) in listing
+    assert f'data-testid="record-payment-{order.order_number}"' in listing
+    assert reverse("ops:order-payments", args=[order.pk]) in listing
 
     response = client.post(mark_url(order), {"mode": "UPI"})
     assert response.status_code == 302
@@ -253,10 +253,11 @@ def test_mark_paid_flow_and_idempotent(client, shop, manager):  # noqa: F811
     assert order.store_payment_mode == "UPI"
     assert order.paid_later_at == paid_at
     assert AuditLog.objects.filter(action="order.mark_paid").count() == 1
-    assert mark_url(order) not in client.get("/ops/orders/").content.decode()
+    listing = client.get("/ops/orders/").content.decode()
+    assert f'data-testid="record-payment-{order.order_number}"' not in listing
 
 
-def test_mark_paid_bad_mode_and_not_delivered(client, shop, manager):  # noqa: F811
+def test_mark_paid_bad_mode_and_before_delivery(client, shop, manager):  # noqa: F811
     client.force_login(manager)
     order = delivered_pay_later(manager, shop)
     response = client.post(mark_url(order), {"mode": "CARD"})
@@ -264,11 +265,11 @@ def test_mark_paid_bad_mode_and_not_delivered(client, shop, manager):  # noqa: F
     order.refresh_from_db()
     assert order.payment_status == PaymentStatus.PAYMENT_PENDING
 
+    # DL-88: paying before delivery is allowed (pays what is due).
     pending = place_self(manager, shop, mode="PAY_LATER")  # placed, not delivered
-    refused = client.post(mark_url(pending), {"mode": "CASH"})
-    assert refused.status_code == 400
-    assert "after it is delivered" in refused.content.decode()
-    assert mark_url(pending) not in client.get("/ops/orders/").content.decode()
+    assert client.post(mark_url(pending), {"mode": "CASH"}).status_code == 302
+    pending.refresh_from_db()
+    assert pending.payment_status == PaymentStatus.COD_COLLECTED
 
 
 def test_mark_paid_scope_and_roles(client, shop, ops):  # noqa: F811
@@ -280,7 +281,7 @@ def test_mark_paid_scope_and_roles(client, shop, ops):  # noqa: F811
     for role in (roles.SUPPORT, roles.FINANCE):
         client.force_login(staff_in_role(role))
         assert client.post(mark_url(order), {"mode": "CASH"}).status_code == 403
-        assert mark_url(order) not in client.get("/ops/orders/").content.decode()
+        assert "record-payment-" not in client.get("/ops/orders/").content.decode()
     login_with_stores(client, roles.STORE_STAFF, shop.store_model)
     assert client.post(mark_url(order), {"mode": "CASH"}).status_code == 403
     order.refresh_from_db()

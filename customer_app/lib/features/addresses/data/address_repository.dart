@@ -222,6 +222,10 @@ class FakeAddressRepository implements AddressRepository {
 
   @override
   Future<SavedAddress> setDefault(int id) async {
+    // Same as the server: an unknown id is a 404, not a crash.
+    if (!_items.any((a) => a.id == id)) {
+      throw const ApiError(code: ApiErrorCode.notFound, statusCode: 404);
+    }
     for (var i = 0; i < _items.length; i++) {
       final a = _items[i];
       _items[i] = SavedAddress(id: a.id, input: a.input, isDefault: a.id == id);

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:jivo_api/jivo_api.dart' as api;
 import 'package:jivo_core/jivo_core.dart';
 
@@ -54,10 +55,7 @@ class ApiOrderHistoryRepository implements OrderHistoryRepository {
         final order = (await _orders.ordersCancel(
           id: orderId,
           orderCancelRequest: api.OrderCancelRequest(
-            reason: api.CancelReasonEnum.values.firstWhere(
-              (r) => r.value == reason.wireValue,
-              orElse: () => api.CancelReasonEnum.OTHER,
-            ),
+            reason: cancelReasonToApi(reason.wireValue),
           ),
         )).data!;
         return orderDetailFromApi(order);
@@ -232,6 +230,20 @@ OrderAddressSnapshot _address(api.OrderAddress a) => OrderAddressSnapshot(
     a.pincode,
   ].map((part) => part.trim()).where((part) => part.isNotEmpty).join(', '),
 );
+
+/// The generated enum for a cancel reason's wire value. A value the client
+/// does not know (or the generator's `unknown_default_open_api`) is sent as
+/// `OTHER`, so a schema drift never breaks the cancel flow.
+@visibleForTesting
+api.CancelReasonEnum cancelReasonToApi(String wireValue) {
+  for (final r in api.CancelReasonEnum.values) {
+    if (r != api.CancelReasonEnum.unknownDefaultOpenApi &&
+        r.value == wireValue) {
+      return r;
+    }
+  }
+  return api.CancelReasonEnum.OTHER;
+}
 
 Future<T> _guard<T>(Future<T> Function() call) async {
   try {

@@ -275,15 +275,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           ),
                           subtitle: Text(l10n.payCodSubtitle),
                         ),
-                      if (!snapshot.offers(PaymentMethod.cod) &&
-                          snapshot.paymentOptions.any(
-                            (o) => o.method == PaymentMethod.cod,
-                          ))
-                        CodUnavailableTile(
-                          message: snapshot.paymentOptions
-                              .firstWhere((o) => o.method == PaymentMethod.cod)
-                              .message,
-                        ),
+                      // No COD entry at all: nothing is shown for COD.
+                      if (!snapshot.offers(PaymentMethod.cod))
+                        if (snapshot.option(PaymentMethod.cod)
+                            case final cod?)
+                          CodUnavailableTile(message: cod.message),
                       const SizedBox(height: JivoSpacing.xs),
                     ],
                   ),

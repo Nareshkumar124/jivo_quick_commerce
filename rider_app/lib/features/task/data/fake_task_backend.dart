@@ -56,6 +56,7 @@ class FakeTaskBackend
   final _events = StreamController<OfferEvent>.broadcast();
   DeliveryOffer? _offer;
   PaymentType? _offerPayment;
+  bool _offerPayLater = false;
   RiderTask? _task;
   RecentTask? _recent;
   int _pickupAttemptsLeft = maxPickupAttempts;
@@ -74,6 +75,14 @@ class FakeTaskBackend
   /// When set, `fetchCurrentTask` reads the task at once but answers only
   /// once this completes: a slow response that an action overtakes.
   Completer<void>? holdFetches;
+
+  /// When set, `fetchCurrentOffer` reads the offer at once but answers only
+  /// once this completes: a slow poll that the rider's tap overtakes.
+  Completer<void>? holdOfferFetches;
+
+  /// When set, `accept` waits for this before it reaches the "server": an
+  /// accept in flight while pushes (`offer.withdrawn`) arrive.
+  Completer<void>? holdAccept;
 
   /// The next arrived-at-store / arrived-at-customer is outside the geofence.
   bool outsideGeofenceNext = false;
@@ -100,6 +109,8 @@ class FakeTaskBackend
     Duration? expiresIn,
     bool withoutCodAmount = false,
     bool pushed = true,
+    bool payLater = false,
+    PaymentType? paymentType,
   }) {
     final now = _clock().toUtc();
     final id = _nextId++;
@@ -110,13 +121,15 @@ class FakeTaskBackend
       storeName: store.name,
       dropLocality: 'Sector 21, Noida',
       distanceKm: '2.4',
-      paymentType: cod ? PaymentType.cod : PaymentType.prepaid,
+      paymentType: paymentType ?? (cod ? PaymentType.cod : PaymentType.prepaid),
+      payLater: payLater,
       codAmount: cod && !withoutCodAmount ? codAmount : null,
       estimatedPayout: '45.00',
       expiresAt: now.add(expiresIn ?? kOfferWindow),
     );
     _offer = offer;
     _offerPayment = offer.paymentType;
+    _offerPayLater = payLater;
     // `pushed: false` plays a lost FCM push: only polling finds it.
     if (pushed) _events.add(OfferArrived(ReceivedOffer(offer, serverNow: now)));
     return offer;
@@ -139,11 +152,16 @@ class FakeTaskBackend
       _offer = null;
       return null;
     }
-    return ReceivedOffer(offer, serverNow: _clock().toUtc());
+    final answer = ReceivedOffer(offer, serverNow: _clock().toUtc());
+    final hold = holdOfferFetches;
+    if (hold != null) await hold.future;
+    return answer;
   }
 
   @override
   Future<RiderTask> accept(int offerId) async {
+    final hold = holdAccept;
+    if (hold != null) await hold.future;
     await _call('accept $offerId');
     final offer = _offer;
     if (offer == null || offer.id != offerId || takenNext) {
@@ -155,7 +173,12 @@ class FakeTaskBackend
       throw _error(ApiErrorCode.offerExpired, 409);
     }
     final cod = _offerPayment == PaymentType.cod;
-    _task = _newTask(offer.id, cod: cod);
+    _task = _newTask(
+      offer.id,
+      cod: cod,
+      payLater: _offerPayLater,
+      paymentType: _offerPayment,
+    );
     _pickupAttemptsLeft = maxPickupAttempts;
     return _respond(_task!);
   }
@@ -178,18 +201,34 @@ class FakeTaskBackend
   /// before a restart; ops unlock = [maxPickupAttempts]).
   set pickupAttemptsLeft(int left) => _pickupAttemptsLeft = left;
 
-  RiderTask newTask({bool cod = false, TaskStatus? status}) {
-    final task = _newTask(_nextId++, cod: cod);
+  RiderTask newTask({
+    bool cod = false,
+    TaskStatus? status,
+    bool payLater = false,
+    PaymentType? paymentType,
+  }) {
+    final task = _newTask(
+      _nextId++,
+      cod: cod,
+      payLater: payLater,
+      paymentType: paymentType,
+    );
     return status == null ? task : task.copyWith(status: status);
   }
 
-  RiderTask _newTask(int id, {required bool cod}) => RiderTask(
+  RiderTask _newTask(
+    int id, {
+    required bool cod,
+    bool payLater = false,
+    PaymentType? paymentType,
+  }) => RiderTask(
     id: id,
     status: TaskStatus.assigned,
     orderNumber: 'JQ-10$id',
     store: store,
     storeProgress: StoreOrderProgress.packing,
-    paymentType: cod ? PaymentType.cod : PaymentType.prepaid,
+    paymentType: paymentType ?? (cod ? PaymentType.cod : PaymentType.prepaid),
+    payLater: payLater,
     codAmountDue: cod ? codAmount : null,
     payout: '45.00',
     distanceKm: '2.4',

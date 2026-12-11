@@ -655,10 +655,14 @@ class CurrentTaskCard extends ConsumerWidget {
     final locality = task.dropLocality;
     final stepLine = locality == null ? step : '$step · $locality';
     final cod = task.isCod;
-    final amount = codAmountText(task);
-    final chip = cod
-        ? (amount == null ? l10n.chipCod : l10n.chipCodAmount(amount))
-        : l10n.chipPrepaid;
+    final amount = CodRules.amountText(task);
+    final chip = switch (CodRules.forTask(task)) {
+      Collection.cash => l10n.chipCodAmount(amount!),
+      Collection.nothing => l10n.chipPrepaid,
+      Collection.payLater => l10n.chipPayLater,
+      Collection.checkWithSupport when cod && !task.payLater => l10n.chipCod,
+      Collection.checkWithSupport => l10n.chipPaymentUnknown,
+    };
 
     return Semantics(
       label: l10n.currentTaskSemantics(task.orderNumber, step),

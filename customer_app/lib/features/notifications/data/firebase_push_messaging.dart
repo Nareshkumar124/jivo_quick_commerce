@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../../shared/errors/report_error.dart';
 import 'push_channels.dart';
 import 'push_messaging.dart';
 
@@ -93,8 +93,8 @@ class FirebasePushMessaging implements PushMessaging {
         },
       );
       await _local.createChannels(_texts);
-    } catch (error) {
-      debugPrint('Push: local notifications unavailable: $error');
+    } catch (error, stack) {
+      reportError(error, stack, context: 'Push: local notifications unavailable');
     }
   }
 
@@ -109,8 +109,12 @@ class FirebasePushMessaging implements PushMessaging {
         texts: _texts,
         payload: encodePushPayload(push.data),
       );
-    } catch (error) {
-      debugPrint('Push: could not show a foreground notification: $error');
+    } catch (error, stack) {
+      reportError(
+        error,
+        stack,
+        context: 'Push: could not show a foreground notification',
+      );
     }
   }
 
@@ -121,8 +125,8 @@ class FirebasePushMessaging implements PushMessaging {
   Future<bool> requestPermission() async {
     try {
       return await _fcm.requestPermission();
-    } catch (error) {
-      debugPrint('Push: permission request failed: $error');
+    } catch (error, stack) {
+      reportError(error, stack, context: 'Push: permission request failed');
       return false;
     }
   }
@@ -131,9 +135,9 @@ class FirebasePushMessaging implements PushMessaging {
   Future<String?> getToken() async {
     try {
       return await _fcm.getToken();
-    } catch (error) {
+    } catch (error, stack) {
       // No Play services, offline, or (iOS) no APNs token yet.
-      debugPrint('Push: no token: $error');
+      reportError(error, stack, context: 'Push: no token');
       return null;
     }
   }
@@ -145,8 +149,8 @@ class FirebasePushMessaging implements PushMessaging {
   Future<void> deleteToken() async {
     try {
       await _fcm.deleteToken();
-    } catch (error) {
-      debugPrint('Push: could not delete the token: $error');
+    } catch (error, stack) {
+      reportError(error, stack, context: 'Push: could not delete the token');
     }
   }
 
@@ -160,12 +164,13 @@ class FirebasePushMessaging implements PushMessaging {
     try {
       final data = await _fcm.initialMessageData();
       if (data != null) return data;
-    } catch (error) {
-      debugPrint('Push: no initial message: $error');
+    } catch (error, stack) {
+      reportError(error, stack, context: 'Push: no initial message');
     }
     try {
       return decodePushPayload(await _local.launchPayload());
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, context: 'Push: no launch payload');
       return null;
     }
   }

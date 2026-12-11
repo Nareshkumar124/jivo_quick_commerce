@@ -25,6 +25,8 @@ abstract class _$TaskHistoryDetailCWProxy {
 
   TaskHistoryDetail paymentType(RiderPaymentTypeEnum paymentType);
 
+  TaskHistoryDetail payLater(bool payLater);
+
   TaskHistoryDetail codCollected(String? codCollected);
 
   TaskHistoryDetail items(List<TaskItem> items);
@@ -63,6 +65,7 @@ abstract class _$TaskHistoryDetailCWProxy {
     String? payout,
     DateTime completedAt,
     RiderPaymentTypeEnum paymentType,
+    bool payLater,
     String? codCollected,
     List<TaskItem> items,
     int itemCount,
@@ -115,6 +118,9 @@ class _$TaskHistoryDetailCWProxyImpl implements _$TaskHistoryDetailCWProxy {
   @override
   TaskHistoryDetail paymentType(RiderPaymentTypeEnum paymentType) =>
       this(paymentType: paymentType);
+
+  @override
+  TaskHistoryDetail payLater(bool payLater) => this(payLater: payLater);
 
   @override
   TaskHistoryDetail codCollected(String? codCollected) =>
@@ -174,6 +180,7 @@ class _$TaskHistoryDetailCWProxyImpl implements _$TaskHistoryDetailCWProxy {
     Object? payout = const $CopyWithPlaceholder(),
     Object? completedAt = const $CopyWithPlaceholder(),
     Object? paymentType = const $CopyWithPlaceholder(),
+    Object? payLater = const $CopyWithPlaceholder(),
     Object? codCollected = const $CopyWithPlaceholder(),
     Object? items = const $CopyWithPlaceholder(),
     Object? itemCount = const $CopyWithPlaceholder(),
@@ -223,6 +230,10 @@ class _$TaskHistoryDetailCWProxyImpl implements _$TaskHistoryDetailCWProxy {
           ? _value.paymentType
           // ignore: cast_nullable_to_non_nullable
           : paymentType as RiderPaymentTypeEnum,
+      payLater: payLater == const $CopyWithPlaceholder()
+          ? _value.payLater
+          // ignore: cast_nullable_to_non_nullable
+          : payLater as bool,
       codCollected: codCollected == const $CopyWithPlaceholder()
           ? _value.codCollected
           // ignore: cast_nullable_to_non_nullable
@@ -299,6 +310,7 @@ TaskHistoryDetail _$TaskHistoryDetailFromJson(Map<String, dynamic> json) =>
             'payout',
             'completed_at',
             'payment_type',
+            'pay_later',
             'cod_collected',
             'items',
             'item_count',
@@ -339,6 +351,7 @@ TaskHistoryDetail _$TaskHistoryDetailFromJson(Map<String, dynamic> json) =>
               unknownValue: RiderPaymentTypeEnum.unknownDefaultOpenApi,
             ),
           ),
+          payLater: $checkedConvert('pay_later', (v) => v as bool),
           codCollected: $checkedConvert('cod_collected', (v) => v as String?),
           items: $checkedConvert(
             'items',
@@ -396,6 +409,7 @@ TaskHistoryDetail _$TaskHistoryDetailFromJson(Map<String, dynamic> json) =>
         'distanceKm': 'distance_km',
         'completedAt': 'completed_at',
         'paymentType': 'payment_type',
+        'payLater': 'pay_later',
         'codCollected': 'cod_collected',
         'itemCount': 'item_count',
         'assignedAt': 'assigned_at',
@@ -419,6 +433,7 @@ Map<String, dynamic> _$TaskHistoryDetailToJson(TaskHistoryDetail instance) =>
       'payout': instance.payout,
       'completed_at': instance.completedAt.toIso8601String(),
       'payment_type': _$RiderPaymentTypeEnumEnumMap[instance.paymentType]!,
+      'pay_later': instance.payLater,
       'cod_collected': instance.codCollected,
       'items': instance.items.map((e) => e.toJson()).toList(),
       'item_count': instance.itemCount,

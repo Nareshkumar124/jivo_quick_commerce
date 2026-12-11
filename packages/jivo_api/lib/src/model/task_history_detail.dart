@@ -42,6 +42,8 @@ class TaskHistoryDetail {
 
     required this.paymentType,
 
+    required this.payLater,
+
     required this.codCollected,
 
     required this.items,
@@ -106,6 +108,10 @@ class TaskHistoryDetail {
   )
   final RiderPaymentTypeEnum paymentType;
 
+  /// True for a staff pay-later order: nothing to collect, `payment_type` is PREPAID. Show \"Pay later\" instead of \"Prepaid\".
+  @JsonKey(name: r'pay_later', required: true, includeIfNull: false)
+  final bool payLater;
+
   /// COD delivered: the amount collected (cash or UPI); else null.
   @JsonKey(name: r'cod_collected', required: true, includeIfNull: true)
   final String? codCollected;
@@ -160,6 +166,7 @@ class TaskHistoryDetail {
           other.payout == payout &&
           other.completedAt == completedAt &&
           other.paymentType == paymentType &&
+          other.payLater == payLater &&
           other.codCollected == codCollected &&
           other.items == items &&
           other.itemCount == itemCount &&
@@ -183,6 +190,7 @@ class TaskHistoryDetail {
       (payout == null ? 0 : payout.hashCode) +
       completedAt.hashCode +
       paymentType.hashCode +
+      payLater.hashCode +
       (codCollected == null ? 0 : codCollected.hashCode) +
       items.hashCode +
       itemCount.hashCode +

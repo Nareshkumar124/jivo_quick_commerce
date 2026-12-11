@@ -70,6 +70,7 @@ String taskLocalErrorText(AppLocalizations l10n, TaskLocalError error) =>
       TaskLocalError.invalidPickupCode => l10n.pickupCodeFormat,
       TaskLocalError.pickupLocked => l10n.pickupCodeLocked,
       TaskLocalError.codIncomplete => l10n.codConfirmFirst,
+      TaskLocalError.paymentCheckWithSupport => l10n.paymentCheckWithSupport,
       TaskLocalError.failNotAllowedYet => l10n.failNotYet,
     };
 

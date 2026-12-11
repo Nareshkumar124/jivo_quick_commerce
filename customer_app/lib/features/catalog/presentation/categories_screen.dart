@@ -49,19 +49,18 @@ class CategoriesScreen extends ConsumerWidget {
         AsyncError() when tree != null && tree.isNotEmpty => RefreshIndicator(
           onRefresh: () =>
               refreshQuietly(ref.refresh(categoriesProvider.future)),
-          child: ListView(
+          // Built lazily: only the sections on screen are built.
+          child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(
               CustomerShape.screenPadding,
               JivoSpacing.sm,
               CustomerShape.screenPadding,
               CustomerShape.sectionGap,
             ),
-            children: [
-              for (final (i, top) in tree.indexed) ...[
-                if (i > 0) const SizedBox(height: CustomerShape.sectionGap),
-                _CategorySection(category: top),
-              ],
-            ],
+            itemCount: tree.length,
+            separatorBuilder: (_, _) =>
+                const SizedBox(height: CustomerShape.sectionGap),
+            itemBuilder: (context, i) => _CategorySection(category: tree[i]),
           ),
         ),
         AsyncError(:final error) => ErrorRetryView(

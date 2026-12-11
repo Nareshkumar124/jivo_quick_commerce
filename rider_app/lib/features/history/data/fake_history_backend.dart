@@ -21,6 +21,9 @@ class FakeHistoryBackend extends FakeApiEndpoint
 
   final DateTime Function() _clock;
 
+  /// Tasks shown as staff "pay later" orders (tests, dev).
+  final payLaterTaskIds = <int>{};
+
   @override
   Future<Page<TaskHistoryEntry>> fetchHistory({int? cursor}) async {
     final page = cursor ?? 1;
@@ -36,11 +39,13 @@ class FakeHistoryBackend extends FakeApiEndpoint
       throw const ApiError(code: ApiErrorCode.notFound, statusCode: 404);
     }
     final delivered = entry.status == TaskStatus.delivered;
-    final cod = entry.taskId.isEven;
+    final payLater = payLaterTaskIds.contains(entry.taskId);
+    final cod = entry.taskId.isEven && !payLater;
     final at = entry.completedAt;
     return TaskHistoryDetail(
       entry: entry,
       paymentType: cod ? PaymentType.cod : PaymentType.prepaid,
+      payLater: payLater,
       codCollected: cod && delivered ? '349.00' : null,
       items: const [
         HistoryItem(name: 'Jivo Canola Oil', unit: '1 L', quantity: 2),

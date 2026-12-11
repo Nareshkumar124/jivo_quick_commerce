@@ -47,6 +47,8 @@ class RiderTask {
 
     required this.paymentType,
 
+    required this.payLater,
+
     required this.codAmountDue,
 
     required this.codAmountPrevious,
@@ -133,6 +135,10 @@ class RiderTask {
     unknownEnumValue: RiderPaymentTypeEnum.unknownDefaultOpenApi,
   )
   final RiderPaymentTypeEnum paymentType;
+
+  /// True for a staff pay-later order: nothing to collect, `payment_type` is PREPAID. Show \"Pay later\" instead of \"Prepaid\".
+  @JsonKey(name: r'pay_later', required: true, includeIfNull: false)
+  final bool payLater;
 
   /// COD: exactly what to collect (it can drop if the store removed items); null if prepaid.
   @JsonKey(name: r'cod_amount_due', required: true, includeIfNull: true)
@@ -233,6 +239,7 @@ class RiderTask {
           other.orderStatus == orderStatus &&
           other.readyForPickup == readyForPickup &&
           other.paymentType == paymentType &&
+          other.payLater == payLater &&
           other.codAmountDue == codAmountDue &&
           other.codAmountPrevious == codAmountPrevious &&
           other.store == store &&
@@ -267,6 +274,7 @@ class RiderTask {
       orderStatus.hashCode +
       readyForPickup.hashCode +
       paymentType.hashCode +
+      payLater.hashCode +
       (codAmountDue == null ? 0 : codAmountDue.hashCode) +
       (codAmountPrevious == null ? 0 : codAmountPrevious.hashCode) +
       store.hashCode +

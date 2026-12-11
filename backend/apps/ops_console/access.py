@@ -23,6 +23,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from apps.ops_console.dates import DISPLAY_TZ
+from apps.ops_console.params import parse_ascii_id
 
 # Marks refusals made by the Ops Console, so ops.js can tell them from other 403s (CSRF).
 REFUSAL_HEADER = "X-Ops-Refused"
@@ -70,6 +71,21 @@ def forbidden(request, message: str | None = None) -> HttpResponse:
     response.status_code = 403
     response[REFUSAL_HEADER] = "1"
     return response
+
+
+def store_param(request, *, include_post: bool = False) -> int | None:
+    """The `store` filter (query string; with `include_post` also the posted form) as a store id,
+    only if it is one of the user's stores, else None (no filter). Another store's id is ignored,
+    never trusted."""
+    from apps.stores.services import stores_for
+
+    raw = request.GET.get("store", "")
+    if include_post:
+        raw = request.GET.get("store") or request.POST.get("store") or ""
+    store_id = parse_ascii_id(raw)
+    if store_id is None:
+        return None
+    return store_id if stores_for(request.user).filter(pk=store_id).exists() else None
 
 
 def ops_view(*perms: str, capability: str | None = None):

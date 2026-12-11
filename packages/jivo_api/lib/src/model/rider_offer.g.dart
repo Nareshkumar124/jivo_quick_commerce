@@ -19,6 +19,8 @@ abstract class _$RiderOfferCWProxy {
 
   RiderOffer paymentType(RiderPaymentTypeEnum paymentType);
 
+  RiderOffer payLater(bool payLater);
+
   RiderOffer codAmount(String? codAmount);
 
   RiderOffer estimatedPayout(String estimatedPayout);
@@ -42,6 +44,7 @@ abstract class _$RiderOfferCWProxy {
     String dropLocality,
     String distanceKm,
     RiderPaymentTypeEnum paymentType,
+    bool payLater,
     String? codAmount,
     String estimatedPayout,
     int itemCount,
@@ -77,6 +80,9 @@ class _$RiderOfferCWProxyImpl implements _$RiderOfferCWProxy {
       this(paymentType: paymentType);
 
   @override
+  RiderOffer payLater(bool payLater) => this(payLater: payLater);
+
+  @override
   RiderOffer codAmount(String? codAmount) => this(codAmount: codAmount);
 
   @override
@@ -106,6 +112,7 @@ class _$RiderOfferCWProxyImpl implements _$RiderOfferCWProxy {
     Object? dropLocality = const $CopyWithPlaceholder(),
     Object? distanceKm = const $CopyWithPlaceholder(),
     Object? paymentType = const $CopyWithPlaceholder(),
+    Object? payLater = const $CopyWithPlaceholder(),
     Object? codAmount = const $CopyWithPlaceholder(),
     Object? estimatedPayout = const $CopyWithPlaceholder(),
     Object? itemCount = const $CopyWithPlaceholder(),
@@ -137,6 +144,10 @@ class _$RiderOfferCWProxyImpl implements _$RiderOfferCWProxy {
           ? _value.paymentType
           // ignore: cast_nullable_to_non_nullable
           : paymentType as RiderPaymentTypeEnum,
+      payLater: payLater == const $CopyWithPlaceholder()
+          ? _value.payLater
+          // ignore: cast_nullable_to_non_nullable
+          : payLater as bool,
       codAmount: codAmount == const $CopyWithPlaceholder()
           ? _value.codAmount
           // ignore: cast_nullable_to_non_nullable
@@ -184,6 +195,7 @@ RiderOffer _$RiderOfferFromJson(Map<String, dynamic> json) => $checkedCreate(
         'drop_locality',
         'distance_km',
         'payment_type',
+        'pay_later',
         'cod_amount',
         'estimated_payout',
         'item_count',
@@ -205,6 +217,7 @@ RiderOffer _$RiderOfferFromJson(Map<String, dynamic> json) => $checkedCreate(
           unknownValue: RiderPaymentTypeEnum.unknownDefaultOpenApi,
         ),
       ),
+      payLater: $checkedConvert('pay_later', (v) => v as bool),
       codAmount: $checkedConvert('cod_amount', (v) => v as String?),
       estimatedPayout: $checkedConvert('estimated_payout', (v) => v as String),
       itemCount: $checkedConvert('item_count', (v) => (v as num).toInt()),
@@ -225,6 +238,7 @@ RiderOffer _$RiderOfferFromJson(Map<String, dynamic> json) => $checkedCreate(
     'dropLocality': 'drop_locality',
     'distanceKm': 'distance_km',
     'paymentType': 'payment_type',
+    'payLater': 'pay_later',
     'codAmount': 'cod_amount',
     'estimatedPayout': 'estimated_payout',
     'itemCount': 'item_count',
@@ -241,6 +255,7 @@ Map<String, dynamic> _$RiderOfferToJson(RiderOffer instance) =>
       'drop_locality': instance.dropLocality,
       'distance_km': instance.distanceKm,
       'payment_type': _$RiderPaymentTypeEnumEnumMap[instance.paymentType]!,
+      'pay_later': instance.payLater,
       'cod_amount': instance.codAmount,
       'estimated_payout': instance.estimatedPayout,
       'item_count': instance.itemCount,

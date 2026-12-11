@@ -151,6 +151,14 @@ class CartSnapshot {
     (option) => option.method == method && option.available,
   );
 
+  /// The server's entry for [method], or null when it sent none.
+  PaymentOption? option(PaymentMethod method) {
+    for (final o in paymentOptions) {
+      if (o.method == method) return o;
+    }
+    return null;
+  }
+
   /// Cash on Delivery is shown only when eligible (`03 §2.9`).
   bool get codAvailable => offers(PaymentMethod.cod);
 

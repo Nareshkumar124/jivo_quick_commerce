@@ -251,7 +251,32 @@ class _OfferScreenState extends ConsumerState<OfferScreen> {
     final accepting = state.phase == OfferPhase.accepting;
     final rejecting = state.phase == OfferPhase.rejecting;
 
-    final isCod = offer.paymentType == PaymentType.cod;
+    // What to collect (CodRules): COD shows the amount (or that it comes
+    // after accepting); pay later and an unclear payment say so plainly.
+    final collection = CodRules.collection(
+      type: offer.paymentType,
+      payLater: offer.payLater,
+      codAmount: offer.codAmount,
+    );
+    final codAmountLater =
+        collection == Collection.checkWithSupport &&
+        offer.paymentType == PaymentType.cod &&
+        !offer.payLater;
+    final isCod = collection == Collection.cash || codAmountLater;
+    final unclear = collection == Collection.checkWithSupport && !isCod;
+    final paymentText = switch (collection) {
+      Collection.cash => l10n.offerCod(formatRupeeAmount(offer.codAmount)!),
+      Collection.nothing => l10n.offerPrepaid,
+      Collection.payLater => l10n.payLaterNotice,
+      Collection.checkWithSupport when codAmountLater =>
+        l10n.offerCodAmountMissing,
+      Collection.checkWithSupport => l10n.paymentCheckWithSupport,
+    };
+    final paymentColor = isCod
+        ? TaskPalette.onYellow
+        : unclear
+        ? TaskPalette.dangerText
+        : TaskPalette.deep;
     return PopScope(
       canPop: false,
       child: TaskThemed(
@@ -355,37 +380,32 @@ class _OfferScreenState extends ConsumerState<OfferScreen> {
                       decoration: isCod
                           ? taskCodDecoration()
                           : taskCardDecoration(
-                              color: TaskPalette.mint,
+                              color: unclear
+                                  ? TaskPalette.peach
+                                  : TaskPalette.mint,
                               shadow: false,
                             ),
                       child: Row(
                         children: [
                           TaskIconBadge(
-                            icon: Icons.payments,
+                            icon: switch (collection) {
+                              Collection.payLater => Icons.money_off,
+                              _ when unclear => Icons.support_agent,
+                              _ => Icons.payments,
+                            },
                             size: 48,
                             background: TaskPalette.card,
-                            foreground: isCod
-                                ? TaskPalette.onYellow
-                                : TaskPalette.deep,
+                            foreground: paymentColor,
                           ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Text(
-                              isCod
-                                  ? switch (formatRupeeAmount(
-                                      offer.codAmount,
-                                    )) {
-                                      final amount? => l10n.offerCod(amount),
-                                      null => l10n.offerCodAmountMissing,
-                                    }
-                                  : l10n.offerPrepaid,
+                              paymentText,
                               style: Theme.of(context).textTheme.titleLarge
                                   ?.copyWith(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w800,
-                                    color: isCod
-                                        ? TaskPalette.onYellow
-                                        : TaskPalette.deep,
+                                    color: paymentColor,
                                   ),
                             ),
                           ),

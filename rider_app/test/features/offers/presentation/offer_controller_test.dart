@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jivo_core/jivo_core.dart';
@@ -284,6 +286,114 @@ void main() {
 
       expect(state().phase, OfferPhase.none);
       expect(h.alerter.stops, greaterThan(stopsBefore));
+    });
+  });
+
+  // Code audit: the accept / reject races.
+  group('races', () {
+    int acceptCalls(int id) =>
+        h.tasks.calls.where((call) => call == 'accept $id').length;
+
+    test('offer.withdrawn while the accept is in flight; the server answers '
+        'OFFER_TAKEN: "Order cancelled", no task', () async {
+      final o = await offer();
+      h.tasks.holdAccept = Completer<void>();
+      final accepting = offers().accept();
+      await pumpEventQueue();
+      expect(state().phase, OfferPhase.accepting);
+
+      h.tasks.withdrawOffer();
+      await pumpEventQueue();
+      expect(
+        state().phase,
+        OfferPhase.accepting,
+        reason: 'the accept answer wins',
+      );
+
+      h.tasks.holdAccept!.complete();
+      await accepting;
+      expect(state().phase, OfferPhase.withdrawn);
+      expect(c.read(taskFlowControllerProvider).task, isNull);
+      expect(acceptCalls(o.id), 1);
+    });
+
+    test('offer.withdrawn while the accept is in flight and its answer is '
+        'lost: the offer is not shown again', () async {
+      await offer();
+      h.tasks.holdAccept = Completer<void>();
+      final accepting = offers().accept();
+      await pumpEventQueue();
+      h.tasks.withdrawOffer();
+      await pumpEventQueue();
+
+      h.tasks.failNext = const ApiError(code: ApiErrorCode.network);
+      h.tasks.holdAccept!.complete();
+      await accepting;
+
+      expect(state().phase, OfferPhase.withdrawn);
+      expect(state().error, isNull);
+      expect(c.read(taskFlowControllerProvider).task, isNull);
+    });
+
+    test('a slow poll answering after the accept does not bring the offer '
+        'back', () async {
+      // The push was missed: the poll is the only way the offer arrives.
+      final o = h.tasks.simulateOffer(pushed: false);
+      h.tasks.holdOfferFetches = Completer<void>();
+      final slowPoll = offers().refresh();
+      await pumpEventQueue();
+
+      // Meanwhile a second path (the socket) shows it and the rider accepts.
+      offers().present(ReceivedOffer(o, serverNow: h.now));
+      expect(state().phase, OfferPhase.showing);
+      await offers().accept();
+      expect(state().phase, OfferPhase.none);
+      expect(c.read(taskFlowControllerProvider).hasTask, isTrue);
+
+      h.tasks.holdOfferFetches!.complete();
+      await slowPoll;
+      expect(state().phase, OfferPhase.none);
+      expect(state().offer, isNull);
+    });
+
+    test('a slow poll answering after a reject does not ring again', () async {
+      final o = h.tasks.simulateOffer(pushed: false);
+      h.tasks.holdOfferFetches = Completer<void>();
+      final slowPoll = offers().refresh();
+      await pumpEventQueue();
+      offers().present(ReceivedOffer(o, serverNow: h.now));
+      await offers().reject();
+
+      h.tasks.holdOfferFetches!.complete();
+      await slowPoll;
+      expect(state().phase, OfferPhase.none);
+    });
+
+    test('double tap on Accept sends one accept', () async {
+      final o = await offer();
+      h.tasks.holdAccept = Completer<void>();
+      final first = offers().accept();
+      final second = offers().accept();
+      // A Reject tap during the accept does nothing either.
+      final reject = offers().reject();
+      h.tasks.holdAccept!.complete();
+      await Future.wait([first, second, reject]);
+
+      expect(acceptCalls(o.id), 1);
+      expect(h.tasks.calls, isNot(contains(startsWith('reject'))));
+      expect(c.read(taskFlowControllerProvider).task, isNotNull);
+    });
+
+    test('double tap on Reject sends one reject', () async {
+      final o = await offer();
+      final first = offers().reject();
+      final second = offers().reject();
+      await Future.wait([first, second]);
+      expect(
+        h.tasks.calls.where((call) => call.startsWith('reject ${o.id}')),
+        hasLength(1),
+      );
+      expect(state().phase, OfferPhase.none);
     });
   });
 }

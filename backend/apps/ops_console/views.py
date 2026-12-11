@@ -1,13 +1,15 @@
-"""Ops Console views (05 §1). Thin: access checks in `access.ops_view`, reads in `selectors`,
-state changes only through the owning app's services (none yet: Phase 2 changes are in the
-admin)."""
+"""Ops Console layout context and the dashboard views (05 §1.1).
+
+Thin: access checks in `access.ops_view`, reads in `selectors` / `dashboard*`. The other screens
+live in their own `*_views` modules; every state change there goes through the owning app's
+services (`order_actions`, `delivery_ops`, `store_management`, ...), never a direct save."""
 
 from django.contrib import admin
 from django.shortcuts import render
 
 from apps.ops_console import capabilities, dashboard_orders, selectors
 from apps.ops_console import dashboard as dashboard_blocks
-from apps.ops_console.access import ops_view
+from apps.ops_console.access import is_htmx, ops_view
 from apps.ops_console.navigation import visible_sections
 
 VIEW_CUSTOMERS = "accounts.view_customer"
@@ -17,13 +19,29 @@ VIEW_APP_CONFIG = "cms.view_appconfig"
 
 def ops_context(request, **extra) -> dict:
     """Layout context: the admin site's theme (colours, titles, environment badge) so both
-    layers look the same, plus the Ops sidebar and the user's roles."""
+    layers look the same, plus the Ops sidebar and the user's roles.
+
+    Built once per request (cached on the request). An HTMX partial request gets no layout at
+    all: htmx swaps only the target region (`hx-select`), so the sidebar, roles and admin theme
+    would be thrown away. A history restore (back button; `historyCacheSize` is 0) swaps the
+    whole body, so it gets the full layout."""
+    layout = getattr(request, "_ops_layout", None)
+    if layout is None:
+        layout = {} if _is_partial(request) else _layout(request)
+        request._ops_layout = layout
+    return {**layout, **extra}
+
+
+def _is_partial(request) -> bool:
+    return is_htmx(request) and request.headers.get("HX-History-Restore-Request") != "true"
+
+
+def _layout(request) -> dict:
     context = admin.site.each_context(request)
     context.update(
         ops_nav=visible_sections(request.user),
         user_roles=selectors.role_names(request.user),
         ops_live_url=live_feed_url(request.user),
-        **extra,
     )
     return context
 

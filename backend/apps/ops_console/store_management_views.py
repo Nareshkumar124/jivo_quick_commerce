@@ -14,8 +14,6 @@ Every change goes through a backend service (`store_management`), behind a confi
 Without JavaScript the HTMX forms post normally and come back with a message.
 """
 
-import json
-
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.http import Http404, HttpResponse
@@ -24,10 +22,10 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
+from apps.ops_console import responses
 from apps.ops_console import store_management as sm
-from apps.ops_console.access import is_htmx, ops_view
+from apps.ops_console.access import ops_view
 from apps.ops_console.order_actions import MSG_UNAVAILABLE, ActionUnavailable
-from apps.ops_console.order_views import _form_message, _refused
 from apps.ops_console.params import has_nul
 from apps.ops_console.store_management_forms import (
     CouponForm,
@@ -47,32 +45,15 @@ MAX_QUERY = 60
 MSG_BAD_SWITCH = "Choose on or off."
 FORM_METHODS = ["GET", "POST"]
 
-TONE_LEVEL = {
-    "success": messages.SUCCESS,
-    "info": messages.INFO,
-    "warning": messages.WARNING,
-}
-
-
-def _done(request, message: str, back: str, tone: str = "success") -> HttpResponse:
-    if is_htmx(request):
-        response = HttpResponse(status=204)
-        response["HX-Trigger"] = json.dumps(
-            {"ops:toast": {"message": message, "tone": tone}, "ops:refresh": True}
-        )
-        return response
-    messages.add_message(request, TONE_LEVEL[tone], message)
-    return redirect(back)
-
 
 def _attempt(request, back: str, call):
     """Run a service call: `(result, None)`, or `(None, refusal response)`."""
     try:
         return call(), None
     except ActionUnavailable:
-        return None, _refused(request, MSG_UNAVAILABLE, 501, back)
+        return None, responses.refused(request, MSG_UNAVAILABLE, 501, back)
     except sm.Refused as refusal:
-        return None, _refused(request, refusal.message, refusal.status, back)
+        return None, responses.refused(request, refusal.message, refusal.status, back)
 
 
 def _switch(request) -> bool | None:
@@ -117,7 +98,7 @@ def price_set(request, variant_id: int):
     back = reverse("ops:prices")
     form = PriceForm(request.POST)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     label, old = sm.variant_label(variant), sm.short_inr(variant.selling_price)
     changed, refused = _attempt(
         request,
@@ -127,9 +108,9 @@ def price_set(request, variant_id: int):
     if refused:
         return refused
     if not changed:
-        return _done(request, f"No change: {label} already costs {old}.", back, "info")
+        return responses.done(request, f"No change: {label} already costs {old}.", back, "info")
     new = sm.short_inr(variant.selling_price)
-    return _done(
+    return responses.done(
         request,
         f"{label} now costs {new} (was {old}). Customers see the new price at once.",
         back,
@@ -188,7 +169,7 @@ def offer_volume(request, store_id: int):
     back = reverse("ops:offers")
     form = VolumeOfferForm(request.POST, sizes=sm.store_sizes([store.pk]).get(store.pk, []))
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     data = form.cleaned_data
     every = data["every"] if data["enabled"] else 0
     changed, refused = _attempt(
@@ -199,12 +180,12 @@ def offer_volume(request, store_id: int):
     if refused:
         return refused
     if not changed:
-        return _done(request, f"Nothing changed at {store.code}.", back, "info")
+        return responses.done(request, f"Nothing changed at {store.code}.", back, "info")
     if every:
-        return _done(
+        return responses.done(
             request, f"Buy {every} get 1 free is on at {store.code}. Carts show it at once.", back
         )
-    return _done(request, f"Buy-N-get-1 is off at {store.code}.", back)
+    return responses.done(request, f"Buy-N-get-1 is off at {store.code}.", back)
 
 
 @ops_view(sm.MANAGE_OFFERS)
@@ -213,7 +194,7 @@ def offer_rewards(request):
     back = reverse("ops:offers")
     form = RewardsForm(request.POST)
     if not form.is_valid():
-        return _refused(request, _form_message(form), 400, back)
+        return responses.refused(request, responses.form_message(form), 400, back)
     data = form.cleaned_data
     changed, refused = _attempt(
         request,
@@ -228,8 +209,8 @@ def offer_rewards(request):
     if refused:
         return refused
     if not changed:
-        return _done(request, "Nothing changed in the rewards.", back, "info")
-    return _done(
+        return responses.done(request, "Nothing changed in the rewards.", back, "info")
+    return responses.done(
         request,
         "Rewards saved. New rewards use these numbers; rewards already given keep theirs.",
         back,
@@ -330,7 +311,7 @@ def coupon_active(request, coupon_id: int):
     back = reverse("ops:offers")
     active = _switch(request)
     if active is None:
-        return _refused(request, MSG_BAD_SWITCH, 400, back)
+        return responses.refused(request, MSG_BAD_SWITCH, 400, back)
     changed, refused = _attempt(
         request, back, lambda: sm.set_coupon_active(coupon, active, actor=request.user)
     )
@@ -338,10 +319,12 @@ def coupon_active(request, coupon_id: int):
         return refused
     if not changed:
         state = "on" if active else "off"
-        return _done(request, f"Coupon {coupon.code} was already {state}.", back, "info")
+        return responses.done(request, f"Coupon {coupon.code} was already {state}.", back, "info")
     if active:
-        return _done(request, f"Coupon {coupon.code} is on. Customers can use it now.", back)
-    return _done(
+        return responses.done(
+            request, f"Coupon {coupon.code} is on. Customers can use it now.", back
+        )
+    return responses.done(
         request, f"Coupon {coupon.code} is off. Customers can no longer see or use it.", back
     )
 
@@ -485,7 +468,7 @@ def pincode_active(request, pincode_id: int):
     back = reverse("ops:delivery")
     active = _switch(request)
     if active is None:
-        return _refused(request, MSG_BAD_SWITCH, 400, back)
+        return responses.refused(request, MSG_BAD_SWITCH, 400, back)
     changed, refused = _attempt(
         request, back, lambda: sm.set_pincode_active(row, active, actor=request.user)
     )
@@ -494,10 +477,12 @@ def pincode_active(request, pincode_id: int):
     where = f"{sm.place(row)} ({row.store.code})"
     if not changed:
         state = "active" if active else "inactive"
-        return _done(request, f"Pincode {where} was already {state}.", back, "info")
+        return responses.done(request, f"Pincode {where} was already {state}.", back, "info")
     if active:
-        return _done(request, f"Delivery to {where} is on. Customers there can order now.", back)
-    return _done(
+        return responses.done(
+            request, f"Delivery to {where} is on. Customers there can order now.", back
+        )
+    return responses.done(
         request,
         f"Delivery to {where} is off. Customers there can't place new orders.",
         back,

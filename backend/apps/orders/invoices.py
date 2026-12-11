@@ -34,7 +34,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from apps.core.money import money_str, round_money
-from apps.orders.choices import OrderStatus
+from apps.orders.choices import OrderStatus, PaymentMethod
 from apps.orders.models import Invoice, InvoiceSequence, Order
 
 logger = logging.getLogger(__name__)
@@ -212,9 +212,47 @@ def invoice_html(invoice: Invoice) -> str:
                 "tip": money_str(order.tip),
                 "grand_total": money_str(order.grand_total),
             },
+            "payment_lines": payment_lines(order),
             "issued_at": invoice.issued_at.astimezone(ZoneInfo(settings.STORE_TIME_ZONE)),
         },
     )
+
+
+def payment_lines(order: Order) -> list[tuple[str, str]]:
+    """The invoice's last rows: what was paid and what is still due (08 §2.2, DL-88: a pay-later
+    order shows the money received so far and the amount still due)."""
+    from apps.orders.staff_payments import amount_due
+
+    if order.pay_later:
+        due = amount_due(order)
+        if due <= 0:
+            return [("Amount paid", money_str(order.grand_total))]
+        lines = []
+        if order.amount_received > 0:
+            lines.append(("Amount received", money_str(order.amount_received)))
+        lines.append(("Amount due (pay later)", money_str(due)))
+        return lines
+    if order.payment_method == PaymentMethod.COD:
+        return [("Amount due (cash on delivery)", money_str(order.grand_total))]
+    return [("Amount paid", money_str(order.grand_total))]
+
+
+def forget_pdf_on_commit(order_id: int) -> None:
+    """The stored PDF of the order's invoice (if any) is dropped after commit, so the next
+    download renders it again with the current payment lines (same number and totals)."""
+
+    def _forget() -> None:
+        invoice = Invoice.objects.filter(order_id=order_id).exclude(pdf="").first()
+        if invoice is None:
+            return
+        name = invoice.pdf.name
+        Invoice.objects.filter(pk=invoice.pk, pdf=name).update(pdf="", updated_at=timezone.now())
+        try:
+            invoice.pdf.storage.delete(name)
+        except Exception:  # a stray file is harmless: the row no longer points at it
+            logger.warning("Could not delete the old invoice PDF of order %s", order_id)
+
+    transaction.on_commit(_forget)
 
 
 def render_pdf(invoice: Invoice) -> bytes:
@@ -256,3 +294,16 @@ def signed_link(invoice: Invoice, now=None) -> dict:
 
 def is_invoiceable(order: Order) -> bool:
     return order.status == OrderStatus.DELIVERED
+
+
+def queue_invoice_on_commit(order_id: int) -> None:
+    """T10 side effect: queue `generate_invoice` for a delivered order once the current
+    transaction commits (idempotent task, safe to retry). One door for every DELIVERED path
+    (rider delivery, staff self-completion)."""
+
+    def _queue() -> None:
+        from apps.orders.tasks import generate_invoice
+
+        generate_invoice.delay(order_id)
+
+    transaction.on_commit(_queue)

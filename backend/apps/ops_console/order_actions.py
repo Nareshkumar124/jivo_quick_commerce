@@ -80,10 +80,17 @@ PLACE_STAFF_ORDER = "place_staff_order"
 COMPLETE_SELF_ORDER = "complete_self_order"
 MARK_STAFF_ORDER_PAID = "mark_staff_order_paid"
 SET_ETA = "set_eta"
+RECORD_PAYMENT = "record_staff_payment"
+REVERSE_PAYMENT = "reverse_staff_payment"
+REFUND_PAYMENT = "refund_staff_payment"
+CREATE_SAVED_CUSTOMER = "create_saved_customer"
+UPDATE_SAVED_CUSTOMER = "update_saved_customer"
 
 STORE_OPS = "apps.orders.store_ops"
 DISPATCH_SERVICES = "apps.delivery.services.dispatch"
 ORDER_SERVICES = "apps.orders.services"
+STAFF_PAYMENTS = "apps.orders.staff_payments"
+CUSTOMER_BOOK = "apps.orders.customer_book"
 SERVICES: dict[str, tuple[str, str]] = {
     ACCEPT: (STORE_OPS, "accept_order"),
     START_PACKING: (STORE_OPS, "start_packing"),
@@ -103,6 +110,12 @@ SERVICES: dict[str, tuple[str, str]] = {
     COMPLETE_SELF_ORDER: (ORDER_SERVICES, "complete_self_order"),
     MARK_STAFF_ORDER_PAID: (ORDER_SERVICES, "mark_staff_order_paid"),
     SET_ETA: (STORE_OPS, "set_eta"),
+    # Customer ledger (08 §2.2, DL-88)
+    RECORD_PAYMENT: (STAFF_PAYMENTS, "record_staff_payment"),
+    REVERSE_PAYMENT: (STAFF_PAYMENTS, "reverse_staff_payment"),
+    REFUND_PAYMENT: (STAFF_PAYMENTS, "refund_staff_payment"),
+    CREATE_SAVED_CUSTOMER: (CUSTOMER_BOOK, "create_saved_customer"),
+    UPDATE_SAVED_CUSTOMER: (CUSTOMER_BOOK, "update_saved_customer"),
 }
 
 # Staff cancellation reasons (T12 "reason required"): an enum the backend owns.
@@ -115,6 +128,8 @@ NOT_FOUND_MESSAGES = frozenset(
         "Order not found.",
         "This item is not part of the order.",
         "Refund not found.",
+        "Payment not found.",
+        "Saved customer not found.",
     }
 )
 
@@ -334,5 +349,36 @@ def complete_self_order(order, *, actor, payment_mode: str = "", ip: str | None 
 
 
 def mark_staff_order_paid(order, *, actor, mode: str, ip: str | None = None):
-    """08 §2.2 pay later: a delivered PAYMENT_PENDING order marked paid (CASH or UPI)."""
+    """08 §2.2 pay later: an order with money due (PAYMENT_PENDING or PARTIALLY_PAID) paid in
+    full (CASH or UPI), any time (DL-88)."""
     return _call(MARK_STAFF_ORDER_PAID, actor, order.pk, mode=mode, ip=ip)
+
+
+# --------------------------------------------------------------------------- customer ledger
+# 08 §2.2 (owner decisions 2026-12-11, DL-88):
+#   orders.staff_payments.record_staff_payment(by, order_id, *, amount, method, reference="",
+#       note="", paid_at=None, client_token="", ip=None) -> PaymentRecord
+#   orders.staff_payments.reverse_staff_payment(by, payment_id, *, reason, ip=None)
+#   orders.staff_payments.refund_staff_payment(by, order_id, *, amount, method, reason,
+#       reference="", paid_at=None, client_token="", ip=None)
+#   orders.customer_book.create_saved_customer(by, store, *, phone, name, ...) / update_...
+
+
+def record_payment(order, *, actor, ip: str | None = None, **kwargs):
+    return _call(RECORD_PAYMENT, actor, order.pk, ip=ip, **kwargs)
+
+
+def reverse_payment(payment_id: int, *, actor, reason: str, ip: str | None = None):
+    return _call(REVERSE_PAYMENT, actor, payment_id, reason=reason, ip=ip)
+
+
+def refund_payment(order, *, actor, ip: str | None = None, **kwargs):
+    return _call(REFUND_PAYMENT, actor, order.pk, ip=ip, **kwargs)
+
+
+def create_saved_customer(store_id: int, *, actor, ip: str | None = None, **kwargs):
+    return _call(CREATE_SAVED_CUSTOMER, actor, store_id, ip=ip, **kwargs)
+
+
+def update_saved_customer(customer_id: int, *, actor, ip: str | None = None, **changes):
+    return _call(UPDATE_SAVED_CUSTOMER, actor, customer_id, ip=ip, **changes)

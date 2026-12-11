@@ -1,7 +1,8 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/helpers.dart';
-import 'package:jivo_core/jivo_core.dart' show Flavor;
+import 'package:jivo_core/jivo_core.dart' show AppEnv, Flavor;
 
 import '../features/addresses/data/address_repository.dart';
 import '../features/addresses/data/device_location.dart';
@@ -48,8 +49,16 @@ import 'providers.dart';
 /// providers.
 bool _fake(Ref ref) => isFakeApi(ref);
 
+/// Fakes can exist in this binary at all: debug/profile builds and tests, or
+/// a release built with `--dart-define=FAKE_API=true`. A compile-time const,
+/// so a store release (no FAKE_API define) drops the fake backends entirely
+/// and nothing can select them at run time.
+const bool fakeApiCompiledIn =
+    !kReleaseMode || bool.fromEnvironment(AppEnv.useFakeApiKey);
+
 /// Whether this build runs on fakes (`FAKE_API=true`, dev flavor only).
 bool isFakeApi(Ref ref) {
+  if (!fakeApiCompiledIn) return false;
   final env = ref.watch(appEnvProvider);
   return env.useFakeApi && env.flavor == Flavor.dev;
 }
