@@ -359,6 +359,19 @@ Code-audit fixes, saved customers, customer ledger and part payments on staff pa
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:d6bc499 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo d6bc499 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (new tables and the `amount_received` column with a DB default are harmless to the old code; payments recorded meanwhile stay in `OrderPayment`, which the old code ignores). Schema rollback only by restoring `backups/pre-a7dba40.dump` with `pg_restore --clean`, which drops anything saved after it.
 
+### 2026-12-11 update 20: code `a20c095` (owner approved)
+
+Finance gets read-only access to the customer ledger pages (customers, ledger, payment history) in the Ops Console; role sync adds `orders.view_staffcustomer` and `orders.view_orderpayment` to Finance. Code only, **no migrations** (`migrate --plan`: no planned operations). Production first, then staging. No env, nginx or compose change. No data touched.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:a20c095` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/a20c095/`, log `logs/build-a20c095.log`; static manifest present). Pre-deploy dump `backups/pre-a20c095.dump` (+ `.sha256`, 600, 108 table-data entries). `release` (`logs/release-a20c095.log`): no migrations to apply; only the known warnings `core.W002`/`core.W003`. Static copied additively. beat stopped, then web/worker/worker-slow/beat up (one beat). `DEPLOYED_SHA` = `a20c095`; `DEPLOYED_IMAGE` = `jqcprod-backend:a20c095`. |
+| Data | Orders 5 / items 7 before and after (`logs/counts-{before,after}-a20c095.txt`). Role sync (read-only shell check): Finance had neither permission before, has `orders.view_staffcustomer` and `orders.view_orderpayment` after. |
+| Verify | `/health/ready` 200 (database/redis ok, from outside); `/admin/login/` 200; `/ops/customers/` 302 to `/admin/login/`; Celery ping 2 nodes; no errors in the logs. |
+| Other sites | `nginx -T` md5 `c270e792…` before and after (unchanged); the 27-name union identical before/after (`/srv/jqc/logs/sites-{before,after}-a20c095.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:a7dba40 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo a7dba40 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no DB restore needed; the two extra Finance permissions stay but the old code does not use them).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
