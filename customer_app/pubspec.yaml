@@ -70,6 +70,12 @@ dependencies:
   # Notification channels and foreground notifications; the version
   # rider_app already uses.
   flutter_local_notifications: 22.3.3
+  # Disk cache for product, category and banner photos (owner approved,
+  # 2026-12-11). flutter_cache_manager is listed so ProductImage can use its
+  # own cache (size and age limits) and tests can swap in a fake one; pinned
+  # below its newest release, which was under two weeks old.
+  cached_network_image: 4.0.7
+  flutter_cache_manager: 3.5.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
