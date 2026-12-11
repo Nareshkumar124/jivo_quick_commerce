@@ -1122,6 +1122,14 @@
   },
   "codAmountMissing": "Can't load the amount to collect. Pull down to refresh, or call support.",
   "codRefresh": "Refresh",
+  "payLaterNotice": "Pay later — don't collect cash",
+  "@payLaterNotice": {"description": "Staff pay-later order: the rider collects nothing. Shown on the offer, the task steps and history."},
+  "chipPayLater": "Pay later",
+  "paymentCheckWithSupport": "Check with support before delivering",
+  "paymentUnknownDetail": "This order's payment is not clear. Don't collect cash or hand over the order until support confirms.",
+  "chipPaymentUnknown": "Check payment",
+  "historyPaymentPayLater": "Pay later — no cash collected",
+  "historyPaymentUnknown": "Payment type unknown",
   "codAmountChangedTitle": "Amount changed: collect {amount}",
   "@codAmountChangedTitle": {
     "placeholders": {

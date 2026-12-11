@@ -22,6 +22,7 @@ import '../domain/task_rules.dart';
 import '../domain/task_status.dart';
 import 'at_customer_step.dart';
 import 'cod_amount_changed_notice.dart';
+import 'collection_notice.dart';
 import 'navigation_panel.dart';
 import 'task_flow_controller.dart';
 import 'task_map_section.dart';
@@ -732,6 +733,8 @@ class _GoToCustomerStep extends ConsumerWidget {
             ),
           ),
         ],
+        // Pay later (collect nothing) or a payment to check with support.
+        CollectionNotice(collection: CodRules.forTask(task)),
         if (customer != null)
           _PlaceCard(
             icon: Icons.person_pin_circle,

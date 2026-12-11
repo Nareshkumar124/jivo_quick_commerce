@@ -16,6 +16,7 @@ import 'package:jivo_api/jivo_api.dart'
         VehicleTypeEnum;
 import 'package:jivo_core/jivo_core.dart';
 
+import '../../../shared/api/safe_mapping.dart';
 import '../domain/image_compression.dart';
 import '../domain/kyc_document.dart';
 import '../domain/onboarding_inputs.dart';
@@ -42,7 +43,7 @@ class ApiRiderOnboardingRepository implements RiderOnboardingRepository {
   @override
   Future<List<StoreOption>> fetchStores() => _call(() async {
     final list = (await _api.getRiderApi().riderStoresList()).data!;
-    return [for (final s in list.results) _store(s)];
+    return mapRows(list.results, _store, label: 'store');
   });
 
   @override
@@ -55,8 +56,10 @@ class ApiRiderOnboardingRepository implements RiderOnboardingRepository {
         emergencyContactName: r.emergencyContactName,
         emergencyContactPhone: r.emergencyContactPhone,
         preferredStoreId: r.preferredStoreId,
-        vehicleType: api.VehicleTypeEnum.values.firstWhere(
-          (t) => t.value == r.vehicleType.wireValue,
+        vehicleType: wireEnumOf(
+          api.VehicleTypeEnum.values,
+          r.vehicleType.wireValue,
+          wireOf: (t) => t.value,
         ),
         vehicleNumber: r.vehicleNumber,
         contactPhone: r.contactPhone,
@@ -100,8 +103,10 @@ class ApiRiderOnboardingRepository implements RiderOnboardingRepository {
       );
     }
     final document = (await _api.getRiderApi().riderDocumentsCreate(
-      docType: api.RiderDocumentTypeEnum.values.firstWhere(
-        (t) => t.value == upload.type.wireValue,
+      docType: wireEnumOf(
+        api.RiderDocumentTypeEnum.values,
+        upload.type.wireValue,
+        wireOf: (t) => t.value,
       ),
       file: MultipartFile.fromBytes(
         upload.image,
@@ -111,7 +116,13 @@ class ApiRiderOnboardingRepository implements RiderOnboardingRepository {
       number: upload.number,
       onSendProgress: onProgress,
     )).data!;
-    return documentFromApi(document)!;
+    // A type this version does not know: a version mismatch, reported as
+    // an error the screen shows (never a null-check crash).
+    return documentFromApi(document) ??
+        (throw const ApiError(
+          code: ApiErrorCode.unknown,
+          rawCode: 'UNKNOWN_DOC_TYPE',
+        ));
   });
 
   @override
@@ -154,7 +165,10 @@ RiderProfile profileFromApi(api.RiderProfile p) => RiderProfile(
   vehicleType: VehicleType.fromWire(p.vehicleType.value) ?? VehicleType.bicycle,
   vehicleNumber: p.vehicleNumber,
   rejectionReason: p.rejectionReason.isEmpty ? null : p.rejectionReason,
-  documents: [for (final d in p.documents) ?documentFromApi(d)],
+  documents: [
+    for (final d in mapRows(p.documents, documentFromApi, label: 'document'))
+      ?d,
+  ],
   bankAccount: p.bankAccount == null ? null : _bank(p.bankAccount!),
   photoUrl: p.photoUrl,
   rating: p.ratingAvg,

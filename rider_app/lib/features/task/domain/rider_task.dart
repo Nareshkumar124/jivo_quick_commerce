@@ -2,16 +2,24 @@ import 'task_navigation.dart';
 import 'task_status.dart';
 
 /// Prepaid or cash on delivery (`RiderPaymentTypeEnum`).
+///
+/// [unknown] is a value this version does not know (a newer server, or the
+/// generator's `unknown_default_open_api`). It is never treated as prepaid:
+/// the delivery is blocked until support confirms (`CodRules`).
 enum PaymentType {
   prepaid('PREPAID'),
-  cod('COD');
+  cod('COD'),
+  unknown('');
 
   const PaymentType(this.wireValue);
 
   final String wireValue;
 
-  static PaymentType fromWire(String? value) =>
-      value == cod.wireValue ? cod : prepaid;
+  static PaymentType fromWire(String? value) => switch (value) {
+    'PREPAID' => prepaid,
+    'COD' => cod,
+    _ => unknown,
+  };
 }
 
 /// The order's progress at the store, so the rider sees "Packing…" or
@@ -163,6 +171,7 @@ class RiderTask {
     required this.storeProgress,
     required this.paymentType,
     required this.items,
+    this.payLater = false,
     this.customer,
     this.dropLocality,
     this.codAmountDue,
@@ -188,6 +197,11 @@ class RiderTask {
   final TaskStore store;
   final StoreOrderProgress storeProgress;
   final PaymentType paymentType;
+
+  /// `pay_later`: a staff "pay later" order (PREPAID, no COD amount). The
+  /// rider collects nothing and is told so plainly. False from a server
+  /// that does not send the field.
+  final bool payLater;
   final List<TaskItem> items;
   final TaskCustomer? customer;
 
@@ -241,6 +255,8 @@ class RiderTask {
   /// and ETA. Null outside ASSIGNED .. AT_CUSTOMER, or from an older server.
   final TaskNavigation? navigation;
 
+  /// A COD order: the cash/UPI collection step applies. Whether the rider
+  /// may actually collect and deliver is `CodRules.forTask`.
   bool get isCod => paymentType == PaymentType.cod;
 
   RiderTask copyWith({
@@ -265,6 +281,7 @@ class RiderTask {
     store: store,
     storeProgress: storeProgress ?? this.storeProgress,
     paymentType: paymentType,
+    payLater: payLater,
     items: items,
     customer: customer,
     dropLocality: dropLocality,

@@ -71,6 +71,7 @@ TaskHistoryDetail historyDetailOf(api.TaskHistoryDetail body) =>
         payout: body.payout,
       ),
       paymentType: PaymentType.fromWire(body.paymentType.value),
+      payLater: body.payLater,
       codCollected: body.codCollected,
       items: [
         for (final item in body.items)

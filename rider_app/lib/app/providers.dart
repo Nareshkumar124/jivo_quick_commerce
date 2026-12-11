@@ -7,6 +7,7 @@ import 'package:jivo_core/jivo_core.dart';
 // jivo_api also exports a generated `ApiError` model; the app uses jivo_core's.
 import 'package:jivo_api/jivo_api.dart' show JivoApi;
 
+import '../shared/api/legacy_response_defaults.dart';
 import '../shared/platform/url_opener.dart';
 import '../shared/session/store_synced_token_refresher.dart';
 import '../shared/session/wrong_app_interceptor.dart';
@@ -88,6 +89,8 @@ final dioProvider = Provider<Dio>((ref) {
         session: session,
         onWrongApp: () => ref.read(wrongAppNoticeProvider.notifier).show(),
       ),
+      // `pay_later` from an older server (treated as false).
+      const LegacyResponseDefaultsInterceptor(),
     ],
   );
   ref.onDispose(dio.close);

@@ -3368,6 +3368,48 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get codRefresh;
 
+  /// Staff pay-later order: the rider collects nothing. Shown on the offer, the task steps and history.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay later — don\'t collect cash'**
+  String get payLaterNotice;
+
+  /// No description provided for @chipPayLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay later'**
+  String get chipPayLater;
+
+  /// No description provided for @paymentCheckWithSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Check with support before delivering'**
+  String get paymentCheckWithSupport;
+
+  /// No description provided for @paymentUnknownDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'This order\'s payment is not clear. Don\'t collect cash or hand over the order until support confirms.'**
+  String get paymentUnknownDetail;
+
+  /// No description provided for @chipPaymentUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Check payment'**
+  String get chipPaymentUnknown;
+
+  /// No description provided for @historyPaymentPayLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay later — no cash collected'**
+  String get historyPaymentPayLater;
+
+  /// No description provided for @historyPaymentUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment type unknown'**
+  String get historyPaymentUnknown;
+
   /// No description provided for @codAmountChangedTitle.
   ///
   /// In en, this message translates to:

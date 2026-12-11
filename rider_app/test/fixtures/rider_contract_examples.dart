@@ -1,6 +1,7 @@
 // Response examples from the backend slice 5.4 contract
 // (`backend/openapi/schema.yaml`, `.worktrees/backend5`), copied for the
 // rider API repository tests. Regenerate by hand when the contract changes.
+// `pay_later` added with the code-audit contract (staff pay-later orders).
 // ignore_for_file: lines_longer_than_80_chars
 
 const Map<String, Object?> ledgerExample = {
@@ -188,6 +189,7 @@ const Map<String, Object?> codOfferExample = {
     "drop_locality": "Sector 21, Gurugram",
     "distance_km": "2.40",
     "payment_type": "COD",
+    "pay_later": false,
     "cod_amount": "498.00",
     "estimated_payout": "42.00",
     "item_count": 3,
@@ -228,6 +230,7 @@ const Map<String, Object?> arrivedCustomerExample = {
   "order_id": 1203,
   "order_number": "JV-261110-001203",
   "payment_type": "COD",
+  "pay_later": false,
   "cod_amount_due": "498.00",
   "cod_amount_previous": null,
   "store": {
@@ -297,6 +300,7 @@ const Map<String, Object?> deliveredTaskExample = {
   "order_id": 1203,
   "order_number": "JV-261110-001203",
   "payment_type": "COD",
+  "pay_later": false,
   "cod_amount_due": "498.00",
   "cod_amount_previous": null,
   "store": {
@@ -366,6 +370,7 @@ const Map<String, Object?> currentTaskAtStoreExample = {
     "order_id": 1203,
     "order_number": "JV-261110-001203",
     "payment_type": "COD",
+    "pay_later": false,
     "cod_amount_due": "498.00",
     "cod_amount_previous": null,
     "store": {
@@ -478,6 +483,7 @@ const Map<String, Object?> historyDetailExample = {
   "payout": "62.00",
   "completed_at": "2026-11-10T09:51:02.000000Z",
   "payment_type": "COD",
+  "pay_later": false,
   "cod_collected": "349.00",
   "items": [
     {"name": "Jivo Canola Oil", "variant": "1 L", "quantity": 2},

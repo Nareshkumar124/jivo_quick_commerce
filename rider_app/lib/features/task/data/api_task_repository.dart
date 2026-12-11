@@ -196,6 +196,7 @@ DeliveryOffer offerOf(api.RiderOffer offer) => DeliveryOffer(
   dropLocality: offer.dropLocality,
   distanceKm: offer.distanceKm,
   paymentType: PaymentType.fromWire(offer.paymentType.value),
+  payLater: offer.payLater,
   codAmount: offer.codAmount,
   estimatedPayout: offer.estimatedPayout,
   expiresAt: offer.expiresAt,
@@ -280,6 +281,7 @@ RiderTask riderTaskOf(api.RiderTask task) => RiderTask(
   ),
   storeProgress: storeProgressOf(task),
   paymentType: PaymentType.fromWire(task.paymentType.value),
+  payLater: task.payLater,
   items: [
     for (final item in task.items)
       TaskItem(

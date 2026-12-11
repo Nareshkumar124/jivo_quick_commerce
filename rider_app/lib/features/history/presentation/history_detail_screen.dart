@@ -200,9 +200,14 @@ class _Detail extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  detail.paymentType == PaymentType.cod
-                      ? l10n.historyPaymentCod
-                      : l10n.historyPaymentPrepaid,
+                  switch (detail.paymentType) {
+                    PaymentType.cod => l10n.historyPaymentCod,
+                    PaymentType.prepaid when detail.payLater =>
+                      l10n.historyPaymentPayLater,
+                    PaymentType.prepaid => l10n.historyPaymentPrepaid,
+                    PaymentType.unknown => l10n.historyPaymentUnknown,
+                  },
+                  key: const Key('history-detail-payment'),
                   style: heading,
                 ),
                 if (detail.codCollected case final collected?) ...[

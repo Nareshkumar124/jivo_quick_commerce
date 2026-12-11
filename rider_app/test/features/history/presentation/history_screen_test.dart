@@ -113,6 +113,19 @@ void main() {
     expect(find.text('3 items'), findsOneWidget);
   });
 
+  testWidgets('a staff pay-later order says so, not "Prepaid"', (tester) async {
+    h.history.payLaterTaskIds.add(600);
+    await openFromHome(tester, h, 'home-history');
+    await tester.tap(byKey('history-600'));
+    await tester.pumpAndSettle();
+
+    expect(
+      textOf(tester, 'history-detail-payment'),
+      "Pay later — no cash collected",
+    );
+    expect(byKey('history-detail-cod'), findsNothing);
+  });
+
   testWidgets('details that fail to load offer a retry', (tester) async {
     await openFromHome(tester, h, 'home-history');
     h.history.failNext = const ApiError(code: ApiErrorCode.network);

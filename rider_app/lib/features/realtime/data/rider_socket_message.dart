@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:jivo_api/jivo_api.dart' as api show RiderOffer;
 
+import '../../../shared/api/legacy_response_defaults.dart';
 import '../../task/data/api_task_repository.dart' show offerOf;
 import '../../task/domain/task_repositories.dart';
 
@@ -112,7 +113,9 @@ RiderSocketMessage parseRiderSocketMessage(Object? frame) {
         return SocketError(_string(body?['code']) ?? 'UNKNOWN');
       case 'offer.new':
         if (body == null) break;
-        final offer = api.RiderOffer.fromJson(body.cast<String, dynamic>());
+        final json = Map<String, dynamic>.of(body);
+        fillLegacyDefaults(json); // `pay_later` from an older server
+        final offer = api.RiderOffer.fromJson(json);
         return SocketOfferNew(ReceivedOffer(offerOf(offer), serverNow: sentAt));
       case 'offer.withdrawn' || 'offer.expired':
         final offerId = _int(body?['offer_id']) ?? _int(body?['id']);
