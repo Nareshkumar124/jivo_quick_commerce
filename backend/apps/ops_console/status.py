@@ -93,6 +93,7 @@ BADGES: dict[str, dict[str, Badge]] = {
         "COD_PENDING": Badge("COD due", INFO),
         "COD_COLLECTED": Badge("COD collected", SUCCESS),
         "PAYMENT_PENDING": Badge("Payment pending", WARNING),  # staff "pay later" (08 §2.2)
+        "PARTIALLY_PAID": Badge("Partly paid", INFO),  # staff "pay later", some money in (DL-88)
     },
     # 07 §2.7 Refund.status
     REFUND: {

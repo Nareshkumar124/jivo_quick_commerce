@@ -88,7 +88,13 @@ class OrderAdmin(
     list_per_page = 50
     show_full_result_count = False
     inlines = [OrderItemInline, PaymentInline, RefundInline, StatusHistoryInline]
-    actions_detail = ["change_delivery_time", "complete_order", "mark_paid", "issue_refund"]
+    actions_detail = [
+        "change_delivery_time",
+        "complete_order",
+        "record_payment",
+        "mark_paid",
+        "issue_refund",
+    ]
     resource_classes = [OrderResource]
     export_form_class = ExportForm
     fieldsets = (
@@ -278,12 +284,31 @@ class OrderAdmin(
 
     @display(description="Pay later")
     def pay_later_note(self, obj) -> str:
-        """08 §2.2: a staff order handed over without money; when it was marked paid."""
+        """08 §2.2: a staff order handed over without money: received / due (DL-88, from the
+        service helpers), "needs settlement", when it was paid in full, and the payments page."""
+        from apps.orders import staff_payments
+
         if not obj.pay_later:
             return "-"
-        if obj.paid_later_at:
-            return f"Yes, marked paid {ist_when(obj.paid_later_at)}"
-        return "Yes, payment pending"
+        due = staff_payments.amount_due(obj)
+        parts = [f"Yes. Received {inr(obj.amount_received)}, due {inr(due)}"]
+        if obj.paid_later_at and not due:
+            parts.append(f"paid in full {ist_when(obj.paid_later_at)}")
+        note = ". ".join(parts) + "."
+        warning = ""
+        if staff_payments.needs_settlement(obj):
+            warning = mark_safe(
+                ' <strong class="text-red-600 dark:text-red-400" data-testid="needs-settlement">'
+                "Needs settlement: money received on an order that owes less. Record a refund."
+                "</strong>"
+            )
+        return format_html(
+            '{}{} <a class="text-primary-600 dark:text-primary-500" href="{}"'
+            ' data-testid="payments-link">Payments</a>',
+            note,
+            warning,
+            reverse("ops:order-payments", args=[obj.pk]),
+        )
 
     @display(description="Offer")
     def offer_note(self, obj) -> str:

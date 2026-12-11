@@ -427,3 +427,10 @@
 .dark .ops-pnl-total th, .dark .ops-pnl-total td { border-top-color: var(--color-base-800); }
 .ops-pnl-final th, .ops-pnl-final td { font-size: 1rem; border-top-width: 2px; }
 .ops-pnl-warn th, .ops-pnl-warn td { color: var(--ops-tone-warning-text); }
+
+/* Customer ledger (DL-88): print only the ledger (no sidebar, header or buttons). */
+@media print {
+	#ops-sidebar, .ops-no-print, header, .ops-toasts { display: none !important; }
+	.ops-ledger { font-size: 12px; }
+	body { background: #fff !important; }
+}

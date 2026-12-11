@@ -247,16 +247,15 @@ class TestPayLaterSelf:
         assert done.paid_later_at is not None
 
     def test_mark_paid_guards(self, make_staff, manager, shop):
-        """P8-TC-SX-12: not delivered yet / not pay later: INVALID_STATE_TRANSITION; bad mode
-        refused; another store's manager gets "not found" (IDOR); roles without the permission
-        get PermissionDenied."""
+        """P8-TC-SX-12: not pay later: INVALID_STATE_TRANSITION; bad mode refused; another
+        store's manager gets "not found" (IDOR); roles without the permission get
+        PermissionDenied. (DL-88: marking paid before delivery is allowed, see
+        test_staff_ledger.)"""
         order = place_self(manager, shop, mode="PAY_LATER").order
-        with pytest.raises(ApiError) as exc:
-            services.mark_staff_order_paid(manager, order.pk, mode="CASH")
-        assert exc.value.error_code == "INVALID_STATE_TRANSITION"
         normal = place_self(manager, shop, phone="+919800000014").order
-        with pytest.raises(ApiError):
+        with pytest.raises(ApiError) as exc:
             services.mark_staff_order_paid(manager, normal.pk, mode="CASH")
+        assert exc.value.error_code == "INVALID_STATE_TRANSITION"
         with pytest.raises(ValidationError):
             services.mark_staff_order_paid(manager, order.pk, mode="CARD")
         other = make_staff(roles.STORE_MANAGER, shop.other_store_model)

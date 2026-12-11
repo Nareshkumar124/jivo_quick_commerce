@@ -75,12 +75,19 @@ class PaymentStatus(models.TextChoices):
     # without money; COD_COLLECTED once staff mark it paid. Never sent to the apps (see
     # `app_payment_status`): the customer and rider apps see COD_PENDING.
     PAYMENT_PENDING = "PAYMENT_PENDING", "Payment pending"
+    # 08 §2.2 (customer ledger, owner decision 2026-12-11, DL-88): a pay-later order with some
+    # payments recorded but money still due. Staff-only like PAYMENT_PENDING (apps: COD_PENDING).
+    PARTIALLY_PAID = "PARTIALLY_PAID", "Partly paid"
+
+
+# The staff-only "money still owed" statuses of a pay-later order (never sent to the apps).
+STAFF_DUE_STATUSES = frozenset({PaymentStatus.PAYMENT_PENDING, PaymentStatus.PARTIALLY_PAID})
 
 
 class AppPaymentStatus(models.TextChoices):
     """The `payment_status` values the customer/rider API and sockets publish
-    (`PaymentStatusEnum`): every `PaymentStatus` except the staff-only PAYMENT_PENDING, so the
-    apps' generated enums never meet an unknown value."""
+    (`PaymentStatusEnum`): every `PaymentStatus` except the staff-only PAYMENT_PENDING and
+    PARTIALLY_PAID, so the apps' generated enums never meet an unknown value."""
 
     PENDING = "PENDING", "Awaiting payment"
     PAID = "PAID", "Paid"
@@ -93,8 +100,9 @@ class AppPaymentStatus(models.TextChoices):
 
 
 def app_payment_status(value: str) -> str:
-    """`Order.payment_status` as the apps see it: PAYMENT_PENDING (pay later) -> COD_PENDING."""
-    return AppPaymentStatus.COD_PENDING if value == PaymentStatus.PAYMENT_PENDING else value
+    """`Order.payment_status` as the apps see it: the staff-only PAYMENT_PENDING and
+    PARTIALLY_PAID (pay later) -> COD_PENDING."""
+    return AppPaymentStatus.COD_PENDING if value in STAFF_DUE_STATUSES else value
 
 
 class StaffPaymentOption(models.TextChoices):
@@ -105,6 +113,26 @@ class StaffPaymentOption(models.TextChoices):
     CASH = "CASH", "Cash"
     UPI = "UPI", "UPI at the store"
     PAY_LATER = "PAY_LATER", "Pay later"
+
+
+class StaffPaymentMethod(models.TextChoices):
+    """08 §2.2 (owner decision 2026-12-11): how a customer paid a staff pay-later order (a record
+    only: no gateway). `OrderPayment.method`."""
+
+    CASH = "CASH", "Cash"
+    UPI = "UPI", "UPI"
+    BANK_TRANSFER = "BANK_TRANSFER", "Bank transfer (NEFT/IMPS)"
+    CHEQUE = "CHEQUE", "Cheque"
+
+
+class OrderPaymentKind(models.TextChoices):
+    """`OrderPayment.kind` (08 §2.2): PAYMENT = money received; REVERSAL = a recorded payment
+    cancelled as a mistake (points at it); REFUND = money handed back to the customer (only the
+    part received above what is due, e.g. after a cancellation)."""
+
+    PAYMENT = "PAYMENT", "Payment"
+    REVERSAL = "REVERSAL", "Reversal"
+    REFUND = "REFUND", "Refund"
 
 
 class OrderSource(models.TextChoices):

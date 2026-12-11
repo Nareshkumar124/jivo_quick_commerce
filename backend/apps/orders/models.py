@@ -24,10 +24,12 @@ from apps.orders.choices import (
     FreeSource,
     Fulfilment,
     OrderCancelReason,
+    OrderPaymentKind,
     OrderStatus,
     PaymentMethod,
     PaymentStatus,
     RatingTarget,
+    StaffPaymentMethod,
     StorePaymentMode,
 )
 
@@ -186,6 +188,15 @@ class Order(TimeStampedModel):
     driver_phone = models.CharField(
         max_length=16, blank=True, default="", db_default="", help_text="+91XXXXXXXXXX or empty."
     )
+    # Customer ledger (08 §2.2, owner decisions 2026-12-11, DL-88).
+    amount_received = _money(
+        db_default=Decimal("0.00"),
+        help_text=(
+            "Pay later: the net money staff recorded for this order (payments minus reversals "
+            "and refunds, `OrderPayment`). Kept in step by orders.staff_payments only. Not "
+            "`amount_paid` (ONLINE capture; it drives gateway refunds)."
+        ),
+    )
 
     class Meta:
         constraints = [
@@ -255,6 +266,15 @@ class Order(TimeStampedModel):
                 condition=~Q(payment_status=PaymentStatus.PAYMENT_PENDING) | Q(pay_later=True),
                 name="order_payment_pending_pay_later_only",
             ),
+            # Customer ledger (DL-88): recorded money only on pay-later orders, never negative.
+            models.CheckConstraint(
+                condition=~Q(payment_status=PaymentStatus.PARTIALLY_PAID) | Q(pay_later=True),
+                name="order_partially_paid_pay_later_only",
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_received__gte=0) & (Q(amount_received=0) | Q(pay_later=True)),
+                name="order_amount_received_pay_later_only",
+            ),
         ]
         indexes = [
             models.Index(fields=["user", "-created_at"], name="order_user_recent_idx"),
@@ -272,6 +292,10 @@ class Order(TimeStampedModel):
                 "Can create orders for customers and complete no-rider orders",
             ),
             ("set_custom_price", "Can set a custom unit price on staff-made orders"),
+            (
+                "reverse_payment",
+                "Can reverse or refund payments recorded on staff pay-later orders",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -524,3 +548,127 @@ class Rating(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.target} rating {self.stars} for order {self.order_id}"
+
+
+# --------------------------------------------------------------------------- customer ledger
+
+
+class StaffCustomer(TimeStampedModel):
+    """A saved customer in a store's customer book (08 §2.2, owner decisions 2026-12-11,
+    DL-88): staff orders pick it instead of typing the phone and name. The identity is the
+    customer `User` (found or created by phone, like every staff order); this row holds the
+    store's own details. One row per (store, customer), so never two for one phone. Written
+    only by `orders.customer_book`."""
+
+    store = models.ForeignKey(
+        "stores.DarkStore", on_delete=models.PROTECT, related_name="staff_customers"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="staff_customer_entries"
+    )
+    name = models.CharField(max_length=120, help_text="The name staff know the customer by.")
+    business_name = models.CharField(max_length=120, blank=True)
+    gstin = models.CharField(max_length=15, blank=True)
+    email = models.EmailField(blank=True)
+    default_address = models.ForeignKey(
+        "accounts.Address",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Reused by rider staff orders when no address is chosen.",
+    )
+    notes = models.TextField(max_length=1000, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["store", "user"], name="staffcustomer_store_user"),
+        ]
+        indexes = [
+            models.Index(fields=["store", "is_active", "name"], name="staffcustomer_store_name"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Saved customer {self.pk}"
+
+    @property
+    def phone(self) -> str:
+        return self.user.phone or ""
+
+
+class AppendOnlyError(Exception):
+    pass
+
+
+class OrderPayment(models.Model):
+    """Money staff recorded against one pay-later order (08 §2.2, DL-88). Append-only: a
+    mistake is corrected with a REVERSAL row, money given back with a REFUND row; rows are
+    never changed or deleted. `Order.amount_received` = PAYMENT - REVERSAL - REFUND. Written
+    only by `orders.staff_payments`."""
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="staff_payments")
+    kind = models.CharField(max_length=8, choices=OrderPaymentKind.choices)
+    amount = models.DecimalField(**MONEY)
+    method = models.CharField(max_length=13, choices=StaffPaymentMethod.choices)
+    reference = models.CharField(
+        max_length=64, blank=True, help_text="UTR, UPI reference or cheque number."
+    )
+    note = models.CharField(max_length=250, blank=True, help_text="Reversal/refund: the reason.")
+    paid_at = models.DateTimeField(help_text="When the money was received or handed back.")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    reversal_of = models.OneToOneField(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="reversed_by",
+        help_text="REVERSAL: the payment it cancels (at most one reversal per payment).",
+    )
+    client_token = models.CharField(
+        max_length=64, blank=True, help_text="The form's one-time token (double-submit guard)."
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["paid_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="orderpayment_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(kind=OrderPaymentKind.REVERSAL, reversal_of__isnull=False)
+                | (~Q(kind=OrderPaymentKind.REVERSAL) & Q(reversal_of__isnull=True)),
+                name="orderpayment_reversal_points_at_payment",
+            ),
+            models.UniqueConstraint(
+                fields=["order", "client_token"],
+                condition=~Q(client_token=""),
+                name="orderpayment_order_client_token",
+            ),
+        ]
+        indexes = [models.Index(fields=["order", "paid_at"], name="orderpayment_order_paid")]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.amount} on order {self.order_id}"
+
+    def save(self, *args, **kwargs) -> None:
+        if not self._state.adding:
+            raise AppendOnlyError("OrderPayment rows are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise AppendOnlyError("OrderPayment rows are append-only.")
+
+    @property
+    def signed_amount(self) -> Decimal:
+        """+ for money received, - for a reversal or refund."""
+        return self.amount if self.kind == OrderPaymentKind.PAYMENT else -self.amount

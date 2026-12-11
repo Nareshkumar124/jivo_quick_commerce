@@ -1,0 +1,129 @@
+{% extends "ops/base.html" %}
+{% load ops %}
+
+{% block content %}
+    {# Payments on a staff pay-later order (08 §2.2, DL-88). Money shown comes from the server (Order fields + staff_payments.with_dues); the form posts to record_staff_payment. Context: order (annotated: amount_due, billable_total, needs_settlement), customer, payments, form, refund_form, can_reverse, saved, next, order_url. #}
+    <div class="flex flex-wrap gap-3 items-center mb-4">
+        <a class="ops-button ops-button--secondary" href="{{ order_url }}" data-testid="back-to-order">Open the order</a>
+        {% if saved %}<a class="ops-button ops-button--secondary" href="{% url 'ops:customer-ledger' saved.pk %}" data-testid="ledger-link">Customer ledger</a>{% endif %}
+        <span>{% status_badge "order" order.status %}</span>
+    </div>
+
+    {% if order.needs_settlement %}
+        <div class="mb-4 ops-consequence ops-consequence--danger" role="alert" data-testid="needs-settlement">
+            <span class="material-symbols-outlined md-18" aria-hidden="true">warning</span>
+            <p>Needs settlement: this order was cancelled or not delivered (or its bill went down) after money was received. {{ order.amount_received|inr }} received, {{ order.billable_total|inr }} is owed. Give the extra money back and record it as a refund{% if not can_reverse %} (a Store Manager or Super Admin records refunds){% endif %}.</p>
+        </div>
+    {% endif %}
+
+    <section class="bg-white border border-base-200 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800 mb-6" data-testid="order-money">
+        <h2 class="font-semibold mb-3 text-font-important-light dark:text-font-important-dark">{{ order.order_number }} · {{ order.store.code }}</h2>
+        <p class="mb-3 text-sm">{{ customer }}</p>
+        {% if not order.pay_later %}
+            <p data-testid="not-pay-later">This is not a pay-later order: payments are recorded only on staff "Pay later" orders.</p>
+        {% else %}
+            <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div><dt class="text-xs ops-text-secondary">Bill</dt><dd class="font-semibold" data-testid="bill">{{ order.grand_total|inr }}</dd></div>
+                <div><dt class="text-xs ops-text-secondary">Owed</dt><dd class="font-semibold" data-testid="owed">{{ order.billable_total|inr }}</dd></div>
+                <div><dt class="text-xs ops-text-secondary">Received</dt><dd class="font-semibold" data-testid="received">{{ order.amount_received|inr }}</dd></div>
+                <div><dt class="text-xs ops-text-secondary">Due</dt><dd class="font-semibold text-lg" data-testid="due">{{ order.amount_due|inr }}</dd></div>
+            </dl>
+            <p class="mt-2">{% status_badge "order_payment" order.payment_status %}</p>
+        {% endif %}
+    </section>
+
+    {% if order.pay_later %}
+        <div class="ops-grid-2">
+            <section class="bg-white border border-base-200 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" aria-labelledby="record-title">
+                <h2 id="record-title" class="font-semibold mb-3 text-font-important-light dark:text-font-important-dark">Record payment</h2>
+                {% if form %}
+                    <form method="post" action="{% url 'ops:order-payments' order.pk %}" novalidate class="ops-sm-form" data-testid="record-payment-form">
+                        {% csrf_token %}
+                        {{ form.token }}
+                        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                        {% if form.non_field_errors %}
+                            <div class="ops-consequence ops-consequence--danger" role="alert" data-testid="payment-errors">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+                        {% endif %}
+                        {% include "ops/components/form_field.html" with field=form.amount %}
+                        <fieldset>
+                            <legend class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">{{ form.method.label }}</legend>
+                            {% for value, label in form.fields.method.choices %}
+                                <label class="flex gap-2 items-center"><input type="radio" name="method" value="{{ value }}" {% if form.method.value == value %}checked{% endif %} data-testid="method-{{ value }}"> {{ label }}</label>
+                            {% endfor %}
+                            {% for error in form.method.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert">{{ error }}</p>{% endfor %}
+                        </fieldset>
+                        {% include "ops/components/form_field.html" with field=form.reference %}
+                        {% include "ops/components/form_field.html" with field=form.paid_on %}
+                        {% include "ops/components/form_field.html" with field=form.note %}
+                        <p class="ops-text-subtle text-xs">Press only after you have the money. It cannot be more than what is due. Recorded in the audit log with your name.</p>
+                        <div><button type="submit" class="ops-button" data-testid="record-payment">Record payment</button></div>
+                    </form>
+                {% else %}
+                    <p data-testid="nothing-due">Nothing is due on this order.</p>
+                {% endif %}
+            </section>
+
+            {% if refund_form %}
+                <section class="bg-white border border-base-200 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" aria-labelledby="refund-title">
+                    <h2 id="refund-title" class="font-semibold mb-3 text-font-important-light dark:text-font-important-dark">Record money given back (refund)</h2>
+                    <form method="post" action="{% url 'ops:order-payment-refund' order.pk %}" novalidate class="ops-sm-form"
+                          data-ops-confirm="Record that this money was given back to the customer?" data-confirm-title="Record refund" data-confirm-label="Record refund" data-testid="refund-form">
+                        {% csrf_token %}
+                        {{ refund_form.token }}
+                        {% if refund_form.non_field_errors %}<div class="ops-consequence ops-consequence--danger" role="alert">{% for error in refund_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+                        {% include "ops/components/form_field.html" with field=refund_form.amount %}
+                        <fieldset>
+                            <legend class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">Given back by</legend>
+                            {% for value, label in refund_form.fields.method.choices %}
+                                <label class="flex gap-2 items-center"><input type="radio" name="method" value="{{ value }}" {% if refund_form.method.value == value %}checked{% endif %}> {{ label }}</label>
+                            {% endfor %}
+                        </fieldset>
+                        {% include "ops/components/form_field.html" with field=refund_form.reference %}
+                        {% include "ops/components/form_field.html" with field=refund_form.paid_on %}
+                        {% include "ops/components/form_field.html" with field=refund_form.reason %}
+                        <div><button type="submit" class="ops-button" data-testid="record-refund">Record refund</button></div>
+                    </form>
+                </section>
+            {% endif %}
+        </div>
+
+        <section class="bg-white border border-base-200 mt-6 ops-card p-4 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" aria-labelledby="history-title">
+            <h2 id="history-title" class="font-semibold mb-3 text-font-important-light dark:text-font-important-dark">Payment history</h2>
+            {% if payments %}
+                <div class="border border-base-200 overflow-x-auto rounded-default dark:border-base-800">
+                    <table class="w-full" data-testid="payment-history">
+                        <thead><tr class="bg-base-50 dark:bg-base-900">
+                            <th class="px-3 py-2 text-left">Date (IST)</th><th class="px-3 py-2 text-left">Type</th><th class="px-3 py-2 text-left">Method</th>
+                            <th class="px-3 py-2 text-left">Reference / note</th><th class="px-3 py-2 text-right">Amount</th><th class="px-3 py-2 text-left">By</th><th class="px-3 py-2"></th>
+                        </tr></thead>
+                        <tbody>
+                            {% for payment in payments %}
+                                <tr class="border-t border-base-200 dark:border-base-800" data-testid="payment-{{ payment.pk }}">
+                                    <td class="px-3 py-2 whitespace-nowrap">{{ payment.paid_at|ist_when }}</td>
+                                    <td class="px-3 py-2">{{ payment.get_kind_display }}{% if payment.reversal_id %} <span class="ops-text-subtle text-xs">(reversed)</span>{% endif %}</td>
+                                    <td class="px-3 py-2">{{ payment.get_method_display }}</td>
+                                    <td class="px-3 py-2">{{ payment.reference }}{% if payment.reference and payment.note %} · {% endif %}{{ payment.note }}</td>
+                                    <td class="px-3 py-2 text-right whitespace-nowrap">{% if payment.kind != "PAYMENT" %}-{% endif %}{{ payment.amount|inr }}</td>
+                                    <td class="px-3 py-2">{{ payment.recorded_by.name|default:payment.recorded_by.email|default:"-" }}</td>
+                                    <td class="px-3 py-2">
+                                        {% if can_reverse and payment.kind == "PAYMENT" and not payment.reversal_id %}
+                                            <form method="post" action="{% url 'ops:order-payment-reverse' order.pk payment.pk %}" class="flex gap-2 items-center"
+                                                  data-ops-confirm="Reverse this payment? Use this only when it was recorded by mistake." data-confirm-title="Reverse payment" data-confirm-label="Reverse">
+                                                {% csrf_token %}
+                                                <input type="text" name="reason" required maxlength="250" placeholder="Reason" aria-label="Reason for the reversal"
+                                                       class="border border-base-200 px-2 py-1 rounded-default text-sm dark:bg-base-900 dark:border-base-700">
+                                                <button type="submit" class="ops-button ops-button--secondary" data-testid="reverse-{{ payment.pk }}">Reverse</button>
+                                            </form>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                {% include "ops/components/empty_state.html" with title="No payments recorded yet" compact=1 %}
+            {% endif %}
+        </section>
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{# "New order": saved customers of the store matching the search (DL-88). A click picks one: the customer panel is re-rendered for it (hidden saved_customer input, their addresses) and the name field is filled. Context: hits [(StaffCustomer, label)], store, typed. Lives inside the form's x-data (saved). #}
+{% if not store %}
+    <p class="ops-text-subtle text-xs" data-testid="saved-hits-status">Choose a store first.</p>
+{% elif not hits %}
+    {% if typed %}<p class="ops-text-subtle text-xs" data-testid="saved-hits-status">No saved customer found. Type the mobile number below for a new one.</p>{% endif %}
+{% else %}
+    <ul class="flex flex-col gap-1" data-testid="saved-hits">
+        {% for saved, label in hits %}
+            <li>
+                <button type="button" class="ops-button ops-button--secondary text-left w-full"
+                        hx-post="{% url 'ops:new-order-customer' %}" hx-vals='{"saved_customer": "{{ saved.pk }}"}'
+                        hx-include="#id_store" hx-target="#new-order-customer" hx-swap="innerHTML"
+                        x-on:click="saved = '{{ saved.pk }}'; document.getElementById('id_customer_name').value = '{{ saved.name|escapejs }}'"
+                        data-testid="saved-hit-{{ saved.pk }}">{{ label }}</button>
+            </li>
+        {% endfor %}
+    </ul>
+{% endif %}

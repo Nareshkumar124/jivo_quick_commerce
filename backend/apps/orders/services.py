@@ -1348,7 +1348,6 @@ MSG_RIDER_PAYMENT_LATER = (
 )
 MSG_DRIVER_PHONE = "Enter a valid 10-digit Indian mobile number for the driver."
 MSG_NOT_PAY_LATER = "This order is not a pay-later order."
-MSG_PAY_AFTER_DELIVERY = "Mark the order paid after it is delivered."
 MSG_PAID_MODE = "Choose how the customer paid: cash or UPI."
 # Error codes on the form errors (`ValidationError.code`) for the custom unit price.
 PRICE_INVALID = "PRICE_INVALID"
@@ -1587,8 +1586,8 @@ def place_staff_order(
     by,
     store,
     *,
-    customer_phone: str,
-    customer_name: str,
+    customer_phone: str = "",
+    customer_name: str = "",
     lines,
     fulfilment: str,
     payment_mode: str | None = None,
@@ -1602,6 +1601,8 @@ def place_staff_order(
     driver_name: str = "",
     driver_phone: str = "",
     remove_offer: bool = False,
+    saved_customer_id: int | None = None,
+    save_customer: bool = True,
 ) -> Placement:
     """08 T2s (manual orders, §2.2): ops or a store manager (own stores) places an order for a
     customer from the Ops Console. It goes straight to PLACED (payment_method COD,
@@ -1630,6 +1631,11 @@ def place_staff_order(
     - `remove_offer` (owner decision 2026-12-10, needs `orders.set_custom_price`): no free
       cartons on this order (volume offer and any other automatic free item); paid lines and
       prices unchanged; recorded as `offer_removed`.
+    - Saved customers (DL-88, 2026-12-11): `saved_customer_id` (an active saved customer of
+      this store, `orders.customer_book`) instead of `customer_phone`; its name is used unless
+      `customer_name` is given, and a RIDER order with no address takes its default address.
+      `save_customer` (default true): the customer is added to the store's customer book
+      (`customer_book.remember`, never overwriting a saved one's details).
 
     Raises `PermissionDenied` (role), `ValidationError` (input; a store outside the user's
     stores is "not found") or `ApiError` (the T2 guards, with a readable `.message`)."""
@@ -1638,6 +1644,14 @@ def place_staff_order(
     _require_staff_orders(by)
     _check_fulfilment(fulfilment)
     payment_mode = payment_mode or ""
+    if saved_customer_id is not None:
+        from apps.orders import customer_book
+
+        saved = customer_book.saved_for_order(by, store, saved_customer_id)
+        customer_phone = saved.user.phone
+        customer_name = customer_name or saved.name
+        if fulfilment == Fulfilment.RIDER and address_id is None and not new_address:
+            address_id = customer_book.default_address_id(saved)
     _check_staff_options(fulfilment, payment_mode, address_id, new_address, rider_id)
     remove_offer = _check_remove_offer(by, remove_offer)
     area = _scoped_store(by, store)
@@ -1663,7 +1677,7 @@ def place_staff_order(
             replay = _staff_replay(customer, key, fingerprint)
             if replay is not None:
                 return Placement(replay, created=False)
-            order = _place_staff(
+            order, address = _place_staff(
                 by,
                 area,
                 customer,
@@ -1681,6 +1695,10 @@ def place_staff_order(
                 new_customer=new_customer,
                 ip=ip,
             )
+            if save_customer:
+                from apps.orders import customer_book
+
+                customer_book.remember(by, area.pk, customer, name=name, address=address)
             if rider_id is not None:
                 from apps.delivery.services.dispatch import manual_assign
 
@@ -1749,8 +1767,9 @@ def store_pickup_snapshot(store_id: int, name: str, phone: str) -> tuple[dict, P
     return address_snapshot(address), Point(point.x, point.y, srid=4326)
 
 
-def _rider_drop(area: StoreArea, customer, address, now) -> tuple[dict, Point]:
-    """RIDER: the delivery address (served by the store) while the store is open."""
+def _rider_drop(area: StoreArea, customer, address, now) -> tuple[dict, Point, object]:
+    """RIDER: the delivery address (served by the store) while the store is open: its snapshot,
+    its point and the `Address`."""
     address = _staff_address(customer, *address)
     if not cart_services.serves(area, address):
         raise ApiError(
@@ -1765,7 +1784,8 @@ def _rider_drop(area: StoreArea, customer, address, now) -> tuple[dict, Point]:
             status_message(status, now),
             details={"store_id": area.pk, "opens_at": status.opens_at},
         )
-    return address_snapshot(address), Point(float(address.lng), float(address.lat), srid=4326)
+    point = Point(float(address.lng), float(address.lat), srid=4326)
+    return address_snapshot(address), point, address
 
 
 def _place_staff(
@@ -1786,16 +1806,18 @@ def _place_staff(
     fingerprint: str,
     new_customer: bool,
     ip: str | None,
-) -> Order:
+) -> tuple[Order, object]:
+    """The T2s order and the RIDER delivery `Address` (None for SELF)."""
     from apps.core import audit
     from apps.orders.store_ops import actor_type_for
 
     now = timezone.now()
     self_order = fulfilment == Fulfilment.SELF
+    drop = None
     if self_order:
         snapshot, location = store_pickup_snapshot(area.pk, name, customer.phone)
     else:
-        snapshot, location = _rider_drop(area, customer, address, now)
+        snapshot, location, drop = _rider_drop(area, customer, address, now)
     state = _staff_state(by, items, prices, area.pk, fulfilment, remove_offer)
     _check_lines(state)
     if expected is not None:
@@ -1883,7 +1905,7 @@ def _place_staff(
         ip=ip,
     )
     events.emit(events.PLACED, order.pk)
-    return order
+    return order, drop
 
 
 def complete_self_order(
@@ -1929,21 +1951,29 @@ def complete_self_order(
             raise ApiError(
                 ErrorCode.INVALID_STATE_TRANSITION, MSG_NOT_PACKED, details={"status": order.status}
             )
-        if order.pay_later and not payment_mode:
-            # Pay later (08 §2.2): handed over without money; stays PAYMENT_PENDING.
-            mode = ""
+        if order.pay_later:
+            # Pay later (08 §2.2): handed over; the money is whatever was recorded (DL-88). A
+            # payment mode now means "paid the rest at the handover": one payment of it.
+            from apps.orders import staff_payments
+
+            mode = payment_mode or ""
+            paid_now = bool(mode) and staff_payments.amount_due(order) > 0
             transition(
                 order,
                 OrderStatus.DELIVERED,
                 actor=by,
                 actor_type=actor_type_for(by),
-                note="T15: completed at the store (pay later, not paid yet)",
+                note=(
+                    f"T15: completed at the store (pay later, rest paid: {mode})"
+                    if paid_now
+                    else "T15: completed at the store (pay later)"
+                ),
             )
+            if paid_now:
+                staff_payments.complete_pay_later_at_handover(order, by, mode)
         else:
             mode = payment_mode or order.store_payment_mode or StorePaymentMode.CASH
             changes = {"payment_status": PaymentStatus.COD_COLLECTED, "store_payment_mode": mode}
-            if order.pay_later:  # pay later, but paid at the handover after all
-                changes["paid_later_at"] = timezone.now()
             transition(
                 order,
                 OrderStatus.DELIVERED,
@@ -1977,55 +2007,18 @@ def complete_self_order(
 
 
 def mark_staff_order_paid(by, order_id: int, *, mode: str, ip: str | None = None) -> Order:
-    """08 §2.2 pay later: staff record that a delivered pay-later order was paid (`mode` CASH
-    or UPI, a record only: no gateway, no rider cash ledger). PAYMENT_PENDING -> COD_COLLECTED
-    with `store_payment_mode` = `mode` and `paid_later_at`, under the order row lock, audit
+    """08 §2.2 pay later: staff record that a pay-later order was paid in full (`mode` CASH or
+    UPI, a record only: no gateway, no rider cash ledger). Since DL-88 (owner decision
+    2026-12-11) a thin wrapper of the customer ledger: one `OrderPayment` of the whole amount
+    still due (`staff_payments.mark_paid_in_full`), any time before or after delivery; then
+    COD_COLLECTED with `store_payment_mode` = `mode` and `paid_later_at`, audit
     `order.mark_paid`. Same permission and store scope as the other staff order actions
     (`orders.create_staff_order`, `staff_orders`): an order of another store is "not found"
-    (`ValidationError`). Idempotent: an order already paid is returned unchanged.
-    Not a pay-later order, or not DELIVERED yet: 409 `INVALID_STATE_TRANSITION`."""
-    from apps.core import audit
-    from apps.orders.store_ops import staff_orders
+    (`ValidationError`). Idempotent: an order already paid (or cancelled) is returned
+    unchanged. Not a pay-later order: 409 `INVALID_STATE_TRANSITION`."""
+    from apps.orders import staff_payments
 
-    _require_staff_orders(by)
-    if mode not in StorePaymentMode.values:
-        raise FormError({"mode": [MSG_PAID_MODE]})
-    with transaction.atomic():
-        order = staff_orders(by).select_for_update(of=("self",)).filter(pk=order_id).first()
-        if order is None:
-            raise FormError(MSG_NOT_FOUND)
-        if not order.pay_later:
-            raise ApiError(
-                ErrorCode.INVALID_STATE_TRANSITION,
-                MSG_NOT_PAY_LATER,
-                details={"status": order.status, "payment_status": order.payment_status},
-            )
-        if order.payment_status != PaymentStatus.PAYMENT_PENDING:
-            return order  # already paid (a repeat): nothing to do
-        if order.status != OrderStatus.DELIVERED:
-            raise ApiError(
-                ErrorCode.INVALID_STATE_TRANSITION,
-                MSG_PAY_AFTER_DELIVERY,
-                details={"status": order.status, "payment_status": order.payment_status},
-            )
-        order.payment_status = PaymentStatus.COD_COLLECTED
-        order.store_payment_mode = mode
-        order.paid_later_at = timezone.now()
-        order.save(
-            update_fields=["payment_status", "store_payment_mode", "paid_later_at", "updated_at"]
-        )
-        audit.record(
-            by,
-            "order.mark_paid",
-            order,
-            {
-                "payment_status": [PaymentStatus.PAYMENT_PENDING, PaymentStatus.COD_COLLECTED],
-                "store_payment_mode": mode,
-                "grand_total": money_str(order.grand_total),
-            },
-            ip=ip,
-        )
-    return order
+    return staff_payments.mark_paid_in_full(by, order_id, mode=mode, ip=ip)
 
 
 def all_orders(

@@ -289,6 +289,12 @@ for _role in (OPS, STORE_MANAGER):
 ORDER_CUSTOM_PRICE = "orders.set_custom_price"
 ROLE_PERMISSIONS[STORE_MANAGER] = [*ROLE_PERMISSIONS[STORE_MANAGER], ORDER_CUSTOM_PRICE]
 
+# Customer ledger (08 §2.2, owner decision 2026-12-11, DL-88): recording a payment on a pay-later
+# order needs ORDER_STAFF_CREATE; reversing one (a mistake) or recording a refund (money handed
+# back) needs this: Super Admin (SUPER_ADMIN_APPS) and Store Manager only.
+ORDER_REVERSE_PAYMENT = "orders.reverse_payment"
+ROLE_PERMISSIONS[STORE_MANAGER] = [*ROLE_PERMISSIONS[STORE_MANAGER], ORDER_REVERSE_PAYMENT]
+
 # Profit and loss (ADR 0005, user decision 2026-12-05): only owners see cost prices, gateway fees
 # in the P&L and profit. `reports.view_profit` and the `catalog.VariantCost` model permissions
 # reach Super Admin through SUPER_ADMIN_APPS ("reports", "catalog") and superusers through

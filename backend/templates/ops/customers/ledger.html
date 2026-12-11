@@ -1,0 +1,89 @@
+{% extends "ops/base.html" %}
+{% load ops %}
+
+{% block content %}
+    {# Customer ledger (08 §2.2, DL-88): orders.ledger.customer_ledger, display only. Context: customer, phone, ledger, entries [(entry, label, when, method label)], due_by_order, dues, filter_form, query, here. #}
+    <div class="ops-ledger">
+        <div class="flex flex-wrap gap-3 items-start justify-between mb-4">
+            <div>
+                <h2 class="font-semibold text-lg text-font-important-light dark:text-font-important-dark" data-testid="ledger-name">{{ customer.name }}{% if customer.business_name %} · {{ customer.business_name }}{% endif %}</h2>
+                <p class="ops-text-secondary text-sm">{{ phone }} · {{ customer.store.code }} {{ customer.store.name }}{% if customer.gstin %} · GSTIN {{ customer.gstin }}{% endif %}{% if not customer.is_active %} · switched off{% endif %}</p>
+            </div>
+            <div class="flex flex-wrap gap-2 ops-no-print">
+                <a class="ops-button ops-button--secondary" href="{% url 'ops:customer-edit' customer.pk %}" data-testid="edit-customer">Edit</a>
+                <a class="ops-button ops-button--secondary" href="{% url 'ops:customer-ledger-csv' customer.pk %}{% if query %}?{{ query }}{% endif %}" data-testid="ledger-csv">Download CSV</a>
+                <button type="button" class="ops-button ops-button--secondary" x-data x-on:click="window.print()" data-testid="ledger-print">Print</button>
+            </div>
+        </div>
+
+        {% if ledger.needs_settlement_order_ids %}
+            <div class="mb-4 ops-consequence ops-consequence--danger" role="alert" data-testid="needs-settlement">
+                <span class="material-symbols-outlined md-18" aria-hidden="true">warning</span>
+                <p>Needs settlement: money was received on {{ ledger.needs_settlement_order_ids|length }} order{{ ledger.needs_settlement_order_ids|length|pluralize }} that {{ ledger.needs_settlement_order_ids|length|pluralize:"was,were" }} cancelled, not delivered or lowered. Give the extra money back and record it as a refund on the order's payments page.</p>
+            </div>
+        {% endif %}
+
+        <dl class="grid grid-cols-2 gap-4 mb-6 sm:grid-cols-3" data-testid="ledger-totals">
+            <div class="border border-base-200 ops-card p-3 rounded-default dark:border-base-800"><dt class="text-xs ops-text-secondary">Total billed</dt><dd class="font-semibold text-lg" data-testid="total-billed">{{ ledger.total_billed|inr }}</dd></div>
+            <div class="border border-base-200 ops-card p-3 rounded-default dark:border-base-800"><dt class="text-xs ops-text-secondary">Total received</dt><dd class="font-semibold text-lg" data-testid="total-received">{{ ledger.total_received|inr }}</dd></div>
+            <div class="border border-base-200 ops-card p-3 rounded-default dark:border-base-800"><dt class="text-xs ops-text-secondary">{% if ledger.outstanding < 0 %}To give back{% else %}Outstanding{% endif %}</dt><dd class="font-semibold text-lg" data-testid="outstanding">{{ ledger.outstanding|inr }}</dd></div>
+        </dl>
+
+        {% if dues %}
+            <section class="mb-6" aria-labelledby="dues-title" data-testid="due-orders">
+                <h3 id="dues-title" class="font-semibold mb-2 text-font-important-light dark:text-font-important-dark">Orders with money due</h3>
+                <ul class="flex flex-col gap-1">
+                    {% for order in dues %}
+                        <li class="flex flex-wrap gap-3 items-center">
+                            <a class="font-semibold text-primary-600 dark:text-primary-500" href="{% url 'admin:orders_order_change' order.pk %}">{{ order.order_number }}</a>
+                            <span>{{ order.placed_at|date:"d M Y" }}</span>
+                            <span>Bill {{ order.grand_total|inr }} · received {{ order.amount_received|inr }} · due <strong>{{ order.amount_due|inr }}</strong></span>
+                            <a class="ops-button ops-no-print" href="{% url 'ops:order-payments' order.pk %}?next={{ here|urlencode }}" data-testid="record-{{ order.order_number }}">Record payment</a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% endif %}
+
+        <form method="get" class="flex flex-wrap gap-3 items-end mb-4 ops-no-print" data-testid="ledger-filter">
+            {% for field in filter_form %}{% include "ops/components/form_field.html" with field=field %}{% endfor %}
+            <button type="submit" class="ops-button ops-button--secondary">Show</button>
+            {% if query %}<a class="text-primary-600 dark:text-primary-500" href="{% url 'ops:customer-ledger' customer.pk %}">All dates</a>{% endif %}
+        </form>
+
+        <div class="border border-base-200 overflow-x-auto rounded-default dark:border-base-800">
+            <table class="w-full" data-testid="ledger-entries">
+                <thead><tr class="bg-base-50 dark:bg-base-900">
+                    <th class="px-3 py-2 text-left">Date (IST)</th><th class="px-3 py-2 text-left">Entry</th><th class="px-3 py-2 text-left">Order</th>
+                    <th class="px-3 py-2 text-left">Details</th><th class="px-3 py-2 text-right">Debit</th><th class="px-3 py-2 text-right">Credit</th><th class="px-3 py-2 text-right">Balance</th>
+                </tr></thead>
+                <tbody>
+                    {% if ledger.date_from %}
+                        <tr class="border-t border-base-200 dark:border-base-800"><td class="px-3 py-2" colspan="6">Opening balance</td><td class="px-3 py-2 text-right" data-testid="opening">{{ ledger.opening_balance|inr }}</td></tr>
+                    {% endif %}
+                    {% for entry, label, when, method in entries %}
+                        <tr class="border-t border-base-200 dark:border-base-800">
+                            <td class="px-3 py-2 whitespace-nowrap">{{ when }}</td>
+                            <td class="px-3 py-2">{{ label }}{% if entry.kind == "ORDER" and not entry.pay_later %} <span class="ops-text-subtle text-xs">(paid at the time)</span>{% endif %}{% if entry.reversed %} <span class="ops-text-subtle text-xs">(reversed)</span>{% endif %}{% if entry.needs_settlement and entry.kind == "ORDER" %} <span class="text-red-600 text-xs dark:text-red-400">Needs settlement</span>{% endif %}</td>
+                            <td class="px-3 py-2 whitespace-nowrap"><a class="text-primary-600 dark:text-primary-500" href="{% url 'admin:orders_order_change' entry.order_id %}">{{ entry.order_number }}</a>
+                                {% if entry.kind == "ORDER" and entry.order_id in due_by_order %}<a class="block font-semibold text-xs text-primary-600 dark:text-primary-500 ops-no-print" href="{% url 'ops:order-payments' entry.order_id %}?next={{ here|urlencode }}">Record payment</a>{% endif %}
+                            </td>
+                            <td class="px-3 py-2">{{ method }}{% if entry.reference %} · {{ entry.reference }}{% endif %}{% if entry.note %} · {{ entry.note }}{% endif %}{% if entry.kind == "ORDER" %}{% status_badge "order" entry.order_status %}{% endif %}</td>
+                            <td class="px-3 py-2 text-right whitespace-nowrap">{% if entry.debit %}{{ entry.debit|inr }}{% endif %}</td>
+                            <td class="px-3 py-2 text-right whitespace-nowrap">{% if entry.credit %}{{ entry.credit|inr }}{% endif %}</td>
+                            <td class="px-3 py-2 text-right whitespace-nowrap">{{ entry.balance|inr }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td class="px-3 py-4 ops-text-subtle" colspan="7" data-testid="ledger-empty">No entries{% if query %} in these dates{% endif %}.</td></tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot><tr class="border-t border-base-200 font-semibold dark:border-base-800">
+                    <td class="px-3 py-2" colspan="4">{% if query %}This period{% else %}Total{% endif %}</td>
+                    <td class="px-3 py-2 text-right" data-testid="period-debit">{{ ledger.period_debit|inr }}</td>
+                    <td class="px-3 py-2 text-right" data-testid="period-credit">{{ ledger.period_credit|inr }}</td>
+                    <td class="px-3 py-2 text-right" data-testid="closing">{{ ledger.closing_balance|inr }}</td>
+                </tr></tfoot>
+            </table>
+        </div>
+    </div>
+{% endblock %}

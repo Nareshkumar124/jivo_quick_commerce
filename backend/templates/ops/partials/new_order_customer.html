@@ -1,5 +1,12 @@
-{# "New order": who the typed phone belongs to, and their saved addresses for a rider order (radio name="address"; "new" opens the typed-address fields). Roles with limited PII see a masked phone and the locality only (05 §3). Context: lookup (new_order.CustomerLookup), phone_typed, new_value. Lives inside the form's x-data (fulfilment, address). #}
-{% if not phone_typed %}
+{# "New order": who the typed phone belongs to, and their saved addresses for a rider order (radio name="address"; "new" opens the typed-address fields). Roles with limited PII see a masked phone and the locality only (05 §3). Context: lookup (new_order.CustomerLookup; .saved = a picked saved customer, DL-88), phone_typed, new_value, selected, saved_id. Lives inside the form's x-data (fulfilment, address). #}
+{% if lookup.saved %}
+    <input type="hidden" name="saved_customer" value="{{ saved_id }}">
+    <p class="text-xs" data-testid="customer-status">Saved customer: <strong>{{ lookup.label }}</strong>. The name above goes on this order.
+        <button type="button" class="font-semibold text-primary-600 dark:text-primary-500"
+                hx-post="{% url 'ops:new-order-customer' %}" hx-include="#id_store" hx-target="#new-order-customer" hx-swap="innerHTML"
+                x-on:click="saved = ''" data-testid="saved-clear">Change</button>
+    </p>
+{% elif not phone_typed %}
     <p class="ops-text-subtle text-xs" data-testid="customer-status">Type the customer's mobile number. A new number gets an account (no app needed).</p>
 {% elif not lookup.phone_ok %}
     <p class="text-red-600 text-xs dark:text-red-400" role="alert" data-testid="customer-status">Enter a valid 10-digit mobile number.</p>
@@ -9,11 +16,11 @@
     <p class="text-xs" data-testid="customer-status">New customer: an account is made with this number when you place the order.</p>
 {% endif %}
 
-<fieldset class="ops-sm-form mt-3" x-show="fulfilment === 'RIDER'" x-cloak data-testid="address-choice">
+<fieldset class="ops-sm-form mt-3" x-show="fulfilment === 'RIDER'" x-cloak data-testid="address-choice"{% if lookup.saved and selected %} x-init="address = '{{ selected|escapejs }}'"{% endif %}>
     <legend class="block font-semibold mb-1.5 text-xs text-font-important-light dark:text-font-important-dark">Delivery address</legend>
     {% for address_id, lines in lookup.addresses %}
         <label class="flex gap-2 items-start">
-            <input type="radio" name="address" value="{{ address_id }}" x-model="address" class="mt-1" data-testid="address-{{ address_id }}">
+            <input type="radio" name="address" value="{{ address_id }}" x-model="address" class="mt-1"{% if selected == address_id|stringformat:"s" %} checked{% endif %} data-testid="address-{{ address_id }}">
             <span>{{ lines|join:", " }}</span>
         </label>
     {% endfor %}

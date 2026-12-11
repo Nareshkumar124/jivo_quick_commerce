@@ -15,17 +15,23 @@ from apps.ops_console.forms import EtaForm, ManualRefundForm, eta_input_value
 from apps.ops_console.money import inr
 from apps.ops_console.new_order import complete_message
 from apps.ops_console.params import parse_ascii_id
+from apps.orders import staff_payments
 from apps.orders.admin.common import (
     ETA_CHANGEABLE,
     ETA_SHIFTS,
     NOT_PAID_YET,
 )
 from apps.orders.choices import (
+    STAFF_DUE_STATUSES,
     Fulfilment,
     OrderStatus,
-    PaymentStatus,
     StorePaymentMode,
 )
+
+
+def _payable(order_status: str, payment_status: str) -> bool:
+    """Money still due on a pay-later order (any time before or after delivery, DL-88)."""
+    return payment_status in STAFF_DUE_STATUSES and order_status not in staff_payments.NOT_BILLABLE
 
 
 class OrderDetailActionsMixin:
@@ -183,8 +189,9 @@ class OrderDetailActionsMixin:
     # ---------------------------------------------------------------- mark paid (08 §2.2)
 
     def has_mark_paid_permission(self, request, object_id=None) -> bool:
-        """Pay later: shown only on a DELIVERED order still "Payment pending", of the user's
-        stores, for staff who may make staff orders; the service re-checks everything."""
+        """Pay later: shown on an order of the user's stores with money still due ("Payment
+        pending" or "Partly paid", not cancelled; any time since DL-88), for staff who may make
+        staff orders; the service re-checks everything."""
         if not (
             self.has_view_permission(request)
             and capabilities.allowed(request.user, capabilities.NEW_ORDER)
@@ -208,7 +215,7 @@ class OrderDetailActionsMixin:
         if request.method == "POST":
             # A repeat (double click) on an order already paid reaches the idempotent service.
             return state[2]
-        return state[:2] == (OrderStatus.DELIVERED, PaymentStatus.PAYMENT_PENDING)
+        return _payable(state[0], state[1])
 
     @action(description="Mark paid", url_path="mark-paid", permissions=["mark_paid"])
     def mark_paid(self, request, object_id):
@@ -252,14 +259,38 @@ class OrderDetailActionsMixin:
             "modes": StorePaymentMode.choices,
             "chosen": chosen,
             "error": error,
-            "can_mark": order.status == OrderStatus.DELIVERED
-            and order.payment_status == PaymentStatus.PAYMENT_PENDING,
+            "can_mark": _payable(order.status, order.payment_status),
+            "due": inr(staff_payments.amount_due(order)),
+            "payments_url": reverse("ops:order-payments", args=[order.pk]),
             "back": back,
         }
         request.current_app = self.admin_site.name
         return TemplateResponse(
             request, "admin/orders/order/mark_paid.html", context, status=400 if error else 200
         )
+
+    # ---------------------------------------------------------------- payments (DL-88)
+
+    def has_record_payment_permission(self, request, object_id=None) -> bool:
+        """The Ops Console payments page of a pay-later order (record, history, reversal). It
+        scopes the order itself (another store's order is a 404 there)."""
+        if not (
+            self.has_view_permission(request)
+            and capabilities.allowed(request.user, capabilities.NEW_ORDER)
+        ):
+            return False
+        if object_id is None:
+            return True
+        order_id = parse_ascii_id(str(object_id))
+        return (
+            order_id is not None
+            and self.get_queryset(request).filter(pk=order_id, pay_later=True).exists()
+        )
+
+    @action(description="Payments", url_path="payments", permissions=["record_payment"])
+    def record_payment(self, request, object_id):
+        order = get_object_or_404(self.get_queryset(request), pk=unquote(object_id))
+        return HttpResponseRedirect(reverse("ops:order-payments", args=[order.pk]))
 
     # ---------------------------------------------------------------- refund (BUG-0010)
 
