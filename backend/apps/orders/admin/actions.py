@@ -273,10 +273,11 @@ class OrderDetailActionsMixin:
 
     def has_record_payment_permission(self, request, object_id=None) -> bool:
         """The Ops Console payments page of a pay-later order (record, history, reversal). It
-        scopes the order itself (another store's order is a 404 there)."""
+        scopes the order itself (another store's order is a 404 there). Finance opens it view
+        only (capability `view_ledger`, owner decision 2026-12-11)."""
         if not (
             self.has_view_permission(request)
-            and capabilities.allowed(request.user, capabilities.NEW_ORDER)
+            and capabilities.allowed(request.user, capabilities.VIEW_LEDGER)
         ):
             return False
         if object_id is None:

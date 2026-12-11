@@ -74,6 +74,9 @@ class TestRoles:
             "view_referral",
             "view_referralcode",
             "view_referralsettings",
+            # Customer ledger, view only (owner decision 2026-12-11)
+            "view_staffcustomer",
+            "view_orderpayment",
         }
 
     @pytest.mark.parametrize(

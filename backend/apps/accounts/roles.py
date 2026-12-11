@@ -295,6 +295,13 @@ ROLE_PERMISSIONS[STORE_MANAGER] = [*ROLE_PERMISSIONS[STORE_MANAGER], ORDER_CUSTO
 ORDER_REVERSE_PAYMENT = "orders.reverse_payment"
 ROLE_PERMISSIONS[STORE_MANAGER] = [*ROLE_PERMISSIONS[STORE_MANAGER], ORDER_REVERSE_PAYMENT]
 
+# Customer ledger, view only (owner decision 2026-12-11): Finance sees the customers and dues
+# list, the ledgers (print, CSV) and an order's payment history, never the write actions (those
+# stay on ORDER_STAFF_CREATE / ORDER_REVERSE_PAYMENT). The models' default view permissions;
+# `orders.ledger.can_view_ledger` checks them. No ModelAdmin exists for these models.
+LEDGER_VIEW = ("orders.view_staffcustomer", "orders.view_orderpayment")
+ROLE_PERMISSIONS[FINANCE] = [*ROLE_PERMISSIONS[FINANCE], *LEDGER_VIEW]
+
 # Profit and loss (ADR 0005, user decision 2026-12-05): only owners see cost prices, gateway fees
 # in the P&L and profit. `reports.view_profit` and the `catalog.VariantCost` model permissions
 # reach Super Admin through SUPER_ADMIN_APPS ("reports", "catalog") and superusers through

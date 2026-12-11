@@ -6,9 +6,11 @@ phone exactly like a staff order, `accounts.services.customers.find_or_create_wa
 entry per (store, customer), so a phone is never saved twice in one store; the same customer
 may be saved in two stores with different details.
 
-Permission: `orders.create_staff_order` (Super Admin, Ops, Store Manager), like every staff
-order action; rows are scoped to the user's stores (`stores_for`), and another store's entry
-is "not found". The panel reads and writes only through these functions.
+Permission: writes need `orders.create_staff_order` (Super Admin, Ops, Store Manager), like
+every staff order action; reads (`saved_customers`, `get_saved_customer`, the ledger) also allow
+the view-only Finance role (`orders.ledger.can_view_ledger`, owner decision 2026-12-11). Rows
+are scoped to the user's stores (`stores_for`), and another store's entry is "not found". The
+panel reads and writes only through these functions.
 """
 
 from django.core.exceptions import PermissionDenied
@@ -40,6 +42,13 @@ def _require(by) -> None:
         raise PermissionDenied(MSG_NO_PERMISSION)
 
 
+def _require_view(by) -> None:
+    from apps.orders.ledger import can_view_ledger
+
+    if not can_view_ledger(by):
+        raise PermissionDenied(MSG_NO_PERMISSION)
+
+
 def _valid_id(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -50,7 +59,7 @@ def saved_customers(by, *, store=None, q: str = "", include_inactive: bool = Fal
     contains), by name. Store, user and default address are joined."""
     from apps.stores.services import stores_for
 
-    _require(by)
+    _require_view(by)
     queryset = StaffCustomer.objects.filter(store__in=stores_for(by)).select_related(
         "store", "user", "default_address"
     )
@@ -81,6 +90,7 @@ def get_saved_customer(by, customer_id: int) -> StaffCustomer:
 
 def saved_for_order(by, store, customer_id) -> StaffCustomer:
     """`place_staff_order(saved_customer_id=...)`: an active saved customer of that store."""
+    _require(by)
     customer = None
     if _valid_id(customer_id):
         customer = saved_customers(by, store=store).filter(pk=customer_id).first()
@@ -239,6 +249,7 @@ def update_saved_customer(by, customer_id: int, *, ip: str | None = None, **chan
     unknown = set(changes) - set(EDITABLE)
     if unknown:
         raise TypeError(f"Not editable: {sorted(unknown)}")
+    _require(by)
     with transaction.atomic():
         customer = get_saved_customer(by, customer_id)
         customer = StaffCustomer.objects.select_for_update().get(pk=customer.pk)

@@ -52,6 +52,11 @@ SUPPORT_TICKETS = "support_tickets"
 # screen and "Complete order" (T15) for Super Admin, Ops and Store Manager (own stores). The
 # backend permission `orders.create_staff_order`; the services re-check it and the store scope.
 NEW_ORDER = "new_order"
+# Customer ledger, view only (owner decision 2026-12-11): the customers and dues list, ledgers
+# (print, CSV) and an order's payment history for the NEW_ORDER roles and Finance
+# (`orders.ledger.can_view_ledger`). Every write there still needs NEW_ORDER (or
+# `orders.reverse_payment`), re-checked by the services.
+VIEW_LEDGER = "view_ledger"
 
 Rule = tuple[tuple[str, ...], ...]  # any of (all of (...))
 
@@ -97,6 +102,10 @@ DEDICATED: dict[str, Rule] = {
     PRODUCT_REPORT: _PRODUCT_REPORT,
     SUPPORT_TICKETS: _SUPPORT,
     NEW_ORDER: (("orders.create_staff_order",),),
+    VIEW_LEDGER: (
+        ("orders.create_staff_order",),
+        ("orders.view_staffcustomer", "orders.view_orderpayment"),
+    ),
 }
 
 

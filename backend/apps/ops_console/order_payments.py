@@ -9,8 +9,10 @@
 
 Nothing here computes money: due, received and "needs settlement" come from the service
 helpers (`staff_payments.with_dues`), and every write goes through `order_actions`.
-Access: capability `new_order` (`orders.create_staff_order`). The order is looked up inside the
-user's stores first, so another store's order (or its payment) is a 404.
+Access: GET (the page and history) is capability `view_ledger` (the `new_order` roles and
+Finance, view only: owner decision 2026-12-11); recording a payment (POST) is capability
+`new_order` (`orders.create_staff_order`), and a crafted POST without it is a 403. The order is
+looked up inside the user's stores first, so another store's order (or its payment) is a 404.
 """
 
 from django import forms
@@ -117,7 +119,7 @@ def payment_rows(order) -> list[OrderPayment]:
 
 def saved_customer_for(user, order) -> StaffCustomer | None:
     """The store's saved entry for the order's customer (for the ledger link), if any."""
-    if not capabilities.allowed(user, capabilities.NEW_ORDER):
+    if not capabilities.allowed(user, capabilities.VIEW_LEDGER):
         return None
     from apps.orders import customer_book
 
@@ -149,7 +151,8 @@ def _page(request, order, *, form=None, refund_form=None, status=200):
     from apps.orders.staff_payments import can_reverse_payment
 
     can_reverse = can_reverse_payment(user)
-    if form is None and order.pay_later and order.amount_due > 0:
+    can_record = capabilities.allowed(user, capabilities.NEW_ORDER)
+    if form is None and can_record and order.pay_later and order.amount_due > 0:
         form = PaymentForm(
             initial={
                 "amount": order.amount_due,
@@ -179,6 +182,7 @@ def _page(request, order, *, form=None, refund_form=None, status=200):
         form=form,
         refund_form=refund_form if can_reverse and order.needs_settlement else None,
         can_reverse=can_reverse,
+        can_record=can_record,
         saved=saved,
         next=nxt,
         order_url=reverse("admin:orders_order_change", args=[order.pk]),
@@ -188,12 +192,15 @@ def _page(request, order, *, form=None, refund_form=None, status=200):
     return response
 
 
-@ops_view(capability=capabilities.NEW_ORDER)
+@ops_view(capability=capabilities.VIEW_LEDGER)
 def order_payments(request, order_id: int):
-    """GET: the payments page. POST: record a payment (re-render with inline errors)."""
+    """GET: the payments page. POST: record a payment (re-render with inline errors); a
+    view-only role (Finance) gets a 403."""
     order = order_for(request.user, order_id)
     if request.method != "POST":
         return _page(request, order)
+    if not capabilities.allowed(request.user, capabilities.NEW_ORDER):
+        return _refused_403(request)
     form = PaymentForm(request.POST)
     if not form.is_valid():
         return _page(request, order, form=form, status=400)

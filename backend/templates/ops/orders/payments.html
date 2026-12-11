@@ -2,7 +2,7 @@
 {% load ops %}
 
 {% block content %}
-    {# Payments on a staff pay-later order (08 §2.2, DL-88). Money shown comes from the server (Order fields + staff_payments.with_dues); the form posts to record_staff_payment. Context: order (annotated: amount_due, billable_total, needs_settlement), customer, payments, form, refund_form, can_reverse, saved, next, order_url. #}
+    {# Payments on a staff pay-later order (08 §2.2, DL-88). Money shown comes from the server (Order fields + staff_payments.with_dues); the form posts to record_staff_payment. Context: order (annotated: amount_due, billable_total, needs_settlement), customer, payments, form, refund_form, can_reverse, can_record (record payment: not Finance, view only), saved, next, order_url. #}
     <div class="flex flex-wrap gap-3 items-center mb-4">
         <a class="ops-button ops-button--secondary" href="{{ order_url }}" data-testid="back-to-order">Open the order</a>
         {% if saved %}<a class="ops-button ops-button--secondary" href="{% url 'ops:customer-ledger' saved.pk %}" data-testid="ledger-link">Customer ledger</a>{% endif %}
@@ -58,6 +58,8 @@
                         <p class="ops-text-subtle text-xs">Press only after you have the money. It cannot be more than what is due. Recorded in the audit log with your name.</p>
                         <div><button type="submit" class="ops-button" data-testid="record-payment">Record payment</button></div>
                     </form>
+                {% elif not can_record and order.amount_due > 0 %}
+                    <p data-testid="view-only">{{ order.amount_due|inr }} is due. View only: your role cannot record payments.</p>
                 {% else %}
                     <p data-testid="nothing-due">Nothing is due on this order.</p>
                 {% endif %}
