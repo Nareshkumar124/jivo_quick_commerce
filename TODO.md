@@ -53,6 +53,8 @@ Customer app:
 
 ## 5. Housekeeping
 
-- [ ] Remove the finished work copies `.worktrees/staff-orders` and `.worktrees/ledger`.
-- [ ] `rider_app_v2/` folder (copy of the rider app) is still lying in the project – keep or delete?
+- [x] Removed 32 finished work copies (incl. `.worktrees/staff-orders` and `.worktrees/ledger`) on 11 Dec.
+  10 are kept because they have unsaved changes or unmerged work (bhashsms, biz-app, cus-perf, cus-speed,
+  email-otp, fix-admin, improve-be, msg91, order-back, qa).
+- [x] `rider_app_v2/` folder: owner said keep it (it has changes not in the real rider app).
 - [ ] Local test database (Redis) on this PC was stopped for low memory; start it again only when needed.
