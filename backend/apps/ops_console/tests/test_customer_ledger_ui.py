@@ -57,23 +57,29 @@ def saved(manager, shop, pay_later):
 
 
 @pytest.mark.parametrize(
-    ("role", "allowed"),
+    ("role", "can_view", "can_edit"),
     [
-        (roles.SUPER_ADMIN, True),
-        (roles.OPS, True),
-        (roles.STORE_MANAGER, True),
-        (roles.STORE_STAFF, False),
-        (roles.SUPPORT, False),
-        (roles.FINANCE, False),
+        (roles.SUPER_ADMIN, True, True),
+        (roles.OPS, True, True),
+        (roles.STORE_MANAGER, True, True),
+        (roles.STORE_STAFF, False, False),
+        (roles.SUPPORT, False, False),
+        (roles.CATALOG_MANAGER, False, False),
+        (roles.FINANCE, True, False),  # view only (owner decision 2026-12-11)
     ],
 )
-def test_role_matrix(client, shop, pay_later, saved, role, allowed):
-    """P8-TC-LG-UI-01: customers, ledger and payments pages follow `orders.create_staff_order`."""
+def test_role_matrix(client, shop, pay_later, saved, role, can_view, can_edit):
+    """P8-TC-LG-UI-01: customers, ledger, CSV and payments pages need `view_ledger`
+    (`orders.create_staff_order` or Finance's view permissions); add / edit need
+    `orders.create_staff_order`."""
     login_with_stores(client, role, shop.store_model)
-    expected = 200 if allowed else 403
-    for url in (CUSTOMERS, ledger_url(saved), pay_url(pay_later), "/ops/customers/new/"):
-        assert client.get(url).status_code == expected, url
-    if allowed:  # the sidebar link follows the same capability
+    csv_url = reverse("ops:customer-ledger-csv", args=[saved.pk])
+    for url in (CUSTOMERS, ledger_url(saved), csv_url, pay_url(pay_later)):
+        assert client.get(url).status_code == (200 if can_view else 403), url
+    edit_url = reverse("ops:customer-edit", args=[saved.pk])
+    for url in ("/ops/customers/new/", edit_url):
+        assert client.get(url).status_code == (200 if can_edit else 403), url
+    if can_view:  # the sidebar link follows the same capability
         assert 'href="/ops/customers/"' in client.get(CUSTOMERS).content.decode()
 
 

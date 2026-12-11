@@ -42,6 +42,18 @@ from apps.orders.choices import OrderPaymentKind
 from apps.orders.models import Order, OrderPayment, StaffCustomer
 from apps.orders.staff_payments import NOT_BILLABLE
 
+
+def can_view_ledger(user) -> bool:
+    """Who may read saved customers, ledgers and payment histories (owner decision 2026-12-11):
+    the staff order roles (`orders.create_staff_order`: Super Admin, Ops, Store Manager) and the
+    view-only Finance role (`roles.LEDGER_VIEW`). Writes keep their own checks."""
+    from apps.accounts.roles import LEDGER_VIEW, ORDER_STAFF_CREATE
+
+    if not (user and user.is_active and user.is_staff):
+        return False
+    return user.has_perm(ORDER_STAFF_CREATE) or user.has_perms(LEDGER_VIEW)
+
+
 ORDER = "ORDER"
 ORDER_CANCELLED = "ORDER_CANCELLED"
 MONEY = DecimalField(max_digits=14, decimal_places=2)

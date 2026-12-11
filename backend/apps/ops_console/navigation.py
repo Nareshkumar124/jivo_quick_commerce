@@ -230,7 +230,7 @@ MODULES: tuple[NavSection, ...] = (
                 "contacts",
                 "ops:customer-list",
                 surface=OPS,
-                capability="new_order",
+                capability="view_ledger",
             ),
             NavItem(
                 "Orders",

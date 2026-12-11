@@ -64,7 +64,7 @@ def _source(order) -> str:
     )
 
 
-def _payment(order, *, can_mark: bool = False) -> str:
+def _payment(order, *, can_mark: bool = False, can_view: bool = False) -> str:
     cell = format_html(
         '<span class="block text-xs ops-text-secondary">{}</span>{}',
         PaymentMethod(order.payment_method).label
@@ -77,6 +77,15 @@ def _payment(order, *, can_mark: bool = False) -> str:
             '{}<span class="block text-red-600 text-xs dark:text-red-400"'
             ' data-testid="needs-settlement-{}">Needs settlement</span>',
             cell,
+            order.order_number,
+        )
+    if can_view and not can_mark and order.pay_later:
+        # Finance (view only, owner decision 2026-12-11): the payment history, no recording.
+        cell = format_html(
+            '{}<a class="block font-semibold mt-1 text-primary-600 text-xs dark:text-primary-500"'
+            ' href="{}" data-testid="payments-{}">Payments</a>',
+            cell,
+            reverse("ops:order-payments", args=[order.pk]),
             order.order_number,
         )
     if can_mark and order.pay_later and (order.amount_due > 0 or order.needs_settlement):
@@ -129,6 +138,7 @@ def orders_table(request) -> dict:
     user = request.user
     full = can_view_full_phone(user)
     can_mark = capabilities.allowed(user, capabilities.NEW_ORDER)
+    can_view = capabilities.allowed(user, capabilities.VIEW_LEDGER)
     queryset = (
         with_dues(scope_to_stores(Order.objects.all(), user))
         .select_related("user", "store", "created_by_staff")
@@ -175,7 +185,7 @@ def orders_table(request) -> dict:
             Column("Date (IST)", _when, css="whitespace-nowrap"),
             Column("Source", _source),
             Column("Store", lambda o: o.store.code, css="whitespace-nowrap"),
-            Column("Payment", lambda o: _payment(o, can_mark=can_mark)),
+            Column("Payment", lambda o: _payment(o, can_mark=can_mark, can_view=can_view)),
             Column("Status", lambda o: _badge(status.ORDER, o.status)),
             Column("Total", lambda o: inr(o.grand_total), css="text-right whitespace-nowrap"),
             Column("Received", _received, css="text-right whitespace-nowrap"),

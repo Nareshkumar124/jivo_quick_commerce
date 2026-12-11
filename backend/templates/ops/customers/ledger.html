@@ -2,7 +2,7 @@
 {% load ops %}
 
 {% block content %}
-    {# Customer ledger (08 §2.2, DL-88): orders.ledger.customer_ledger, display only. Context: customer, phone, ledger, entries [(entry, label, when, method label)], due_by_order, dues, filter_form, query, here. #}
+    {# Customer ledger (08 §2.2, DL-88): orders.ledger.customer_ledger, display only. Context: customer, phone, ledger, entries [(entry, label, when, method label)], due_by_order, dues, filter_form, query, here, can_edit (edit / record payment: not Finance, view only). #}
     <div class="ops-ledger">
         <div class="flex flex-wrap gap-3 items-start justify-between mb-4">
             <div>
@@ -10,7 +10,7 @@
                 <p class="ops-text-secondary text-sm">{{ phone }} · {{ customer.store.code }} {{ customer.store.name }}{% if customer.gstin %} · GSTIN {{ customer.gstin }}{% endif %}{% if not customer.is_active %} · switched off{% endif %}</p>
             </div>
             <div class="flex flex-wrap gap-2 ops-no-print">
-                <a class="ops-button ops-button--secondary" href="{% url 'ops:customer-edit' customer.pk %}" data-testid="edit-customer">Edit</a>
+                {% if can_edit %}<a class="ops-button ops-button--secondary" href="{% url 'ops:customer-edit' customer.pk %}" data-testid="edit-customer">Edit</a>{% endif %}
                 <a class="ops-button ops-button--secondary" href="{% url 'ops:customer-ledger-csv' customer.pk %}{% if query %}?{{ query }}{% endif %}" data-testid="ledger-csv">Download CSV</a>
                 <button type="button" class="ops-button ops-button--secondary" x-data x-on:click="window.print()" data-testid="ledger-print">Print</button>
             </div>
@@ -38,7 +38,7 @@
                             <a class="font-semibold text-primary-600 dark:text-primary-500" href="{% url 'admin:orders_order_change' order.pk %}">{{ order.order_number }}</a>
                             <span>{{ order.placed_at|date:"d M Y" }}</span>
                             <span>Bill {{ order.grand_total|inr }} · received {{ order.amount_received|inr }} · due <strong>{{ order.amount_due|inr }}</strong></span>
-                            <a class="ops-button ops-no-print" href="{% url 'ops:order-payments' order.pk %}?next={{ here|urlencode }}" data-testid="record-{{ order.order_number }}">Record payment</a>
+                            <a class="ops-button{% if not can_edit %} ops-button--secondary{% endif %} ops-no-print" href="{% url 'ops:order-payments' order.pk %}?next={{ here|urlencode }}" data-testid="record-{{ order.order_number }}">{% if can_edit %}Record payment{% else %}Payments{% endif %}</a>
                         </li>
                     {% endfor %}
                 </ul>
@@ -66,7 +66,7 @@
                             <td class="px-3 py-2 whitespace-nowrap">{{ when }}</td>
                             <td class="px-3 py-2">{{ label }}{% if entry.kind == "ORDER" and not entry.pay_later %} <span class="ops-text-subtle text-xs">(paid at the time)</span>{% endif %}{% if entry.reversed %} <span class="ops-text-subtle text-xs">(reversed)</span>{% endif %}{% if entry.needs_settlement and entry.kind == "ORDER" %} <span class="text-red-600 text-xs dark:text-red-400">Needs settlement</span>{% endif %}</td>
                             <td class="px-3 py-2 whitespace-nowrap"><a class="text-primary-600 dark:text-primary-500" href="{% url 'admin:orders_order_change' entry.order_id %}">{{ entry.order_number }}</a>
-                                {% if entry.kind == "ORDER" and entry.order_id in due_by_order %}<a class="block font-semibold text-xs text-primary-600 dark:text-primary-500 ops-no-print" href="{% url 'ops:order-payments' entry.order_id %}?next={{ here|urlencode }}">Record payment</a>{% endif %}
+                                {% if entry.kind == "ORDER" and entry.order_id in due_by_order %}<a class="block font-semibold text-xs text-primary-600 dark:text-primary-500 ops-no-print" href="{% url 'ops:order-payments' entry.order_id %}?next={{ here|urlencode }}">{% if can_edit %}Record payment{% else %}Payments{% endif %}</a>{% endif %}
                             </td>
                             <td class="px-3 py-2">{{ method }}{% if entry.reference %} · {{ entry.reference }}{% endif %}{% if entry.note %} · {{ entry.note }}{% endif %}{% if entry.kind == "ORDER" %}{% status_badge "order" entry.order_status %}{% endif %}</td>
                             <td class="px-3 py-2 text-right whitespace-nowrap">{% if entry.debit %}{{ entry.debit|inr }}{% endif %}</td>

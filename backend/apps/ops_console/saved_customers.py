@@ -8,10 +8,12 @@ decisions 2026-12-11, DL-88).
 - `/ops/customers/<id>/ledger/`: `orders.ledger.customer_ledger` (entries with debit, credit and
   running balance; totals), a date filter, the orders with money due and a CSV download.
 
-Access: capability `new_order` (`orders.create_staff_order`: Super Admin, Ops, Store Manager own
-stores), the same as the customer book services. Every lookup goes through the services'
-store-scoped querysets, so another store's customer is a 404. Roles with limited PII (05 §3) see
-masked phones and cannot search by phone digits.
+Access: reading (list, ledger, print, CSV) is capability `view_ledger` (the `new_order` roles:
+Super Admin, Ops, Store Manager own stores; and Finance, view only: owner decision 2026-12-11);
+add / edit is capability `new_order` (`orders.create_staff_order`), the same as the customer
+book services, so Finance gets no write links and a crafted POST is a 403. Every lookup goes
+through the services' store-scoped querysets, so another store's customer is a 404. Roles with
+limited PII (05 §3) see masked phones and cannot search by phone digits.
 """
 
 import csv
@@ -41,7 +43,8 @@ from apps.ops_console.scoping import visible_stores
 from apps.ops_console.tables import Column, DataTable, Filter
 from apps.ops_console.views import ops_context
 
-CAPABILITY = capabilities.NEW_ORDER
+CAPABILITY = capabilities.NEW_ORDER  # add / edit
+VIEW = capabilities.VIEW_LEDGER  # list, ledger, CSV
 PER_PAGE = 50
 DUES = "dues"
 CREDIT = "credit"
@@ -115,7 +118,12 @@ def _outstanding(row) -> str:
     return cell
 
 
-def _actions(row) -> str:
+def _actions(row, *, can_edit: bool) -> str:
+    if not can_edit:
+        return format_html(
+            '<a class="text-primary-600 dark:text-primary-500" href="{}">Ledger</a>',
+            reverse("ops:customer-ledger", args=[row.pk]),
+        )
     return format_html(
         '<a class="text-primary-600 dark:text-primary-500" href="{}">Ledger</a> · '
         '<a class="text-primary-600 dark:text-primary-500" href="{}"'
@@ -146,6 +154,7 @@ def customers_table(request) -> dict:
 
     user = request.user
     full = can_view_full_phone(user)
+    can_edit = capabilities.allowed(user, CAPABILITY)
     queryset = customer_balances(user, include_inactive=True)
     filters = [
         Filter("dues", "Dues", DUES_CHOICES, _dues_filter),
@@ -172,7 +181,7 @@ def customers_table(request) -> dict:
             Column("Billed", lambda r: inr(r.total_billed), css="text-right whitespace-nowrap"),
             Column("Received", lambda r: inr(r.total_received), css="text-right whitespace-nowrap"),
             Column("Outstanding", _outstanding, css="text-right whitespace-nowrap"),
-            Column("", _actions, css="whitespace-nowrap"),
+            Column("", lambda r: _actions(r, can_edit=can_edit), css="whitespace-nowrap"),
         ],
         search_fields=search_fields,
         search_placeholder="Name, business or mobile" if full else "Name or business",
@@ -183,16 +192,18 @@ def customers_table(request) -> dict:
     ).context()
 
 
-@ops_view(capability=CAPABILITY)
+@ops_view(capability=VIEW)
 def customer_list(request):
-    return render(
+    context = ops_context(
         request,
-        "ops/customers/list.html",
-        ops_context(request, title="Customers and dues", table=customers_table(request)),
+        title="Customers and dues",
+        table=customers_table(request),
+        can_edit=capabilities.allowed(request.user, CAPABILITY),
     )
+    return render(request, "ops/customers/list.html", context)
 
 
-@ops_view(capability=CAPABILITY)
+@ops_view(capability=VIEW)
 def customer_list_rows(request):
     return render(
         request, "ops/components/data_table_results.html", {"table": customers_table(request)}
@@ -422,7 +433,7 @@ def due_orders(user, customer) -> list:
     )
 
 
-@ops_view(capability=CAPABILITY)
+@ops_view(capability=VIEW)
 def customer_ledger(request, customer_id: int):
     form, ledger = _ledger(request, customer_id)
     customer = ledger.customer
@@ -444,11 +455,12 @@ def customer_ledger(request, customer_id: int):
         filter_form=form,
         query=request.GET.urlencode(),
         here=request.get_full_path(),
+        can_edit=capabilities.allowed(request.user, CAPABILITY),
     )
     return render(request, "ops/customers/ledger.html", context)
 
 
-@ops_view(capability=CAPABILITY)
+@ops_view(capability=VIEW)
 def customer_ledger_csv(request, customer_id: int):
     """The ledger as CSV (same entries and dates as the page; cells formula-escaped)."""
     _form, ledger = _ledger(request, customer_id)

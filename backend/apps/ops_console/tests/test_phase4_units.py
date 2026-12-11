@@ -67,6 +67,10 @@ EXPECTED = {
     capabilities.NEW_ORDER: frozenset(
         {roles.SUPER_ADMIN, "superuser flag", roles.OPS, roles.STORE_MANAGER}
     ),
+    # Customer ledger, view only for Finance (owner decision 2026-12-11).
+    capabilities.VIEW_LEDGER: frozenset(
+        {roles.SUPER_ADMIN, "superuser flag", roles.OPS, roles.STORE_MANAGER, roles.FINANCE}
+    ),
 }
 
 
