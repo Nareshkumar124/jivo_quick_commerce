@@ -36,11 +36,11 @@ class ApiCatalogRepository implements CatalogRepository {
           HomeCollection(
             slug: c.slug,
             name: c.name,
-            items: [for (final p in c.products) _card(p)],
+            items: _cards(c.products),
             hasMore: c.hasMore,
           ),
       ],
-      buyAgain: [for (final p in feed.buyAgain) _card(p)],
+      buyAgain: _cards(feed.buyAgain),
     );
   });
 
@@ -83,6 +83,11 @@ class ApiCatalogRepository implements CatalogRepository {
       xStoreId: _store,
       idOrSlug: idOrSlug,
     )).data!;
+    // A product with no sellable variant cannot be shown (the page needs a
+    // selected variant): treat it like a missing product, not a crash.
+    if (p.variants.isEmpty) {
+      throw const ApiError(code: ApiErrorCode.notFound);
+    }
     return ProductDetail(
       id: p.id,
       slug: p.slug,
@@ -119,7 +124,7 @@ class ApiCatalogRepository implements CatalogRepository {
         consumerCare: p.consumerCare,
         fssaiLicenseNo: p.fssaiLicenseNo,
       ),
-      similar: [for (final s in p.similarProducts) _card(s)],
+      similar: _cards(p.similarProducts),
     );
   });
 
@@ -133,7 +138,7 @@ class ApiCatalogRepository implements CatalogRepository {
           slug: slug,
         )).data!;
         return ProductPage(
-          items: page == 1 ? [for (final p in c.products) _card(p)] : const [],
+          items: page == 1 ? _cards(c.products) : const [],
           title: c.name,
         );
       });
@@ -173,7 +178,7 @@ class ApiCatalogRepository implements CatalogRepository {
 
   ProductPage _page(api.PaginatedProductCardList result, int page) =>
       ProductPage(
-        items: [for (final p in result.results) _card(p)],
+        items: _cards(result.results),
         nextPage: result.next == null ? null : page + 1,
       );
 }
@@ -266,6 +271,13 @@ CatalogVariant _variantDetail(api.VariantDetail v) => CatalogVariant(
 List<PriceTier> _tiers(List<api.PriceTier> tiers) => [
   for (final t in tiers)
     PriceTier(minOrderUnits: t.minOrderUnits, price: t.price),
+];
+
+/// Cards with no variant are dropped: a tile always needs a default variant,
+/// so one bad row must not crash a whole rail or list.
+List<CatalogProduct> _cards(Iterable<api.ProductCard> cards) => [
+  for (final p in cards)
+    if (p.variants.isNotEmpty) _card(p),
 ];
 
 CatalogProduct _card(api.ProductCard p) => CatalogProduct(

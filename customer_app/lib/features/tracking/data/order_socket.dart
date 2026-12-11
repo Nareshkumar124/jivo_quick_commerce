@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:jivo_core/jivo_core.dart';
 import 'package:web_socket_channel/io.dart';
 
+import '../../../shared/errors/report_error.dart';
 import '../domain/order_socket_event.dart';
 
 /// One open WebSocket, as the order socket needs it. Production wraps
@@ -148,7 +149,8 @@ class OrderSocket {
     final String? token;
     try {
       token = await _token(stale: _staleToken);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, context: 'Tracking socket: no token');
       _scheduleRetry();
       return;
     }
@@ -161,7 +163,8 @@ class OrderSocket {
     final WsConnection conn;
     try {
       conn = await _connect(uri);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, context: 'Tracking socket: connect failed');
       _scheduleRetry();
       return;
     }
@@ -172,7 +175,8 @@ class OrderSocket {
     _conn = conn;
     _sub = conn.frames.listen(
       _onFrame,
-      onError: (Object _) {},
+      onError: (Object error, StackTrace stack) =>
+          reportError(error, stack, context: 'Tracking socket: stream error'),
       onDone: () => _onClosed(conn),
     );
     _sendAuth(token);
@@ -223,7 +227,8 @@ class OrderSocket {
     String? token;
     try {
       token = await _token(stale: _sentToken);
-    } catch (_) {
+    } catch (error, stack) {
+      reportError(error, stack, context: 'Tracking socket: token renew failed');
       token = null;
     }
     if (!identical(_conn, conn) || _stopped) return;

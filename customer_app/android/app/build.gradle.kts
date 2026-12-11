@@ -131,6 +131,14 @@ android {
             signingConfig = signingConfigs.getByName(
                 if (keystoreProperties.isEmpty) "debug" else "release",
             )
+            // R8: shrink and obfuscate code, drop unused resources. Keep rules
+            // for reflection-based SDKs are in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

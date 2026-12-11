@@ -217,6 +217,13 @@ class MessagePhotos extends StatelessWidget {
                   child: InteractiveViewer(
                     child: Image.network(
                       photo.url,
+                      // Decoded at up to 2x the screen width (room to zoom),
+                      // not at the camera's full resolution.
+                      cacheWidth:
+                          (MediaQuery.sizeOf(context).width *
+                                  MediaQuery.devicePixelRatioOf(context) *
+                                  2)
+                              .round(),
                       errorBuilder: (_, _, _) => Padding(
                         padding: const EdgeInsets.all(JivoSpacing.lg),
                         child: Text(l10n.ticketPhotoUnavailable),
@@ -231,6 +238,8 @@ class MessagePhotos extends StatelessWidget {
                   photo.url,
                   width: 96,
                   height: 96,
+                  cacheWidth: (96 * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
                   fit: BoxFit.cover,
                   excludeFromSemantics: true,
                   errorBuilder: (_, _, _) => const SizedBox.square(
