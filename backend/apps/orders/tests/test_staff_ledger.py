@@ -100,7 +100,22 @@ class TestRecordPayment:
         with pytest.raises(ValidationError) as exc:
             pay(manager, pay_later, "558.01")
         assert amount_code(exc) == staff_payments.AMOUNT_ABOVE_DUE
-        for bad in ("0", "-5", "10.005", 1.5, True, "abc", None, "NaN"):
+        arabic_digits = chr(0x665) + chr(0x660)  # Arabic-Indic 50: Decimal() would accept it
+        for bad in (
+            "0",
+            "-5",
+            "10.005",
+            1.5,
+            True,
+            "abc",
+            None,
+            "NaN",
+            "1e30",
+            "1E+26",
+            arabic_digits,
+            "+5",
+            "Infinity",
+        ):
             with pytest.raises(ValidationError) as exc:
                 pay(manager, pay_later, bad)
             assert amount_code(exc) == staff_payments.AMOUNT_INVALID

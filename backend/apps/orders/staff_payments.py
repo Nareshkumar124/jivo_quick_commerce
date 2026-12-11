@@ -29,6 +29,7 @@ cancelled or failed order keeps FAILED (08 T12/T13). The apps see COD_PENDING fo
 values (`choices.app_payment_status`).
 """
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -195,15 +196,19 @@ def _field_error(field: str, message: str, code: str | None = None) -> FormError
     return FormError({field: [FormError(message, code=code)]})
 
 
+_AMOUNT_RE = re.compile(r"[0-9]{1,12}(\.[0-9]{1,2})?")
+
+
 def _amount(raw, field: str = "amount") -> Decimal:
     """A typed amount: > 0, at most 2 decimals (no floats), else `ValidationError`."""
     if raw is None or isinstance(raw, bool | float):
         raise _field_error(field, MSG_AMOUNT, AMOUNT_INVALID)
-    try:
-        value = Decimal(str(raw).strip().replace(",", ""))
-    except (ArithmeticError, ValueError):
-        raise _field_error(field, MSG_AMOUNT, AMOUNT_INVALID) from None
-    if not value.is_finite() or value <= 0 or value != value.quantize(CENT):
+    text = str(raw).strip().replace(",", "")
+    if not _AMOUNT_RE.fullmatch(text):
+        # ASCII digits only, at most 2 decimals: no exponents ("1e30"), signs or other scripts
+        raise _field_error(field, MSG_AMOUNT, AMOUNT_INVALID)
+    value = Decimal(text)
+    if value <= 0:
         raise _field_error(field, MSG_AMOUNT, AMOUNT_INVALID)
     return value.quantize(CENT)
 
