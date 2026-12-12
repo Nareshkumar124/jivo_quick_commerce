@@ -116,3 +116,14 @@ def test_command_refuses_store_staff():
     with pytest.raises(CommandError, match="does not need two-step"):
         call_command("allow_mfa_setup", user.email)
     assert not TOTPDevice.objects.filter(user=user).exists()
+
+
+def test_exempt_email_is_never_asked(settings):
+    """DL-89: an owner-approved email skips two-step, even as a superuser; others still need it."""
+    user = staff_in_role(roles.SUPER_ADMIN)
+    user.is_superuser = True
+    user.save()
+    other = staff_in_role(roles.SUPER_ADMIN)
+    settings.STAFF_MFA_EXEMPT_EMAILS = [user.email.upper()]
+    assert not mfa.requires_mfa(user)
+    assert mfa.requires_mfa(other)

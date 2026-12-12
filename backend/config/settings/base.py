@@ -118,6 +118,8 @@ STAFF_MFA_ENFORCED = env_bool("STAFF_MFA_ENFORCED", default=True)
 STAFF_MFA_INCLUDE_OPS = env_bool("STAFF_MFA_INCLUDE_OPS", default=True)
 # A Super Admin's "allow setup" lapses after this many hours if the person has not confirmed.
 STAFF_MFA_SETUP_ALLOW_HOURS = env_int("STAFF_MFA_SETUP_ALLOW_HOURS", default=72)
+# Owner-approved exceptions: staff sign-in emails never asked for two-step sign-in (DL-89).
+STAFF_MFA_EXEMPT_EMAILS = env_list("STAFF_MFA_EXEMPT_EMAILS", default=[])
 OTP_TOTP_ISSUER = "Jivo Ops"
 # django-otp throttling: after each wrong code the device waits 5 s, then 10, 20, ... seconds.
 OTP_TOTP_THROTTLE_FACTOR = 5

@@ -90,9 +90,16 @@ def mfa_roles() -> frozenset[str]:
 def requires_mfa(user) -> bool:
     if not (user.is_authenticated and user.is_active and user.is_staff):
         return False
+    if (user.email or "").lower() in exempt_emails():
+        return False
     if user.is_superuser:
         return True
     return bool(set(user.groups.values_list("name", flat=True)) & mfa_roles())
+
+
+def exempt_emails() -> frozenset[str]:
+    """Owner-approved exceptions (DL-89): these staff emails are never asked for two-step."""
+    return frozenset(e.strip().lower() for e in getattr(settings, "STAFF_MFA_EXEMPT_EMAILS", []))
 
 
 def exempt_paths() -> frozenset[str]:
