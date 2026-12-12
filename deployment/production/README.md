@@ -372,6 +372,19 @@ Finance gets read-only access to the customer ledger pages (customers, ledger, p
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:a7dba40 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo a7dba40 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no DB restore needed; the two extra Finance permissions stay but the old code does not use them).
 
+### 2026-12-12 update 21: code `32d766e` + env `STAFF_MFA_EXEMPT_EMAILS` (owner approved)
+
+Per-email two-step sign-in exemption (DL-89). Code only, **no migrations** (`migrate --plan`: no planned operations). Env: `STAFF_MFA_EXEMPT_EMAILS=gurnam@jivo.in` appended to `env/backend.env` (600); copy before the change `env/backend.env.bak-20261212-mfaexempt` (600). No nginx or compose change; staging (`jqc`) not touched.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:32d766e` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/32d766e/`, log `logs/build-32d766e.log`; static manifest present). Pre-change dump `backups/pre-staff-gurnam.dump` (+ `.sha256`, 600, 108 table-data entries). `release` (`logs/release-32d766e.log`): no migrations to apply; only the known warnings `core.W002`/`core.W003`. Static copied additively. beat stopped, then web/worker/worker-slow/beat up (one beat). `DEPLOYED_SHA` = `32d766e`; `DEPLOYED_IMAGE` = `jqcprod-backend:32d766e`. Old image `a20c095` kept. |
+| Verify | `/health/ready` 200 and `/admin/login/` 200 (from outside); Celery ping 2 nodes; no errors in the web log. Web shell: `exempt_emails()` = `gurnam@jivo.in`; `requires_mfa` still True for the existing Super Admin (user 1). |
+| Staff user | `gurnam@jivo.in` / `+919999509603` already belonged to one existing customer account (user 33, "Gurnam Singh", created 2026-12-10, 0 orders). Owner decided to promote it, matching user 1: in the web shell (`32d766e`, one transaction) `is_staff` and `is_superuser` True, group `Super Admin`, store access `JIVOMP01` (`grant_store_access`), password set with `set_password` (sent over stdin; given to the owner directly, not stored here). Customer fields untouched. Checks: `check_password` True; `requires_mfa` False for user 33, still True for user 1; test client in a rolled-back transaction: `/admin/` 200 for user 33, user 1 redirected to `/ops/mfa/verify/`. |
+| Other sites | `nginx -T` md5 `4d12e0dd…` before and after (new baseline; someone else changed nginx since `c270e792…`); the 27-name union identical before/after (`/srv/jqc/logs/sites-{before,after}-32d766e.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:a20c095 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo a20c095 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change). Env: `cp -p /srv/jqc-prod/env/backend.env.bak-20261212-mfaexempt /srv/jqc-prod/env/backend.env`, then the same `up -d` (the old code ignores the new variable anyway). Staff user: in the web shell, `User.objects.filter(id=33).update(is_staff=False, is_superuser=False)` plus remove the group and store access (or restore `backups/pre-staff-gurnam.dump` with `pg_restore --clean`, which drops anything saved after it).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
