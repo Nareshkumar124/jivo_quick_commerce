@@ -36,6 +36,7 @@ from apps.promotions import rewards
 from apps.promotions import services as promotions
 from apps.promotions.choices import CouponSource, DiscountType
 from apps.referrals.choices import ReferralIneligibleReason, ReferralStatus
+from apps.referrals.links import share_link
 from apps.referrals.models import CODE_MAX_LENGTH, Referral, ReferralCode, ReferralSettings
 
 logger = logging.getLogger(__name__)
@@ -117,9 +118,11 @@ def summary(user) -> dict:
     )
     can_apply = config.is_enabled and referral is None and not promotions.has_placed_order(user)
     label = rewards.carton_label(config.reward_quantity)  # ADR 0003: the setting, e.g. 2
+    link = share_link(own.code)
     return {
         "code": own.code,
-        "share_message": f"Use my code {own.code} on the Jivo app and we both get {label}.",
+        "share_link": link,
+        "share_message": f"Use my code {own.code} on the Jivo app and we both get {label}. {link}",
         "is_enabled": config.is_enabled,
         "reward_type": DiscountType.FREE_UNIT,
         "reward_quantity": config.reward_quantity,

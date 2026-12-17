@@ -29,8 +29,9 @@ paths:
                 NewCustomer:
                   value:
                     code: K7M2PQ
+                    share_link: https://quick.jivo.in/r/K7M2PQ
                     share_message: Use my code K7M2PQ on the Jivo app and we both
-                      get 2 free cartons.
+                      get 2 free cartons. https://quick.jivo.in/r/K7M2PQ
                     is_enabled: true
                     reward_type: FREE_UNIT
                     reward_quantity: 2
@@ -47,8 +48,9 @@ paths:
                 JoinedWithACode,RewardPending:
                   value:
                     code: K7M2PQ
+                    share_link: https://quick.jivo.in/r/K7M2PQ
                     share_message: Use my code K7M2PQ on the Jivo app and we both
-                      get 2 free cartons.
+                      get 2 free cartons. https://quick.jivo.in/r/K7M2PQ
                     is_enabled: true
                     reward_type: FREE_UNIT
                     reward_quantity: 2
@@ -68,8 +70,9 @@ paths:
                 ReferrerWithFriends:
                   value:
                     code: XR4TNW
+                    share_link: https://quick.jivo.in/r/XR4TNW
                     share_message: Use my code XR4TNW on the Jivo app and we both
-                      get 2 free cartons.
+                      get 2 free cartons. https://quick.jivo.in/r/XR4TNW
                     is_enabled: true
                     reward_type: FREE_UNIT
                     reward_quantity: 2
@@ -89,8 +92,9 @@ paths:
                 ProgramPaused:
                   value:
                     code: K7M2PQ
+                    share_link: https://quick.jivo.in/r/K7M2PQ
                     share_message: Use my code K7M2PQ on the Jivo app and we both
-                      get 2 free cartons.
+                      get 2 free cartons. https://quick.jivo.in/r/K7M2PQ
                     is_enabled: false
                     reward_type: FREE_UNIT
                     reward_quantity: 2
@@ -244,8 +248,9 @@ paths:
                 Applied:
                   value:
                     code: K7M2PQ
+                    share_link: https://quick.jivo.in/r/K7M2PQ
                     share_message: Use my code K7M2PQ on the Jivo app and we both
-                      get 2 free cartons.
+                      get 2 free cartons. https://quick.jivo.in/r/K7M2PQ
                     is_enabled: true
                     reward_type: FREE_UNIT
                     reward_quantity: 2
@@ -31560,10 +31565,18 @@ components:
           type: string
           description: The caller's own referral code (upper case, 6 characters).
             Never changes.
+        share_link:
+          type: string
+          format: uri
+          description: 'The caller''s referral link, `<public site>/r/<code>` (e.g.
+            https://quick.jivo.in/r/K7M2PQ). Android: opens the app if installed,
+            else the Play Store with the install referrer `jivo_ref=<code>`; iPhone:
+            the app if installed (Universal Links), else a page with the code and
+            the App Store button.'
         share_message:
           type: string
-          description: Ready-made text for the share sheet, with the code and the
-            reward amount.
+          description: Ready-made text for the share sheet, with the code, the reward
+            and the share link at the end.
         is_enabled:
           type: boolean
           description: 'False: the program is paused (hide sharing; codes cannot be
@@ -31636,6 +31649,7 @@ components:
       - reward_quantity
       - reward_type
       - reward_validity_days
+      - share_link
       - share_message
       - welcome_reward_quantity
     ReferralApplyRequest:

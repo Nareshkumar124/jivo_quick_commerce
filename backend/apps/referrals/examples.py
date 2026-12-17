@@ -3,10 +3,15 @@ free cartons for each of the two customers, valid 30 days; since ADR 0003 their 
 (`reward_quantity`, 2 on staging, like `welcome_reward_quantity`). `reward_amount`
 is the old ₹ setting, kept for older apps and not given any more."""
 
-SHARE = "Use my code {code} on the Jivo app and we both get 2 free cartons."
+SHARE = (
+    "Use my code {code} on the Jivo app and we both get 2 free cartons. "
+    "https://quick.jivo.in/r/{code}"
+)
+LINK = "https://quick.jivo.in/r/{code}"
 
 NEW_CUSTOMER = {
     "code": "K7M2PQ",
+    "share_link": LINK.format(code="K7M2PQ"),
     "share_message": SHARE.format(code="K7M2PQ"),
     "is_enabled": True,
     "reward_type": "FREE_UNIT",
@@ -33,6 +38,7 @@ JOINED_PENDING = {
 REFERRER_WITH_FRIENDS = {
     **NEW_CUSTOMER,
     "code": "XR4TNW",
+    "share_link": LINK.format(code="XR4TNW"),
     "share_message": SHARE.format(code="XR4TNW"),
     "can_apply_code": False,
     "referred_by": {

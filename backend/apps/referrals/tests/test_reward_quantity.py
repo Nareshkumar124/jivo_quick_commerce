@@ -68,7 +68,7 @@ def test_referral_screen_shows_the_setting(auth_client):
         "2 free cartons",
         3,
     )
-    assert body["share_message"].endswith("we both get 2 free cartons.")
+    assert f"we both get 2 free cartons. {body['share_link']}" in body["share_message"]
 
 
 def test_one_carton_is_singular(auth_client):
