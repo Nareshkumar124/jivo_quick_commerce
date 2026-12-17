@@ -34,6 +34,7 @@ from apps.ops_console.forms import (
     eta_input_value,
     kept_eta,
 )
+from apps.ops_console.pii import can_view_full_phone
 from apps.ops_console.scoping import scope_to_stores
 from apps.ops_console.views import ops_context
 from apps.orders.choices import OrderStatus, StorePaymentMode
@@ -127,7 +128,9 @@ def store_index(request):
 def _console_context(request, store) -> dict:
     return {
         "store": store,
-        "console": packing.build(store),
+        "console": packing.attach_delivery(
+            packing.build(store), full=can_view_full_phone(request.user)
+        ),
         "low_stock": packing.low_stock_count(store),
         "cancel_form": CancelOrderForm(reasons=order_actions.cancel_reasons() or ()),
         "store_payment_modes": StorePaymentMode.choices,
