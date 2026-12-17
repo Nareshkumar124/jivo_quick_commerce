@@ -28,8 +28,19 @@ class ReferralSerializer(serializers.Serializer):
     code = serializers.CharField(
         help_text="The caller's own referral code (upper case, 6 characters). Never changes."
     )
+    share_link = serializers.URLField(
+        help_text=(
+            "The caller's referral link, `<public site>/r/<code>` (e.g. "
+            "https://quick.jivo.in/r/K7M2PQ). Android: opens the app if installed, else the Play "
+            "Store with the install referrer `jivo_ref=<code>`; iPhone: the app if installed "
+            "(Universal Links), else a page with the code and the App Store button."
+        )
+    )
     share_message = serializers.CharField(
-        help_text="Ready-made text for the share sheet, with the code and the reward amount."
+        help_text=(
+            "Ready-made text for the share sheet, with the code, the reward and the share link "
+            "at the end."
+        )
     )
     is_enabled = serializers.BooleanField(
         help_text="False: the program is paused (hide sharing; codes cannot be entered)."

@@ -1161,3 +1161,20 @@ PAYMENT_PAYLOAD_SCRUB_BATCH = env_int("PAYMENT_PAYLOAD_SCRUB_BATCH", default=500
 OTP_HASH_KEY = env_str("OTP_HASH_KEY", default="")
 # L10: saved addresses per user.
 MAX_ADDRESSES_PER_USER = env_int("MAX_ADDRESSES_PER_USER", default=20)
+# Referral share link (2026-12-17): `GET /account/referral/` gives `share_link`
+# `<REFERRAL_LINK_BASE_URL>/r/<CODE>`. `/r/<code>` sends Android to the Play Store with the
+# install referrer `jivo_ref=<CODE>` and shows other browsers a small page with the code.
+# REFERRAL_LINK_BASE_URL: the public site (no trailing slash), e.g. https://jqc.jivo.in on staging.
+REFERRAL_LINK_BASE_URL = env_str("REFERRAL_LINK_BASE_URL", default="https://quick.jivo.in").rstrip(
+    "/"
+)
+# The customer app's Android package (Play Store link and assetlinks.json).
+PLAY_STORE_PACKAGE = env_str("PLAY_STORE_PACKAGE", default="in.jivo.quick")
+# The customer app's App Store page. Empty: the page shows "iPhone app coming soon".
+APP_STORE_URL = env_str("APP_STORE_URL", default="")
+# App Links / Universal Links (`/.well-known/assetlinks.json`, `apple-app-site-association`):
+# SHA-256 fingerprints of the app signing certificates (Play Console > App integrity; comma
+# separated, colons optional), the Apple Team ID and the iOS bundle id. Empty: empty documents.
+ANDROID_APP_LINK_SHA256 = env_list("ANDROID_APP_LINK_SHA256", default=[])
+APPLE_TEAM_ID = env_str("APPLE_TEAM_ID", default="")
+IOS_BUNDLE_ID = env_str("IOS_BUNDLE_ID", default="in.jivo.quick")

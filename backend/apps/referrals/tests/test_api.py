@@ -36,19 +36,31 @@ def friend():
     return friend
 
 
+@pytest.fixture
+def _link_base(settings):
+    settings.REFERRAL_LINK_BASE_URL = "https://example.test"
+
+
 def friend_code(friend) -> str:
     return ReferralCode.objects.get(user=friend).code
 
 
 class TestScreen:
+    @pytest.mark.usefixtures("_link_base")
     def test_new_customer(self, auth_client, user):
-        """The first GET creates the caller's code; the terms are the default settings."""
+        """The first GET creates the caller's code; the terms are the default settings. The
+        share link (2026-12-17) is `<REFERRAL_LINK_BASE_URL>/r/<code>`, also at the end of the
+        share message."""
         response = auth_client.get(URL)
         assert response.status_code == 200
         code = ReferralCode.objects.get(user=user).code
         assert response.json() == {
             "code": code,
-            "share_message": f"Use my code {code} on the Jivo app and we both get 1 free carton.",
+            "share_link": f"https://example.test/r/{code}",
+            "share_message": (
+                f"Use my code {code} on the Jivo app and we both get 1 free carton. "
+                f"https://example.test/r/{code}"
+            ),
             "is_enabled": True,
             "reward_type": "FREE_UNIT",  # ADR-0002: one free carton each, no ₹ amount
             "reward_quantity": 1,  # ADR-0003: the settings' default (2 on staging)
@@ -74,7 +86,7 @@ class TestScreen:
             },
         )
         body = auth_client.get(URL).json()
-        assert body["share_message"].endswith("we both get 1 free carton.")
+        assert f"we both get 1 free carton. {body['share_link']}" in body["share_message"]
         assert (
             body["reward_amount"],
             body["reward_validity_days"],
