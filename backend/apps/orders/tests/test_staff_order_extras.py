@@ -498,3 +498,58 @@ class TestRemoveOffer:
         place_self(manager, shop, lines=lines, idempotency_key="tok-ro-1")
         with pytest.raises(ValidationError):
             place_self(manager, shop, lines=lines, idempotency_key="tok-ro-1", remove_offer=True)
+
+
+# --------------------------------------------------------------------------- remarks
+
+
+class TestRemarks:
+    """Staff remarks on the New order form, saved as `instructions.note` (no new field)."""
+
+    def test_remarks_saved_as_the_note(self, manager, shop):
+        """P8-TC-SX-RM-01: remarks are trimmed and saved as `{"chips": [], "note": ...}`."""
+        order = place_self(manager, shop, remarks="  Call before coming, gate 2  ").order
+        assert order.instructions == {"chips": [], "note": "Call before coming, gate 2"}
+        log = AuditLog.objects.get(action="order.staff_create", object_id=str(order.pk))
+        assert log.changes["remarks"] is True
+
+    def test_blank_remarks_are_fine(self, manager, shop):
+        """P8-TC-SX-RM-02: no remarks (or only spaces) keep the empty instructions shape."""
+        plain = place_self(manager, shop).order
+        assert plain.instructions == {"chips": [], "note": ""}
+        spaces = place_self(manager, shop, phone="+919800000014", remarks="   ").order
+        assert spaces.instructions == {"chips": [], "note": ""}
+
+    def test_rider_order_keeps_remarks(self, manager, shop, address, user):
+        """P8-TC-SX-RM-03: a rider order stores the remarks the same way."""
+        order = place_rider(
+            manager, shop, address_id=address.pk, phone=user.phone, remarks="Leave with guard"
+        ).order
+        assert order.instructions["note"] == "Leave with guard"
+
+    def test_too_long_is_refused(self, manager, shop):
+        """P8-TC-SX-RM-04: more than 500 characters is a `remarks` error; nothing is created."""
+        place_self(manager, shop, phone="+919800000015", remarks="x" * 500)
+        with pytest.raises(ValidationError) as exc:
+            place_self(manager, shop, remarks="x" * 501)
+        assert "remarks" in exc.value.error_dict
+        assert Order.objects.count() == 1
+
+    def test_same_token_other_remarks_is_refused(self, manager, shop):
+        """P8-TC-SX-RM-05: the form token replays only the same request (remarks included);
+        the same remarks replay the first order."""
+        first = place_self(manager, shop, idempotency_key="tok-rm-1", remarks="One").order
+        again = place_self(manager, shop, idempotency_key="tok-rm-1", remarks="One")
+        assert (again.order.pk, again.created) == (first.pk, False)
+        with pytest.raises(ValidationError):
+            place_self(manager, shop, idempotency_key="tok-rm-1", remarks="Two")
+
+    def test_blank_remarks_keep_the_old_fingerprint(self):
+        """P8-TC-SX-RM-06: no remarks: the fingerprint is the one before remarks existed."""
+        args = (1, "+919800000001", "SELF", "CASH", None, [])
+        assert services.staff_request_fingerprint(*args) == services.staff_request_fingerprint(
+            *args, remarks=""
+        )
+        assert services.staff_request_fingerprint(*args) != services.staff_request_fingerprint(
+            *args, remarks="Hi"
+        )

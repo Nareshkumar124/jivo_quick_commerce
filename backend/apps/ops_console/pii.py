@@ -85,6 +85,23 @@ def address_lines(snapshot: dict | None, *, full: bool) -> list[str]:
     return [line for line in lines if line]
 
 
+def order_note(order) -> str:
+    """The order's remarks: `instructions.note` (a customer's note to the rider, or the remarks
+    staff typed on the New order form), trimmed; "" when none."""
+    data = order.instructions if isinstance(order.instructions, dict) else {}
+    return str(data.get("note") or "").strip()
+
+
+def visible_order_note(order, *, full: bool) -> str:
+    """`order_note` as this viewer may see it: a customer's free text may hold a phone number or
+    a gate code, so limited roles (05 §3) get "" for it; remarks typed by staff (a staff-made
+    order) are shown to everyone."""
+    note = order_note(order)
+    if not note or full or order.created_by_staff_id is not None:
+        return note
+    return ""
+
+
 # --------------------------------------------------------------------------- gateway data
 # `Payment.raw` and `PaymentWebhookEvent.payload` are Razorpay entities, which carry the
 # customer's contact, email, VPA (UPI id), card and bank details. The panel never renders them;

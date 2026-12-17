@@ -341,3 +341,61 @@ def test_parse_lines_keeps_quantities_above_999():
 
     assert parse_lines({"qty_7": "1200"}) == [{"variant_id": 7, "quantity": 1200}]
     assert parse_lines({"qty_7": str(MAX_QUANTITY + 5)})[0]["quantity"] == MAX_QUANTITY
+
+
+# --------------------------------------------------------------------------- remarks
+
+
+def test_remarks_box_is_under_the_customer_details(client, shop, ops):  # noqa: F811
+    """P8-TC-SOX-UI-RM-01: the Remarks textarea sits in section 1 (store and customer), before
+    section 2 and the vehicle details."""
+    client.force_login(ops)
+    html = client.get(NEW).content.decode()
+    box = html.index('data-testid="order-remarks"')
+    assert '<textarea name="remarks"' in html
+    assert 'maxlength="500"' in html[html.rindex("<textarea", 0, box) : box + 200]
+    assert html.index('id="new-order-customer-title"') < box
+    assert box < html.index('id="new-order-delivery-title"')
+    assert box < html.index('data-testid="vehicle-details"')
+
+
+def test_remarks_saved_and_blank_is_fine(client, shop, ops):  # noqa: F811
+    """P8-TC-SOX-UI-RM-02: remarks are trimmed and saved as `instructions.note`; none is fine."""
+    client.force_login(ops)
+    assert client.post(NEW, form_data(shop)).status_code == 302
+    plain = Order.objects.get()
+    assert plain.instructions == {"chips": [], "note": ""}
+    data = form_data(shop, remarks="  Customer will collect at 6 pm  ")
+    assert client.post(NEW, data).status_code == 302
+    order = Order.objects.exclude(pk=plain.pk).get()
+    assert order.instructions == {"chips": [], "note": "Customer will collect at 6 pm"}
+
+
+def test_remarks_over_500_is_a_form_error(client, shop, ops):  # noqa: F811
+    """P8-TC-SOX-UI-RM-03: more than 500 characters: 400 with the error on the field."""
+    client.force_login(ops)
+    response = client.post(NEW, form_data(shop, remarks="x" * 501))
+    assert response.status_code == 400
+    assert "remarks" in response.context["form"].errors
+    assert not Order.objects.exists()
+    assert client.post(NEW, form_data(shop, remarks="x" * 500)).status_code == 302
+
+
+def test_remarks_on_order_detail_and_all_orders(client, shop, manager):  # noqa: F811
+    """P8-TC-SOX-UI-RM-04: staff remarks show on the order page and, cut short, in All orders,
+    also for a limited role (staff text, not a customer's); no remarks: no row, no line."""
+    long_text = "Deliver after lunch, ask for Mr Sharma at the back office. " * 3
+    order = place_self(manager, shop, remarks=long_text)
+    plain = place_self(manager, shop, idempotency_key="tok-plain")
+    client.force_login(manager)
+    page = client.get(reverse("admin:orders_order_change", args=[order.pk])).content.decode()
+    assert 'data-testid="order-remarks-display"' in page
+    assert long_text.strip() in page
+    plain_page = client.get(reverse("admin:orders_order_change", args=[plain.pk])).content
+    assert b'data-testid="order-remarks-display"' not in plain_page
+
+    listing = client.get("/ops/orders/").content.decode()
+    assert f'data-testid="remarks-{order.order_number}"' in listing
+    assert "Deliver after lunch, ask for Mr Sharma" in listing
+    assert long_text.strip() not in listing.replace(f'title="{long_text.strip()}"', "")
+    assert f'data-testid="remarks-{plain.order_number}"' not in listing
