@@ -399,6 +399,19 @@ Remarks box on the staff New order page, shown on the order page and the All ord
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:32d766e && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 32d766e > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change; remarks typed meanwhile stay in the DB but the old pages do not show them).
 
+### 2026-12-17 update 23: code `1e5ed91` (user approved, including the migration)
+
+Max quantity per order up to 1,00,000 (default 30,000). One migration, `catalog.0010_variant_max_qty_100000` (`migrate --plan` showed nothing else): AlterField smallint → integer on `productvariant.max_qty_per_order` and its history table, no data change. Staging first, then production. No env, nginx or compose change.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:1e5ed91` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/1e5ed91/`, no CR in Dockerfile/.dockerignore; log `logs/build-1e5ed91.log`; static manifest present). Pre-deploy dump `backups/pre-1e5ed91.dump` (+ `.sha256`, 600, 108 table-data entries). `release` (`logs/release-1e5ed91.log`): 0010 applied; only the known warnings `core.W002`/`core.W003`. Static copied additively. beat stopped, then web/worker/worker-slow/beat up with `--no-deps` (one beat; redis/minio/postgres not recreated). `DEPLOYED_SHA` = `1e5ed91`; `DEPLOYED_IMAGE` = `jqcprod-backend:1e5ed91`. Old image `b2315c3` kept. |
+| Data | Orders 11 / items 16 before and after. Column type `integer` on both tables after; `max_qty_per_order` unchanged (3 variants, all 32767, same md5 before/after; history 9 rows same md5; `logs/maxqty-{before,after}-1e5ed91.txt`). |
+| Verify | `showmigrations catalog`: 0010 applied. `/health/ready` 200 (database/redis ok); `/admin/login/` 200; `/ops/` 302 to `/admin/login/?next=/ops/` (200); web healthy; Celery ping 2 nodes; no errors in the web/worker/worker-slow/beat logs. |
+| Other sites | `nginx -T` md5 `4d12e0dd…` before and after (unchanged); the 27-name list identical before/after (`/srv/jqc/logs/sites-{before,after}-prod-1e5ed91.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:b2315c3 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo b2315c3 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (the wider integer column is harmless to the old code; no DB restore needed).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
