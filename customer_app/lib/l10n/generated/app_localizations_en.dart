@@ -3190,4 +3190,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeSeeAllProducts => 'See all products';
+
+  @override
+  String get referralShareLink => 'Share link';
+
+  @override
+  String get referralShareSubject => 'Join me on Jivo Quick Commerce';
+
+  @override
+  String get referralYourLink => 'Your invite link';
+
+  @override
+  String get referralCopyLink => 'Copy link';
+
+  @override
+  String get referralLinkCopied => 'Link copied';
+
+  @override
+  String referralLinkSemantics(String link) {
+    return 'Your invite link: $link';
+  }
+
+  @override
+  String referralLinkApplied(String code, String details) {
+    return 'Code $code added. $details';
+  }
+
+  @override
+  String referralLinkInvalid(String code) {
+    return 'The invite code $code didn\'t work. You can enter another code in Refer & earn.';
+  }
+
+  @override
+  String get referralPasteCode => 'Paste code';
+
+  @override
+  String get referralPasteNoCode =>
+      'No referral code to paste. Copy your friend\'s code first.';
 }

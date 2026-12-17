@@ -22,11 +22,14 @@ import 'package:customer_app/features/location/data/serviceability_repository.da
 import 'package:customer_app/features/location/domain/delivery_location.dart';
 import 'package:customer_app/features/notifications/data/notification_repository.dart';
 import 'package:customer_app/features/profile/data/profile_repository.dart';
+import 'package:customer_app/features/referral/data/install_referrer.dart';
 import 'package:customer_app/features/referral/data/referral_repository.dart';
+import 'package:customer_app/features/referral/presentation/referral_link_controller.dart';
 import 'package:customer_app/features/rewards/data/rewards_repository.dart';
 import 'package:customer_app/features/tracking/data/order_socket.dart';
 import 'package:customer_app/features/tracking/presentation/order_live.dart';
 import 'package:customer_app/shared/connectivity/connectivity.dart';
+import 'package:customer_app/shared/share/share_sheet.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,6 +117,15 @@ class TestApp {
   final geocoder = FakeReverseGeocoder();
   final FakeOtpAutofill autofill;
   final urls = FakeUrlOpener();
+
+  /// The Play install referrer (none unless a test sets one).
+  final installReferrer = FakeInstallReferrerSource();
+
+  /// The share sheet (records what was shared).
+  final shareSheet = FakeShareSheet();
+
+  /// Extra shared preferences at start (e.g. a kept referral code).
+  Map<String, Object> initialPrefs = {};
   final refresher = FakeTokenRefresher();
   final connectivity = StreamController<bool>.broadcast();
   final store = InMemoryTokenStore();
@@ -126,6 +138,7 @@ class TestApp {
       'onboarding_seen': onboardingSeen,
       if (deliveryLocation != null)
         DeliveryLocationStore.key: jsonEncode(deliveryLocation!.toJson()),
+      ...initialPrefs,
     });
     final prefs = await SharedPreferences.getInstance();
     if (tokens != null) await store.write(tokens!);
@@ -169,6 +182,8 @@ class TestApp {
           reverseGeocoderProvider.overrideWithValue(geocoder),
           orderRealtimeProvider.overrideWithValue(realtime),
           notificationRepositoryProvider.overrideWithValue(notifications),
+          installReferrerSourceProvider.overrideWithValue(installReferrer),
+          shareSheetProvider.overrideWithValue(shareSheet),
           ...extraOverrides,
         ],
       ),

@@ -92,6 +92,10 @@ android {
         // renamed to "Jivo Quick Commerce" by the user, 2026-11-23).
         manifestPlaceholders["appLabel"] = "Jivo Quick Commerce"
         manifestPlaceholders["mapsApiKey"] = mapsApiKey
+        // Referral links https://<host>/r/<CODE> open the app (App Links,
+        // AndroidManifest.xml). The site must serve
+        // /.well-known/assetlinks.json with this build's signing key.
+        manifestPlaceholders["referralLinkHost"] = "quick.jivo.in"
     }
 
     // One flavor per environment (02 §4). Build with --flavor <name> and the
@@ -104,11 +108,13 @@ android {
             dimension = "environment"
             applicationIdSuffix = ".dev"
             manifestPlaceholders["appLabel"] = "Jivo Quick Commerce Dev"
+            manifestPlaceholders["referralLinkHost"] = "jqc.jivo.in"
         }
         create("staging") {
             dimension = "environment"
             applicationIdSuffix = ".staging"
             manifestPlaceholders["appLabel"] = "Jivo Quick Commerce Staging"
+            manifestPlaceholders["referralLinkHost"] = "jqc.jivo.in"
         }
         create("prod") {
             dimension = "environment"

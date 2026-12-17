@@ -15,6 +15,8 @@ import '../features/notifications/presentation/push_registration.dart';
 import '../features/orders/presentation/active_order_card.dart';
 import '../features/orders/presentation/pending_payment.dart';
 import '../features/profile/presentation/profile_controllers.dart';
+import '../features/referral/presentation/referral_link_controller.dart';
+import '../features/referral/presentation/referral_screen.dart';
 import '../features/search/presentation/search_controller.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'theme.dart';
@@ -93,8 +95,29 @@ class JivoCustomerApp extends ConsumerWidget {
       ..watch(cartStoreSyncProvider)
       ..watch(reconnectRetryProvider)
       ..watch(pushRegistrarProvider)
-      ..watch(notificationTapRouterProvider);
+      ..watch(notificationTapRouterProvider)
+      ..watch(referralLinkCoordinatorProvider);
+    final messengerKey = ref.watch(rootScaffoldMessengerKeyProvider);
+    ref.listen(referralLinkNoticeProvider, (_, notice) {
+      if (notice == null) return;
+      ref.read(referralLinkNoticeProvider.notifier).consume();
+      final messenger = messengerKey.currentState;
+      final context = messengerKey.currentContext;
+      if (messenger == null || context == null) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            key: const Key('referral-link-notice'),
+            content: Text(
+              referralLinkNoticeText(AppLocalizations.of(context), notice),
+            ),
+            duration: const Duration(seconds: 6),
+          ),
+        );
+    });
     return MaterialApp.router(
+      scaffoldMessengerKey: messengerKey,
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: buildCustomerTheme(),
       locale: locale,

@@ -23,6 +23,8 @@ class Referral {
   Referral({
     required this.code,
 
+    required this.shareLink,
+
     required this.shareMessage,
 
     required this.isEnabled,
@@ -54,7 +56,11 @@ class Referral {
   @JsonKey(name: r'code', required: true, includeIfNull: false)
   final String code;
 
-  /// Ready-made text for the share sheet, with the code and the reward amount.
+  /// The caller's referral link, `<public site>/r/<code>` (e.g. https://quick.jivo.in/r/K7M2PQ). Android: opens the app if installed, else the Play Store with the install referrer `jivo_ref=<code>`; iPhone: the app if installed (Universal Links), else a page with the code and the App Store button.
+  @JsonKey(name: r'share_link', required: true, includeIfNull: false)
+  final String shareLink;
+
+  /// Ready-made text for the share sheet, with the code, the reward and the share link at the end.
   @JsonKey(name: r'share_message', required: true, includeIfNull: false)
   final String shareMessage;
 
@@ -126,6 +132,7 @@ class Referral {
       identical(this, other) ||
       other is Referral &&
           other.code == code &&
+          other.shareLink == shareLink &&
           other.shareMessage == shareMessage &&
           other.isEnabled == isEnabled &&
           other.rewardType == rewardType &&
@@ -143,6 +150,7 @@ class Referral {
   @override
   int get hashCode =>
       code.hashCode +
+      shareLink.hashCode +
       shareMessage.hashCode +
       isEnabled.hashCode +
       rewardType.hashCode +

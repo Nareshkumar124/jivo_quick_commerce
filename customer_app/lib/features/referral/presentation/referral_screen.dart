@@ -12,8 +12,11 @@ import '../../../app/redirect.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../../shared/share/share_sheet.dart';
 import '../domain/referral.dart';
+import '../domain/referral_link.dart';
 import 'referral_controller.dart';
+import 'referral_link_controller.dart';
 import '../../profile/presentation/account_style.dart';
 import '../../../app/theme.dart';
 
@@ -63,6 +66,20 @@ String referralPromptText(AppLocalizations l10n, ReferralInfo info) =>
     info.isFreeCarton
     ? l10n.referralPromptBodyReward(_reward(l10n, info))
     : l10n.referralPromptBody(_reward(l10n, info));
+
+/// The message after a referral link's code was tried after sign-in.
+String referralLinkNoticeText(
+  AppLocalizations l10n,
+  ReferralLinkNotice notice,
+) => switch (notice) {
+  ReferralLinkApplied(:final code, :final info) => l10n.referralLinkApplied(
+    code,
+    info.isFreeCarton
+        ? l10n.referralStatusPendingReward(_reward(l10n, info))
+        : l10n.referralStatusPending(_reward(l10n, info)),
+  ),
+  ReferralLinkInvalid(:final code) => l10n.referralLinkInvalid(code),
+};
 
 /// The "You joined with code" card's status line; null for a status this
 /// build does not know.
@@ -130,6 +147,10 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
   @override
   void initState() {
     super.initState();
+    // A friend's code from an invite link that wasn't applied yet (e.g. no
+    // connection after sign-in): ready to send with Apply.
+    final pending = ref.read(pendingReferralCodeProvider);
+    if (pending != null) _code.text = pending;
     // Fresh counts and status each time; a first load needs no reload.
     final userId = ref.read(signedInUserIdProvider);
     if (userId != null && ref.exists(referralProvider(userId))) {
@@ -175,24 +196,63 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
     if (mounted) showMessage(context, l10n.referralCodeCopied(info.code));
   }
 
-  /// No share sheet package in the app yet: copy the server's message.
-  Future<void> _share(ReferralInfo info) async {
+  Future<void> _copyLink(ReferralInfo info) async {
     final l10n = AppLocalizations.of(context);
-    await Clipboard.setData(ClipboardData(text: info.shareMessage));
-    if (!mounted) return;
-    showMessage(context, l10n.referralShareCopied);
+    await Clipboard.setData(ClipboardData(text: info.shareLink));
+    if (mounted) showMessage(context, l10n.referralLinkCopied);
+  }
+
+  /// The share sheet with the server's message (it ends with the link).
+  /// Without a share sheet, the message is copied instead.
+  Future<void> _share(ReferralInfo info, Rect? origin) async {
+    final l10n = AppLocalizations.of(context);
+    var method = 'share_sheet';
+    try {
+      await ref
+          .read(shareSheetProvider)
+          .share(
+            info.shareMessage,
+            subject: l10n.referralShareSubject,
+            origin: origin,
+          );
+    } catch (_) {
+      method = 'clipboard';
+      await Clipboard.setData(ClipboardData(text: info.shareMessage));
+      if (!mounted) return;
+      showMessage(context, l10n.referralShareCopied);
+    }
     // Best effort: analytics never holds up or breaks Share.
     unawaited(
       ref
           .read(analyticsProvider)
           .logEvent(
             'share',
-            parameters: const {
-              'method': 'clipboard',
-              'content_type': 'referral_code',
-            },
+            parameters: {'method': method, 'content_type': 'referral_link'},
           ),
     );
+  }
+
+  /// "Paste code": fills the field with a code-shaped clipboard text. Only
+  /// on a tap, so the clipboard is never read on its own (iOS asks).
+  Future<void> _paste() async {
+    final l10n = AppLocalizations.of(context);
+    ClipboardData? data;
+    try {
+      data = await Clipboard.getData(Clipboard.kTextPlain);
+    } catch (_) {
+      data = null;
+    }
+    if (!mounted) return;
+    final code = referralCodeFromClipboard(data?.text);
+    if (code == null) {
+      showMessage(context, l10n.referralPasteNoCode);
+      return;
+    }
+    _code.value = TextEditingValue(
+      text: code,
+      selection: TextSelection.collapsed(offset: code.length),
+    );
+    ref.read(referralApplyProvider.notifier).clearError();
   }
 
   @override
@@ -215,8 +275,10 @@ class _ReferralScreenState extends ConsumerState<ReferralScreen> {
               info: info,
               codeController: _code,
               onCopy: () => _copyCode(info),
-              onShare: () => _share(info),
+              onCopyLink: () => _copyLink(info),
+              onShare: (origin) => _share(info, origin),
               onApply: _apply,
+              onPaste: _paste,
             ),
           ),
           AsyncError(:final error) => ErrorRetryView(
@@ -235,15 +297,21 @@ class _ReferralBody extends ConsumerWidget {
     required this.info,
     required this.codeController,
     required this.onCopy,
+    required this.onCopyLink,
     required this.onShare,
     required this.onApply,
+    required this.onPaste,
   });
 
   final ReferralInfo info;
   final TextEditingController codeController;
   final VoidCallback onCopy;
-  final VoidCallback onShare;
+  final VoidCallback onCopyLink;
+
+  /// Gets the Share button's rectangle (anchors the iPad share popover).
+  final ValueChanged<Rect?> onShare;
   final VoidCallback onApply;
+  final VoidCallback onPaste;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -262,18 +330,24 @@ class _ReferralBody extends ConsumerWidget {
           const SizedBox(height: CustomerShape.sectionGap),
           _CodeBox(code: info.code, onCopy: onCopy),
           const SizedBox(height: JivoSpacing.md),
+          if (info.shareLink.isNotEmpty) ...[
+            _LinkBox(link: info.shareLink, onCopy: onCopyLink),
+            const SizedBox(height: JivoSpacing.md),
+          ],
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
-              key: const Key('referral-share'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-                backgroundColor: context.customerColors.yellow,
-                foregroundColor: context.customerColors.onYellow,
+            child: Builder(
+              builder: (buttonContext) => FilledButton.icon(
+                key: const Key('referral-share'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: context.customerColors.yellow,
+                  foregroundColor: context.customerColors.onYellow,
+                ),
+                onPressed: () => onShare(_rectOf(buttonContext)),
+                icon: const Icon(Icons.share_outlined),
+                label: Text(l10n.referralShareLink),
               ),
-              onPressed: onShare,
-              icon: const Icon(Icons.share_outlined),
-              label: Text(l10n.referralShare),
             ),
           ),
         ] else
@@ -284,7 +358,11 @@ class _ReferralBody extends ConsumerWidget {
           ),
         if (info.canApplyCode) ...[
           const SizedBox(height: CustomerShape.sectionGap),
-          _ApplyCodeBox(controller: codeController, onApply: onApply),
+          _ApplyCodeBox(
+            controller: codeController,
+            onApply: onApply,
+            onPaste: onPaste,
+          ),
         ],
         if (referredBy != null) ...[
           const SizedBox(height: CustomerShape.sectionGap),
@@ -339,6 +417,76 @@ class _ReferralBody extends ConsumerWidget {
         ],
         const SizedBox(height: JivoSpacing.xl),
       ],
+    );
+  }
+}
+
+/// The global rectangle of [context]'s render box, or null.
+Rect? _rectOf(BuildContext context) {
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize) return null;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// The customer's referral link with Copy link.
+class _LinkBox extends StatelessWidget {
+  const _LinkBox({required this.link, required this.onCopy});
+
+  final String link;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Container(
+      key: const Key('referral-link-box'),
+      padding: const EdgeInsets.fromLTRB(
+        JivoSpacing.lg,
+        JivoSpacing.sm,
+        JivoSpacing.sm,
+        JivoSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: context.customerColors.cardSurface,
+        border: Border.all(color: theme.dividerColor),
+        borderRadius: BorderRadius.circular(CustomerShape.cardRadius),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              label: l10n.referralLinkSemantics(link),
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.referralYourLink, style: theme.textTheme.bodySmall),
+                  const SizedBox(height: JivoSpacing.xs),
+                  Text(
+                    link,
+                    key: const Key('referral-link'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // An icon (with its name as tooltip and label), so a long link
+          // and large text still fit on a narrow phone.
+          IconButton(
+            key: const Key('referral-copy-link'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            tooltip: l10n.referralCopyLink,
+            onPressed: onCopy,
+            icon: const Icon(Icons.copy, size: 20),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -453,10 +601,15 @@ class _CodeBox extends StatelessWidget {
 }
 
 class _ApplyCodeBox extends ConsumerWidget {
-  const _ApplyCodeBox({required this.controller, required this.onApply});
+  const _ApplyCodeBox({
+    required this.controller,
+    required this.onApply,
+    required this.onPaste,
+  });
 
   final TextEditingController controller;
   final VoidCallback onApply;
+  final VoidCallback onPaste;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -532,6 +685,26 @@ class _ApplyCodeBox extends ConsumerWidget {
                   ),
                 ),
               ],
+            ),
+            // A code copied on the invite page (iPhone) or from a message.
+            // Shown while the field is empty; the clipboard is read only
+            // when it is tapped.
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, _) => value.text.isNotEmpty
+                  ? const SizedBox.shrink()
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('referral-paste'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: state.busy ? null : onPaste,
+                        icon: const Icon(Icons.content_paste, size: 20),
+                        label: Text(l10n.referralPasteCode),
+                      ),
+                    ),
             ),
           ],
         ),

@@ -64,9 +64,30 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Links (the referral App Links below) go to go_router. On by
+                 default since Flutter 3.27; stated so it stays on. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="true" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Referral links https://<host>/r/<CODE> (2026-12-17) open the
+                 app when it is installed (App Links). The host is per
+                 flavor (build.gradle.kts: quick.jivo.in for prod,
+                 jqc.jivo.in for dev and staging). Verification needs the
+                 site's /.well-known/assetlinks.json to list this package
+                 and its signing key's SHA-256 (backend setting
+                 ANDROID_APP_LINK_SHA256). Flutter hands the link to
+                 go_router, which keeps the code (lib/app/router.dart). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${referralLinkHost}" />
+                <data android:pathPrefix="/r/" />
             </intent-filter>
         </activity>
         <!-- FCM notification messages shown by the system while the app is in

@@ -71,13 +71,20 @@ class ReferralInfo {
     this.rewardType = ReferralRewardType.amount,
     this.rewardQuantity = 1,
     this.welcomeRewardQuantity,
+    this.shareLink = '',
   });
 
   /// The customer's own code (upper case). Never changes.
   final String code;
 
-  /// Ready-made text to share, with the code and the reward.
+  /// Ready-made text to share, with the code, the reward and [shareLink]
+  /// at the end.
   final String shareMessage;
+
+  /// The customer's referral link, e.g. `https://quick.jivo.in/r/K7M2PQ`
+  /// (2026-12-17): opens the app, else the store with the code. Empty when
+  /// unknown (fakes).
+  final String shareLink;
 
   /// False: the program is paused (no sharing, no entering codes).
   final bool isEnabled;
@@ -124,6 +131,7 @@ class ReferralInfo {
       other is ReferralInfo &&
       other.code == code &&
       other.shareMessage == shareMessage &&
+      other.shareLink == shareLink &&
       other.isEnabled == isEnabled &&
       other.rewardAmount == rewardAmount &&
       other.rewardValidityDays == rewardValidityDays &&
@@ -151,5 +159,6 @@ class ReferralInfo {
     rewardType,
     rewardQuantity,
     welcomeRewardQuantity,
+    shareLink,
   );
 }

@@ -12,6 +12,7 @@ import 'package:customer_app/features/profile/domain/user_profile.dart';
 import 'package:customer_app/features/referral/domain/referral.dart';
 import 'package:customer_app/features/referral/presentation/referral_controller.dart';
 import 'package:customer_app/features/referral/presentation/referral_screen.dart';
+import 'package:customer_app/shared/share/share_sheet.dart';
 import 'package:customer_app/shared/storage/app_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -38,8 +39,10 @@ Map<String, Object?> referralJson({
   String rewardType = 'FLAT',
 }) => {
   'code': 'K7M2PQ',
+  'share_link': 'https://quick.jivo.in/r/K7M2PQ',
   'share_message':
-      'Use my code K7M2PQ on the Jivo app and we both get ₹90 off.',
+      'Use my code K7M2PQ on the Jivo app and we both get ₹90 off. '
+      'https://quick.jivo.in/r/K7M2PQ',
   'is_enabled': true,
   'reward_type': rewardType,
   'reward_quantity': 1,
@@ -84,6 +87,11 @@ Future<List<String>> pumpReferral(
         referralRepositoryProvider.overrideWithValue(repo),
         signedInUserIdProvider.overrideWith(_SignedInAsUser1.new),
         analyticsProvider.overrideWithValue(const NoopAnalyticsClient()),
+        // No share sheet: Share copies the message (referral_link_test.dart
+        // covers the sheet).
+        shareSheetProvider.overrideWithValue(
+          FakeShareSheet(error: MissingPluginException()),
+        ),
       ],
     ),
   );
@@ -117,7 +125,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('referral-copy')), findsOneWidget);
-      expect(find.text('Share invite'), findsOneWidget);
+      expect(find.text('Share link'), findsOneWidget);
       expect(
         find.text('Share your code with a friend who is new to Jivo.'),
         findsOneWidget,
@@ -142,27 +150,28 @@ void main() {
       expect(find.byKey(const Key('referral-no-friends')), findsNothing);
     });
 
-    testWidgets('Copy copies the code; Share copies the server message', (
-      tester,
-    ) async {
-      final repo = FakeReferralRepository();
-      final clipboard = await pumpReferral(tester, repo);
+    testWidgets(
+      'Copy copies the code; Share falls back to copying the message',
+      (tester) async {
+        final repo = FakeReferralRepository();
+        final clipboard = await pumpReferral(tester, repo);
 
-      await tester.tap(find.byKey(const Key('referral-copy')));
-      await tester.pumpAndSettle();
-      expect(clipboard.last, 'K7M2PQ');
-      expect(find.text('Code K7M2PQ copied'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('referral-copy')));
+        await tester.pumpAndSettle();
+        expect(clipboard.last, 'K7M2PQ');
+        expect(find.text('Code K7M2PQ copied'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('referral-share')));
-      await tester.pumpAndSettle();
-      expect(clipboard.last, repo.info.shareMessage);
-      expect(
-        find.text(
-          'Invite message copied. Paste it in WhatsApp or SMS to send it.',
-        ),
-        findsOneWidget,
-      );
-    });
+        await tester.tap(find.byKey(const Key('referral-share')));
+        await tester.pumpAndSettle();
+        expect(clipboard.last, repo.info.shareMessage);
+        expect(
+          find.text(
+            'Invite message copied. Paste it in WhatsApp or SMS to send it.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('no friends yet: an empty-state line under the counts', (
       tester,

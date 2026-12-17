@@ -36,6 +36,8 @@ import '../features/orders/presentation/order_detail_screen.dart';
 import '../features/orders/presentation/orders_screen.dart';
 import '../features/profile/presentation/account_screens.dart';
 import '../features/rating/presentation/rate_order_screen.dart';
+import '../features/referral/domain/referral_link.dart';
+import '../features/referral/presentation/referral_link_controller.dart';
 import '../features/referral/presentation/referral_screen.dart';
 import '../features/rewards/presentation/rewards_screen.dart';
 import '../features/catalog/presentation/all_products_screen.dart';
@@ -91,15 +93,29 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: Routes.splash,
     refreshListenable: Listenable.merge([session, signals, launch]),
     observers: [AnalyticsNavigatorObserver(analytics)],
-    redirect: (context, state) => resolveRedirect(
-      location: state.matchedLocation,
-      control: signals.current,
-      session: session.status,
-      ready: launch.ready,
-      onboardingSeen: launch.onboardingSeen,
-      profileComplete: launch.profileComplete,
-      hasOtpChallenge: ref.read(authFlowProvider).challenge != null,
-    ),
+    redirect: (context, state) {
+      // A referral link (`https://<site>/r/<CODE>`, App Links / Universal
+      // Links): keep the friend's code for after sign-in, then go on as if
+      // Home was opened (the `/r/:code` route below sends there).
+      final referralCode = referralCodeFromLink(state.uri);
+      if (referralCode != null) {
+        // After this navigation: never a provider change mid-build.
+        Future.microtask(
+          () => ref
+              .read(pendingReferralCodeProvider.notifier)
+              .capture(referralCode),
+        );
+      }
+      return resolveRedirect(
+        location: state.matchedLocation,
+        control: signals.current,
+        session: session.status,
+        ready: launch.ready,
+        onboardingSeen: launch.onboardingSeen,
+        profileComplete: launch.profileComplete,
+        hasOtpChallenge: ref.read(authFlowProvider).challenge != null,
+      );
+    },
     routes: [
       route(Routes.splash, 'splash', (_) => const SplashScreen()),
       route(Routes.onboarding, 'onboarding', (_) => const OnboardingScreen()),
@@ -159,6 +175,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           tab(Routes.account, 'account', const AccountScreen()),
         ],
       ),
+      // Referral links (`/r/<CODE>`): the code was kept by the redirect
+      // above; the app opens Home.
+      GoRoute(path: '/r/:code', redirect: (context, state) => Routes.home),
       // The old tab path, kept so existing links still open the screen.
       GoRoute(
         path: Routes.legacyOrderAgain,
