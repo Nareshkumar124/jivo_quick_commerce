@@ -385,6 +385,20 @@ Per-email two-step sign-in exemption (DL-89). Code only, **no migrations** (`mig
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:a20c095 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo a20c095 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change). Env: `cp -p /srv/jqc-prod/env/backend.env.bak-20261212-mfaexempt /srv/jqc-prod/env/backend.env`, then the same `up -d` (the old code ignores the new variable anyway). Staff user: in the web shell, `User.objects.filter(id=33).update(is_staff=False, is_superuser=False)` plus remove the group and store access (or restore `backups/pre-staff-gurnam.dump` with `pg_restore --clean`, which drops anything saved after it).
 
+### 2026-12-17 update 22: code `b2315c3` (owner approved)
+
+Remarks box on the staff New order page, shown on the order page and the All orders list. Code and template only, **no migrations** (`migrate --plan`: no planned operations). No env, nginx or compose change; staging (`jqc`) not touched.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:b2315c3` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/b2315c3/`, no CR in Dockerfile/.dockerignore; log `logs/build-b2315c3.log`; static manifest present). Pre-deploy dump `backups/pre-b2315c3.dump` (+ `.sha256`, 600, 108 table-data entries). `release` (`logs/release-b2315c3.log`): no migrations to apply; only the known warnings `core.W002`/`core.W003`. Static copied additively. beat stopped, then web/worker/worker-slow/beat up (one beat). `DEPLOYED_SHA` = `b2315c3`; `DEPLOYED_IMAGE` = `jqcprod-backend:b2315c3`. Old image `32d766e` kept. |
+| Side effect | The first `docker compose run` of this update (Docker Compose now v5.8.1) also **recreated the `redis` and `minio` containers** (06:56 UTC; same images, same volumes; postgres untouched). Redis has no persistence by design, so the cache, any queued Celery tasks and pending OTP codes were dropped once; sessions are in the DB. MinIO data is on its volume. Both healthy right after. |
+| Data | Orders 11 / items 16 before and after (`logs/counts-{before,after}-b2315c3.txt`). Nothing changed, nothing deleted. |
+| Verify | `/health/ready` 200 (database/redis ok, from outside); `/admin/login/` 200; `/ops/`, `/ops/orders/` and `/ops/orders/new/` 302 to `/admin/login/`; web healthy; Celery ping 2 nodes; no errors in the web/worker/worker-slow/beat logs; the new template has the remarks field. |
+| Other sites | `nginx -T` md5 `4d12e0dd…` before and after (unchanged); the 27-name list identical before/after (`/srv/jqc/logs/sites-{before,after}-b2315c3.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:32d766e && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo 32d766e > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change; remarks typed meanwhile stay in the DB but the old pages do not show them).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
