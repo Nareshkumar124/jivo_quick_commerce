@@ -49,6 +49,24 @@
                                     {% if order.amount_refunded %}<span>Refunded <strong>{{ order.amount_refunded|inr }}</strong></span>{% endif %}
                                 </div>
 
+                                {# Delivery address (pii.address_lines, the order page's full/limited rule), map link for full-PII roles, remarks. #}
+                                <div class="mt-1 text-sm" data-testid="delivery-{{ order.order_number }}">
+                                    {% if order.fulfilment == "SELF" %}
+                                        <span data-testid="store-pickup-{{ order.order_number }}"><span class="material-symbols-outlined md-18 align-middle" aria-hidden="true">storefront</span> Store pickup</span>
+                                    {% elif ticket.address %}
+                                        <details class="ops-ticket__address">
+                                            <summary class="cursor-pointer" title="{{ ticket.address|join:', ' }}" data-testid="address-{{ order.order_number }}"><span class="material-symbols-outlined md-18 align-middle" aria-hidden="true">location_on</span> <span class="ops-text-secondary">{{ ticket.address|join:", "|truncatechars:90 }}</span></summary>
+                                            <div class="mt-1 ops-text-secondary">{% for line in ticket.address %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>
+                                        </details>
+                                    {% endif %}
+                                    {% if ticket.map_url %}
+                                        <a class="text-primary-600 dark:text-primary-500" href="{{ ticket.map_url }}" target="_blank" rel="noopener noreferrer" data-testid="map-{{ order.order_number }}"><span class="material-symbols-outlined md-18 align-middle" aria-hidden="true">map</span> Open in Google Maps</a>
+                                    {% endif %}
+                                    {% if ticket.note %}
+                                        <p class="ops-text-secondary" title="{{ ticket.note }}" data-testid="remarks-{{ order.order_number }}">Remarks: {{ ticket.note|truncatechars:90 }}</p>
+                                    {% endif %}
+                                </div>
+
                                 {% if order.eta_at %}
                                     {# 08 §8: the promised time; staff who may accept may change it until the rider picks up. #}
                                     <div class="flex flex-wrap items-center gap-2 mt-1" data-testid="eta-{{ order.order_number }}">

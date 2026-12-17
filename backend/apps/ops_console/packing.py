@@ -12,9 +12,13 @@ the buttons go through `order_actions`.
   (units only; no money is computed here). The dialog posts the line's new **total**.
 - Tickets past their deadline (LATE) come first in each queue, then the rest oldest first
   (PC-06).
-- The packing screen never shows the customer's phone or address: the slip carries the order
-  number, the 4-character pickup code, a QR code of that code and the item count (05 §1.3
-  "Print").
+- The printed slip never shows the customer's phone or address: it carries the order number,
+  the 4-character pickup code, a QR code of that code and the item count (05 §1.3 "Print").
+- Each ticket on screen shows the delivery address (`pii.address_lines`, with the order page's
+  full/limited rule: limited roles see receiver, masked phone and locality) and the remarks
+  (`pii.visible_order_note`); full-PII roles also get an "Open in Google Maps" link to the pin.
+  A store pickup (SELF) order shows "Store pickup" instead. No extra queries: the fields are on
+  the order row already loaded.
 - Free cartons (ADR 0002): free lines are packed like paid ones (they are in the pick list,
   need a tick, and count in the item count, which says how many are free). They carry a FREE
   badge with their source and ₹0. "Can't supply" on a free line never cancels the order: the
@@ -32,11 +36,13 @@ from apps.inventory.models import StoreInventory
 from apps.ops_console import sla, status
 from apps.ops_console.board import CANCELLABLE_STATUSES, units_subquery
 from apps.ops_console.params import text_param_or_404
+from apps.ops_console.pii import address_lines, visible_order_note
 from apps.ops_console.scoping import visible_stores
-from apps.orders.choices import OrderStatus
+from apps.orders.choices import Fulfilment, OrderStatus
 from apps.orders.models import Order, OrderItem
 
 QUEUE_LIMIT = 30
+GOOGLE_MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query={lat},{lng}"
 
 QUEUES = (
     (OrderStatus.PLACED, "New orders"),
@@ -100,6 +106,10 @@ class Ticket:
     adjustable: bool
     cancellable: bool
     printable: bool
+    # Set by `attach_delivery` (they depend on the viewer's PII rule).
+    address: list[str] = field(default_factory=list)
+    map_url: str = ""
+    note: str = ""
 
     @property
     def pick_ids(self) -> list[str]:
@@ -225,6 +235,38 @@ def build(store, now: datetime | None = None, limit: int = QUEUE_LIMIT) -> Conso
         queues=[Queue(code, title, counts.get(code, 0), by_status[code]) for code, title in QUEUES],
         generated_at=now,
     )
+
+
+def map_url(order) -> str:
+    """A Google Maps search link to the order's pin (`delivery_location`, else the snapshot's
+    lat/lng); "" when neither is there."""
+    point = order.delivery_location
+    if point is not None:
+        lat, lng = point.y, point.x
+    else:
+        snapshot = order.address_snapshot if isinstance(order.address_snapshot, dict) else {}
+        lat, lng = snapshot.get("lat"), snapshot.get("lng")
+        if lat in (None, "") or lng in (None, ""):
+            return ""
+        try:
+            lat, lng = float(lat), float(lng)
+        except (TypeError, ValueError):
+            return ""
+    return GOOGLE_MAPS_SEARCH.format(lat=f"{lat:.6f}", lng=f"{lng:.6f}")
+
+
+def attach_delivery(console: Console, *, full: bool) -> Console:
+    """Fill each ticket's address, map link and remarks for this viewer (05 §3: limited roles get
+    the limited address and no map link, since the pin is the exact address)."""
+    for queue in console.queues:
+        for ticket in queue.tickets:
+            order = ticket.order
+            ticket.note = visible_order_note(order, full=full)
+            if order.fulfilment == Fulfilment.SELF:
+                continue
+            ticket.address = address_lines(order.address_snapshot, full=full)
+            ticket.map_url = map_url(order) if full else ""
+    return console
 
 
 def slip(store, order_id: int) -> Order | None:

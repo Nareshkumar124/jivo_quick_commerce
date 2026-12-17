@@ -137,8 +137,10 @@ def test_queues_show_only_this_store(client, shop):
     assert ticket_numbers(response) == {"JV-PACK-0001", "JV-PACK-0002"}
     html = response.content.decode()
     assert "JV-PACK-0009" not in html
+    # Store Staff (limited PII): the receiver and locality only, the phone masked, no house
+    # or street (test_packing_address.py covers the full rule).
     assert PHONE not in html
-    assert "Asha Verma" not in html
+    assert "+919876543210" not in html
     assert "Flat 402" not in html
 
 
