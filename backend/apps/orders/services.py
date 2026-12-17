@@ -1347,6 +1347,8 @@ MSG_RIDER_PAYMENT_LATER = (
     "Rider orders are cash on delivery or pay later: choose pay later or leave it empty."
 )
 MSG_DRIVER_PHONE = "Enter a valid 10-digit Indian mobile number for the driver."
+STAFF_REMARKS_MAX_LENGTH = 500
+MSG_REMARKS_TOO_LONG = f"Keep the remarks to {STAFF_REMARKS_MAX_LENGTH} characters or fewer."
 MSG_NOT_PAY_LATER = "This order is not a pay-later order."
 MSG_PAID_MODE = "Choose how the customer paid: cash or UPI."
 # Error codes on the form errors (`ValidationError.code`) for the custom unit price.
@@ -1514,6 +1516,15 @@ def _clean_vehicle(vehicle_number, driver_name, driver_phone) -> dict:
     }
 
 
+def _clean_remarks(remarks) -> str:
+    """Optional staff remarks (saved as the order's `instructions.note`): trimmed, at most
+    `STAFF_REMARKS_MAX_LENGTH` characters."""
+    text = (remarks or "").strip()
+    if len(text) > STAFF_REMARKS_MAX_LENGTH:
+        raise FormError({"remarks": [MSG_REMARKS_TOO_LONG]})
+    return text
+
+
 def _check_fulfilment(fulfilment: str) -> None:
     if fulfilment not in Fulfilment.values:
         raise FormError({"fulfilment": [MSG_BAD_FULFILMENT]})
@@ -1549,10 +1560,12 @@ def staff_request_fingerprint(
     prices: dict | None = None,
     vehicle: dict | None = None,
     remove_offer: bool = False,
+    remarks: str = "",
 ) -> str:
     """What makes two staff placements with one form token "the same"."""
     data = {
         **({"remove_offer": True} if remove_offer else {}),
+        **({"remarks": remarks} if remarks else {}),
         "prices": {str(k): str(v) for k, v in (prices or {}).items()},
         "vehicle": vehicle or {},
         "store_id": store_id,
@@ -1603,6 +1616,7 @@ def place_staff_order(
     remove_offer: bool = False,
     saved_customer_id: int | None = None,
     save_customer: bool = True,
+    remarks: str = "",
 ) -> Placement:
     """08 T2s (manual orders, §2.2): ops or a store manager (own stores) places an order for a
     customer from the Ops Console. It goes straight to PLACED (payment_method COD,
@@ -1636,6 +1650,8 @@ def place_staff_order(
       `customer_name` is given, and a RIDER order with no address takes its default address.
       `save_customer` (default true): the customer is added to the store's customer book
       (`customer_book.remember`, never overwriting a saved one's details).
+    - `remarks` (optional, trimmed, at most 500 characters): saved as the order's
+      `instructions` `{"chips": [], "note": remarks}`, the same field as a customer's note.
 
     Raises `PermissionDenied` (role), `ValidationError` (input; a store outside the user's
     stores is "not found") or `ApiError` (the T2 guards, with a readable `.message`)."""
@@ -1657,6 +1673,7 @@ def place_staff_order(
     area = _scoped_store(by, store)
     items, prices = _staff_lines(lines)
     vehicle = _clean_vehicle(vehicle_number, driver_name, driver_phone)
+    remarks = _clean_remarks(remarks)
     phone = customers.normalise_mobile(customer_phone)
     name = customers.clean_customer_name(customer_name)
     key = f"{STAFF_KEY_PREFIX}{idempotency_key or uuid.uuid4().hex}"[:64]
@@ -1670,6 +1687,7 @@ def place_staff_order(
         prices,
         vehicle,
         remove_offer,
+        remarks,
     )
     try:
         with transaction.atomic():
@@ -1686,6 +1704,7 @@ def place_staff_order(
                 prices=prices,
                 vehicle=vehicle,
                 remove_offer=remove_offer,
+                remarks=remarks,
                 fulfilment=fulfilment,
                 payment_mode=payment_mode,
                 address=(address_id, new_address),
@@ -1798,6 +1817,7 @@ def _place_staff(
     prices: dict[int, Decimal],
     vehicle: dict,
     remove_offer: bool,
+    remarks: str,
     fulfilment: str,
     payment_mode: str,
     address: tuple[int | None, dict | None],
@@ -1857,7 +1877,7 @@ def _place_staff(
         handling_fee=bill.handling_fee,
         tip=bill.tip,
         grand_total=bill.grand_total,
-        instructions=empty_instructions(),
+        instructions={**empty_instructions(), "note": remarks},
         placed_at=now,
         eta_at=default_eta_at(now),
         idempotency_key=key,
@@ -1901,6 +1921,7 @@ def _place_staff(
             "custom_prices": custom_prices,
             "offer_removed": remove_offer,
             "vehicle": any(vehicle.values()),
+            "remarks": bool(remarks),
         },
         ip=ip,
     )

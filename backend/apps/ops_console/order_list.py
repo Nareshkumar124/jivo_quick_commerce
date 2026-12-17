@@ -15,13 +15,19 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
+from django.utils.text import Truncator
 
 from apps.ops_console import capabilities, status
 from apps.ops_console.access import ops_view
 from apps.ops_console.dates import DISPLAY_TZ, local_day_start
 from apps.ops_console.money import inr
 from apps.ops_console.params import parse_ascii_id
-from apps.ops_console.pii import can_view_full_phone, customer_label, person_label
+from apps.ops_console.pii import (
+    can_view_full_phone,
+    customer_label,
+    person_label,
+    visible_order_note,
+)
 from apps.ops_console.scoping import scope_to_stores, visible_stores
 from apps.ops_console.tables import Column, DataTable, DateFilter, Filter
 from apps.ops_console.views import ops_context
@@ -31,6 +37,7 @@ from apps.orders.staff_payments import with_dues
 
 PERMISSION = "orders.view_order"
 PER_PAGE = 50
+REMARKS_PREVIEW = 60  # characters of the remarks shown under the order number
 APP = "app"
 STAFF = "staff"
 SOURCE_CHOICES = [(APP, "App"), (STAFF, "Staff")]
@@ -42,11 +49,23 @@ def _badge(kind: str, code: str) -> str:
     )
 
 
-def _order_link(order) -> str:
-    return format_html(
+def _order_link(order, *, full: bool = False) -> str:
+    link = format_html(
         '<a class="font-semibold text-primary-600 dark:text-primary-500" href="{}">{}</a>',
         reverse("admin:orders_order_change", args=[order.pk]),
         order.order_number,
+    )
+    note = visible_order_note(order, full=full)
+    if not note:
+        return link
+    # The remarks (staff remarks or the customer's note), cut short; the full text on hover.
+    return format_html(
+        '{}<span class="block ops-text-secondary text-xs whitespace-normal"'
+        ' title="{}" data-testid="remarks-{}">{}</span>',
+        link,
+        note,
+        order.order_number,
+        Truncator(" ".join(note.split())).chars(REMARKS_PREVIEW),
     )
 
 
@@ -180,7 +199,7 @@ def orders_table(request) -> dict:
         table_id="order-list",
         url=reverse("ops:order-list-rows"),
         columns=[
-            Column("Order", _order_link, css="whitespace-nowrap"),
+            Column("Order", lambda o: _order_link(o, full=full), css="whitespace-nowrap"),
             Column("Customer", lambda o: customer_label(o.user, full=full)),
             Column("Date (IST)", _when, css="whitespace-nowrap"),
             Column("Source", _source),

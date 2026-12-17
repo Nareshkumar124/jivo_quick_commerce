@@ -212,3 +212,20 @@ def test_queries_do_not_grow_with_rows(client, stores):
     few = _query_count(client, stores[0], 2)
     many = _query_count(client, stores[0], 20)
     assert few == many
+
+
+def test_customer_note_shown_like_remarks_only_to_full_roles(client, stores):
+    """P8-TC-OL-RM-01: a customer's note (same field as staff remarks) shows under the order
+    number for full-PII roles; limited roles (Store Manager) never see a customer's free text."""
+    own = stores[0]
+    _order(own, "JV-A1", instructions={"chips": [], "note": "Gate code 4455"})
+    _order(own, "JV-A2", instructions={"chips": [], "note": ""})
+    client.force_login(staff_in_role(roles.OPS))
+    html = client.get(URL).content.decode()
+    assert 'data-testid="remarks-JV-A1"' in html
+    assert "Gate code 4455" in html
+    assert 'data-testid="remarks-JV-A2"' not in html
+    login_with_stores(client, roles.STORE_MANAGER, own)
+    html = client.get(URL).content.decode()
+    assert "Gate code 4455" not in html
+    assert 'data-testid="remarks-JV-A1"' not in html

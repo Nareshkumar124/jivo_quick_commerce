@@ -18,6 +18,7 @@ from apps.ops_console.pii import (
     can_view_full_phone,
     customer_label,
     mask_phone,
+    order_note,
     person_label,
 )
 from apps.ops_console.scoping import ScopedStoreFilter, StoreScopedAdminMixin
@@ -211,8 +212,20 @@ class OrderAdmin(
             return (*BASIC_SEARCH, *FULL_SEARCH)
         return BASIC_SEARCH  # masked roles must not probe phones digit by digit
 
+    def get_fieldsets(self, request, obj=None):
+        """The "Remarks" row only when the order has some (staff remarks or a customer's note)."""
+        if obj is None or not order_note(obj):
+            return self.fieldsets
+        return tuple(
+            (title, {**options, "fields": (*options["fields"], "remarks")})
+            if title == "Customer and delivery"
+            else (title, options)
+            for title, options in self.fieldsets
+        )
+
     def get_readonly_fields(self, request, obj=None):
-        return [name for _title, options in self.fieldsets for name in options["fields"]]
+        names = [name for _title, options in self.fieldsets for name in options["fields"]]
+        return [*names, "remarks"]
 
     # Read-only in Phase 3 for everyone: state changes only through the order services (P4).
     def has_add_permission(self, request) -> bool:
@@ -345,12 +358,20 @@ class OrderAdmin(
     def delivery_instructions(self, obj) -> str:
         data = obj.instructions if isinstance(obj.instructions, dict) else {}
         chips = [str(chip) for chip in data.get("chips") or [] if chip]
-        parts = [", ".join(chips)] if chips else []
-        note = str(data.get("note") or "").strip()
-        if note:
-            # Free text may hold a phone number or a gate code: full-PII roles only.
-            parts.append(f"Note: {customer_text(note, by_customer=True, full=_full(obj))}")
-        return " · ".join(parts) or "-"
+        return ", ".join(chips) or "-"
+
+    @display(description="Remarks")
+    def remarks(self, obj) -> str:
+        """`instructions.note`: the remarks staff typed on the New order form, or the customer's
+        note. A customer's free text may hold a phone number or a gate code: full-PII roles
+        only; staff remarks are shown to everyone."""
+        text = customer_text(
+            order_note(obj), by_customer=obj.created_by_staff_id is None, full=_full(obj)
+        )
+        return format_html(
+            '<span class="whitespace-pre-line" data-testid="order-remarks-display">{}</span>',
+            text,
+        )
 
     @display(description="Cancel note")
     def cancellation_note(self, obj) -> str:

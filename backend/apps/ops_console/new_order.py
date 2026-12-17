@@ -25,6 +25,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import F, Q
 from unfold.widgets import (
     UnfoldAdminSelectWidget,
+    UnfoldAdminTextareaWidget,
     UnfoldAdminTextInputWidget,
 )
 
@@ -47,6 +48,7 @@ PRICE_PREFIX = "price_"
 PRICE_DEFAULT_PREFIX = "price_default_"
 MAX_LINES = 50
 MAX_QUANTITY = 99_999
+REMARKS_MAX_LENGTH = 500  # matches orders.services.STAFF_REMARKS_MAX_LENGTH
 SEARCH_LIMIT = 20
 ADDRESS_LIMIT = 10
 TOKEN_RE = re.compile(r"^[0-9a-f]{32}\Z")
@@ -70,6 +72,7 @@ FIELD_FOR_KEY = {
     "driver_name": "driver_name",
     "driver_phone": "driver_phone",
     "saved_customer": "saved_customer",
+    "remarks": "remarks",
     "address.lat": "pin",
     "address.lng": "pin",
     **{f"address.{name}": name for name in ADDRESS_FIELDS},
@@ -103,6 +106,20 @@ class NewOrderForm(forms.Form):
     saved_customer = forms.IntegerField(required=False, min_value=1, widget=forms.HiddenInput)
     save_customer = forms.BooleanField(
         label="Save this customer for next time", required=False, initial=True
+    )
+    # Optional remarks, saved as the order's instructions note (trimmed; blank is fine).
+    remarks = forms.CharField(
+        label="Remarks",
+        required=False,
+        max_length=REMARKS_MAX_LENGTH,
+        widget=UnfoldAdminTextareaWidget(
+            attrs={
+                "rows": 2,
+                "maxlength": REMARKS_MAX_LENGTH,
+                "placeholder": "Anything to note about this order (optional)",
+                "data-testid": "order-remarks",
+            }
+        ),
     )
     fulfilment = forms.ChoiceField(
         label="Assign a rider?",
@@ -211,6 +228,7 @@ class NewOrderForm(forms.Form):
             "vehicle_number": data.get("vehicle_number") or "",
             "driver_name": data.get("driver_name") or "",
             "driver_phone": data.get("driver_phone") or "",
+            "remarks": data.get("remarks") or "",
         }
         if data.get("remove_offer"):
             kwargs["remove_offer"] = True

@@ -56,6 +56,9 @@
                         {% include "ops/partials/new_order_customer.html" with lookup=customer.lookup phone_typed=customer.phone_typed new_value=customer.new_value selected=customer.selected saved_id=customer.saved_id %}
                     </div>
                     {% for error in form.address.errors %}<p class="text-red-600 text-xs dark:text-red-400" role="alert" data-testid="address-error">{{ error }}</p>{% endfor %}
+                    <div data-testid="order-remarks-field">
+                        {% include "ops/components/form_field.html" with field=form.remarks %}
+                    </div>
                 </div>
             </section>
 
