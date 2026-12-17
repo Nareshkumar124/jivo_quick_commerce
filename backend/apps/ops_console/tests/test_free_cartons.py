@@ -214,10 +214,12 @@ def test_slip_lists_free_cartons_and_counts_them(client, store, packing_order):
     html = response.content.decode()
     assert response.status_code == 200
     assert "12 items (incl. 2 free)" in html
-    assert f'data-testid="slip-free-{volume.sku}-free-volume_offer">FREE: VOLUME OFFER ₹0' in html
-    assert f'data-testid="slip-free-{reward.sku}-free-reward">FREE: REWARD ₹0' in html
-    assert f'data-testid="slip-pack-{paid.sku}">Pack 10<' in html
-    assert f'data-testid="slip-pack-{volume.sku}-free-volume_offer">Pack 1<' in html
+    volume_key = f"{volume.sku}-free-volume_offer"
+    assert f'data-testid="slip-free-{volume_key}">FREE: VOLUME OFFER<' in html
+    assert f'data-testid="slip-free-{reward.sku}-free-reward">FREE: REWARD<' in html
+    assert f'data-testid="slip-pack-{paid.sku}">10<' in html
+    assert f'data-testid="slip-pack-{volume_key}">1<' in html
+    assert f'data-testid="slip-total-{volume_key}">₹0.00<' in html
 
 
 def test_two_carton_reward_line_on_the_pick_list_and_slip(client, store):
@@ -240,8 +242,9 @@ def test_two_carton_reward_line_on_the_pick_list_and_slip(client, store):
 
     slip = client.get(reverse("ops:packing-slip", args=[store.code, order.pk])).content.decode()
     assert "13 items (incl. 3 free)" in slip
-    assert f'data-testid="slip-pack-{reward_key}">Pack 2<' in slip
-    assert f'data-testid="slip-free-{reward_key}">FREE: REWARD ₹0' in slip
+    assert f'data-testid="slip-pack-{reward_key}">2<' in slip
+    assert f'data-testid="slip-free-{reward_key}">FREE: REWARD<' in slip
+    assert f'data-testid="slip-total-{reward_key}">₹0.00<' in slip
 
 
 # --------------------------------------------------------------------------- returns

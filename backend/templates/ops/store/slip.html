@@ -1,4 +1,4 @@
-{% load static %}<!DOCTYPE html>
+{% load static ops %}<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
@@ -11,9 +11,10 @@
     <script src="{% static 'ops/js/slip.js' %}" defer></script>
 </head>
 <body>
-    {# Order slip and bag label (05 §1.3 "Print"): store (with its GSTIN when set), order number, 4-character pickup code, QR of that code, item count (free cartons included and counted, ADR 0002). A store sale (08 §2.2, no rider) shows "Store sale" instead of the code. No customer phone or address. #}
+    {# 05 §1.3 "Print": the bag label, then the order bill. Black and white, A5 or an 80 mm roll. #}
     <div class="slip-actions"><button type="button" data-print>Print</button></div>
 
+    {# Bag label: store (with its GSTIN when set), order number, 4-character pickup code, QR of that code, item count (free cartons included and counted, ADR 0002). A store sale (08 §2.2, no rider) shows "Store sale" instead of the code. No customer phone or address. #}
     <section class="slip" aria-label="Bag label" data-testid="bag-label">
         <div class="slip__store">{{ store.code }} · {{ store.name }}{% if store.gstin %} · <span data-testid="store-gstin">GSTIN {{ store.gstin }}</span>{% endif %}</div>
         <div class="slip__number">{{ order.order_number }}</div>
@@ -24,23 +25,85 @@
             <div class="slip__code" data-testid="pickup-code">{{ order.pickup_code|default:"-" }}</div>
             {% if order.pickup_code %}<div class="slip__qr" data-qr="{{ order.pickup_code }}" role="img" aria-label="QR code of the pickup code"></div>{% endif %}
         {% endif %}
-        <div class="slip__count" data-testid="item-count">{{ order.units }} item{{ order.units|pluralize }}{% if order.free_units %} (incl. {{ order.free_units }} free){% endif %} · {% if order.fulfilment == "SELF" %}Store sale: pay at the store{% elif order.payment_method == "COD" %}Cash on delivery{% else %}Paid online{% endif %}</div>
+        <div class="slip__count" data-testid="item-count">{{ order.units }} item{{ order.units|pluralize }}{% if order.free_units %} (incl. {{ order.free_units }} free){% endif %} · {% if order.fulfilment == "SELF" %}Store sale: pay at the store{% elif order.pay_later %}Pay later{% elif order.payment_method == "COD" %}Cash on delivery{% else %}Paid online{% endif %}</div>
     </section>
 
-    <section class="slip slip--list" aria-label="Order slip">
-        <h1>Order slip {{ order.order_number }}{% if order.fulfilment == "SELF" %} · Store sale{% endif %}</h1>
-        <p class="slip__store-line">{{ store.name }}{% if store.gstin %} · GSTIN {{ store.gstin }}{% endif %}</p>
-        <table>
-            <thead><tr><th scope="col">Item</th><th scope="col">SKU</th><th scope="col">Pack</th><th scope="col"></th></tr></thead>
+    {# The order bill. Every amount is the order's stored value (compute_bill() at placement, T8a after); the template only formats it. #}
+    <section class="bill" aria-label="Order bill" data-testid="bill">
+        <header class="bill__head">
+            <div class="bill__store-name">{{ store.name }}</div>
+            <div data-testid="bill-store-address">{{ store.address }}{% if store.city %}, {{ store.city }}{% endif %}{% if store.state %}, {{ store.state }}{% endif %}{% if store.pincode %} {{ store.pincode }}{% endif %}</div>
+            {% if store.phone %}<div data-testid="bill-store-phone">Phone {{ store.phone }}</div>{% endif %}
+            {% if store.gstin %}<div data-testid="bill-store-gstin">GSTIN {{ store.gstin }}</div>{% endif %}
+            {% if store.fssai_license_no %}<div data-testid="bill-store-fssai">FSSAI Lic. No. {{ store.fssai_license_no }}</div>{% endif %}
+        </header>
+
+        <h1 class="bill__title">Order bill{% if order.bill.store_sale %} · Store sale{% endif %}</h1>
+        <dl class="bill__meta">
+            <div><dt>Order</dt><dd data-testid="bill-order-number">{{ order.order_number }}</dd></div>
+            <div><dt>Date</dt><dd data-testid="bill-date">{{ order.bill.placed_at }}</dd></div>
+            <div><dt>Payment</dt><dd data-testid="bill-payment">{{ order.bill.payment }}</dd></div>
+        </dl>
+
+        <div class="bill__party" data-testid="bill-to">
+            {% if order.bill.store_sale %}
+                <div class="bill__label">Bill to</div>
+                <div data-testid="bill-customer">{{ order.bill.customer }}</div>
+                <div data-testid="bill-store-sale">Store sale</div>
+            {% else %}
+                <div class="bill__label">Bill to / Deliver to</div>
+                {% for line in order.bill.address %}<div data-testid="bill-address-line">{{ line }}</div>{% empty %}<div>-</div>{% endfor %}
+            {% endif %}
+        </div>
+
+        <table class="bill__items">
+            <thead>
+                <tr><th scope="col">Item</th><th scope="col">Size</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Price</th><th scope="col" class="num">Total</th></tr>
+            </thead>
             <tbody>
                 {% for line in order.lines %}
-                    {% if not line.not_in_order %}
-                        <tr><td>{{ line.product_name }} {{ line.variant_name }}{% if line.is_free %} <strong class="slip__free" data-testid="slip-free-{{ line.key }}">{{ line.free_label|upper }} ₹0</strong>{% endif %}</td><td>{{ line.sku }}</td><td class="slip__pack" data-testid="slip-pack-{{ line.key }}">Pack {{ line.to_pack }}</td><td>{% if line.quantity_unavailable %}({{ line.quantity }} ordered, {{ line.quantity_unavailable }} unavailable){% endif %}</td></tr>
+                    {% if line.not_in_order %}
+                        {# Fully unavailable (T8a): struck through, not billed. #}
+                        <tr class="bill__gone" data-testid="slip-gone-{{ line.key }}">
+                            <td><s>{{ line.product_name }}</s> <span class="bill__tag">Not supplied</span></td>
+                            <td><s>{{ line.variant_name }}</s></td>
+                            <td class="num"><s>{{ line.quantity }}</s></td>
+                            <td class="num"><s>{{ line.selling_price|inr }}</s></td>
+                            <td class="num">{{ line.line_total|inr }}</td>
+                        </tr>
+                    {% else %}
+                        <tr data-testid="slip-line-{{ line.key }}">
+                            <td>{{ line.product_name }}{% if line.is_free %} <span class="bill__tag" data-testid="slip-free-{{ line.key }}">{{ line.free_label|upper }}</span>{% endif %}<div class="bill__sku">{{ line.sku }}</div></td>
+                            <td>{{ line.variant_name }}</td>
+                            <td class="num bill__qty" data-testid="slip-pack-{{ line.key }}">{% if line.quantity_unavailable %}<s aria-label="ordered {{ line.quantity }}">{{ line.quantity }}</s> {% endif %}{{ line.to_pack }}</td>
+                            <td class="num">{{ line.selling_price|inr }}</td>
+                            <td class="num" data-testid="slip-total-{{ line.key }}">{{ line.line_total|inr }}</td>
+                        </tr>
+                        {% if line.quantity_unavailable %}<tr class="bill__note-row"><td colspan="5">({{ line.quantity }} ordered, {{ line.quantity_unavailable }} unavailable)</td></tr>{% endif %}
                     {% endif %}
                 {% endfor %}
             </tbody>
         </table>
-        {% if order.lines_not_in_order %}<p class="slip__footer" data-testid="slip-gone">{{ order.lines_not_in_order }} line{{ order.lines_not_in_order|pluralize }} not in this order</p>{% endif %}
+        {% if order.lines_not_in_order %}<p class="bill__small" data-testid="slip-gone">{{ order.lines_not_in_order }} line{{ order.lines_not_in_order|pluralize }} not in this order</p>{% endif %}
+
+        <table class="bill__summary" aria-label="Bill summary">
+            <tbody>
+                {% for row in order.bill.rows %}
+                    <tr data-testid="bill-row-{{ row.key }}"><th scope="row">{{ row.label }}</th><td class="num">{% if row.deduction %}-{% endif %}{{ row.amount|inr }}</td></tr>
+                {% endfor %}
+                <tr class="bill__grand" data-testid="bill-row-grand_total"><th scope="row">Grand total</th><td class="num">{{ order.grand_total|inr }}</td></tr>
+            </tbody>
+        </table>
+        {% if order.offer_removed %}<p class="bill__small" data-testid="bill-offer-removed">Offer removed: no free cartons on this order.</p>{% endif %}
+
+        {% if order.bill.note %}
+            <div class="bill__party" data-testid="bill-note"><div class="bill__label">Remarks</div><div>{{ order.bill.note }}</div></div>
+        {% endif %}
+
+        <footer class="bill__foot">
+            <p data-testid="bill-not-invoice">This is not a tax invoice. The GST invoice is issued separately.</p>
+            <p>Thank you for shopping with Jivo</p>
+        </footer>
     </section>
 </body>
 </html>

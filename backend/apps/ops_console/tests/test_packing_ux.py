@@ -72,9 +72,10 @@ def test_slip_has_a_pack_column(client, store):
     second.save(update_fields=["quantity_unavailable"])
     login_with_stores(client, roles.STORE_STAFF, store)
     html = client.get(reverse("ops:packing-slip", args=[store.code, order.pk])).content.decode()
-    assert f'data-testid="slip-pack-{first.sku}">Pack 1</td>' in html
+    assert f'data-testid="slip-pack-{first.sku}"><s aria-label="ordered 2">2</s> 1</td>' in html
     assert "(2 ordered, 1 unavailable)" in html
     assert f"slip-pack-{second.sku}" not in html
+    assert f'data-testid="slip-gone-{second.sku}"' in html  # struck through, not billed
     assert "1 line not in this order" in html
     assert "1 item" in html  # units still to pack
 

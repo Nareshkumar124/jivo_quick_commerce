@@ -12,8 +12,12 @@ the buttons go through `order_actions`.
   (units only; no money is computed here). The dialog posts the line's new **total**.
 - Tickets past their deadline (LATE) come first in each queue, then the rest oldest first
   (PC-06).
-- The printed slip never shows the customer's phone or address: it carries the order number,
-  the 4-character pickup code, a QR code of that code and the item count (05 §1.3 "Print").
+- The printed slip (05 §1.3 "Print") has two parts: the bag label (order number, the
+  4-character pickup code, a QR code of that code, the item count) and the order bill (store
+  header, payment, bill to / deliver to, items, the bill summary, remarks). The bill's customer
+  block follows the packing console's PII rule (`attach_bill`, `pii.address_lines`): full roles
+  see the full phone and address, limited roles the masked phone and the locality. Every amount
+  is the order's stored value (`compute_bill()` at placement, T8a after); nothing is added up.
 - Each ticket on screen shows the delivery address (`pii.address_lines`, with the order page's
   full/limited rule: limited roles see receiver, masked phone and locality) and the remarks
   (`pii.visible_order_note`); full-PII roles also get an "Open in Google Maps" link to the pin.
@@ -27,6 +31,7 @@ the buttons go through `order_actions`.
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 
 from django.db.models import OuterRef, Prefetch, Subquery
 from django.shortcuts import get_object_or_404
@@ -35,10 +40,18 @@ from django.utils import timezone
 from apps.inventory.models import StoreInventory
 from apps.ops_console import sla, status
 from apps.ops_console.board import CANCELLABLE_STATUSES, units_subquery
+from apps.ops_console.dates import DISPLAY_TZ
+from apps.ops_console.money import inr
 from apps.ops_console.params import text_param_or_404
-from apps.ops_console.pii import address_lines, visible_order_note
+from apps.ops_console.pii import address_lines, customer_label, visible_order_note
 from apps.ops_console.scoping import visible_stores
-from apps.orders.choices import Fulfilment, OrderStatus
+from apps.orders.choices import (
+    Fulfilment,
+    OrderStatus,
+    PaymentMethod,
+    PaymentStatus,
+    StorePaymentMode,
+)
 from apps.orders.models import Order, OrderItem
 
 QUEUE_LIMIT = 30
@@ -87,6 +100,8 @@ def lines_queryset(store):
             "quantity_unavailable",
             "is_free",
             "free_source",
+            "selling_price",
+            "line_total",
         )
         .order_by("rack", "product_name", "id")
     )
@@ -275,7 +290,7 @@ def slip(store, order_id: int) -> Order | None:
         store_orders(store)
         .filter(status__in=PRINTABLE_STATUSES)
         .annotate(units=units_subquery())
-        .select_related("store")
+        .select_related("store", "user")
         .prefetch_related(Prefetch("items", queryset=lines_queryset(store), to_attr="lines"))
         .filter(pk=order_id)
         .first()
@@ -284,6 +299,102 @@ def slip(store, order_id: int) -> Order | None:
         order.lines = prepare_lines(order.lines)
         order.lines_not_in_order = sum(line.not_in_order for line in order.lines)
         order.free_units = free_units(order.lines)
+    return order
+
+
+# The bill summary rows (08 §6.2), in the app's order: (field, label, is a deduction).
+BILL_ROWS = (
+    ("mrp_total", "MRP total", False),
+    ("product_discount", "Product discount", True),
+    ("coupon_discount", "Coupon discount", True),
+    ("delivery_fee", "Delivery fee", False),
+    ("small_cart_fee", "Small cart fee", False),
+    ("handling_fee", "Handling fee", False),
+    ("tip", "Tip", False),
+)
+
+
+STORE_PAID_BY = {StorePaymentMode.CASH: "cash", StorePaymentMode.UPI: "UPI"}
+
+
+@dataclass
+class BillRow:
+    key: str
+    label: str
+    amount: Decimal
+    deduction: bool = False
+
+
+@dataclass
+class SlipBill:
+    """What the printed bill shows for one viewer (display only)."""
+
+    placed_at: str
+    payment: str
+    store_sale: bool
+    customer: str = ""
+    address: list[str] = field(default_factory=list)
+    note: str = ""
+    rows: list[BillRow] = field(default_factory=list)
+
+
+def ist_datetime(moment: datetime | None) -> str:
+    """ "17 Dec 2026, 14:30 IST" (a bill carries the year); "" for None."""
+    if not moment:
+        return ""
+    local = timezone.localtime(moment, DISPLAY_TZ)
+    return f"{local.day} {local:%b %Y, %H:%M} IST"
+
+
+def payment_text(order) -> str:
+    """How the order is paid, in staff words, from the stored method, status and amount:
+    "Cash on delivery - collect ₹700.00", "Pay later - Payment pending", "Paid online", ..."""
+    status_label = status.badge_for(status.ORDER_PAYMENT, order.payment_status).label
+    if order.pay_later:
+        if order.payment_status == PaymentStatus.COD_COLLECTED:
+            return "Pay later - Paid"
+        return f"Pay later - {status_label}"
+    if order.fulfilment == Fulfilment.SELF:
+        how = STORE_PAID_BY.get(order.store_payment_mode, "")
+        if order.payment_status == PaymentStatus.COD_COLLECTED:
+            return f"Store sale - paid at the store{f' ({how})' if how else ''}"
+        return f"Store sale - pay {inr(order.grand_total)} at the store"
+    if order.payment_method == PaymentMethod.ONLINE:
+        if order.payment_status == PaymentStatus.PAID:
+            return "Paid online"
+        return f"Online payment - {status_label}"
+    if order.payment_status == PaymentStatus.COD_PENDING:
+        return f"Cash on delivery - collect {inr(order.grand_total)}"
+    if order.payment_status == PaymentStatus.COD_COLLECTED:
+        return "Cash on delivery - paid"
+    return f"Cash on delivery - {status_label}"
+
+
+def bill_rows(order) -> list[BillRow]:
+    """The order's stored bill amounts, zero rows left out (the grand total is shown apart)."""
+    rows = []
+    for key, label, deduction in BILL_ROWS:
+        amount = getattr(order, key)
+        if not amount:
+            continue
+        if key == "coupon_discount" and order.coupon_code:
+            label = f"{label} ({order.coupon_code})"
+        rows.append(BillRow(key, label, amount, deduction))
+    return rows
+
+
+def attach_bill(order, *, full: bool):
+    """Set `order.bill` for this viewer (05 §3: the packing console's full/limited rule)."""
+    store_sale = order.fulfilment == Fulfilment.SELF
+    order.bill = SlipBill(
+        placed_at=ist_datetime(order.placed_at or order.created_at),
+        payment=payment_text(order),
+        store_sale=store_sale,
+        customer=customer_label(order.user, full=full) if store_sale else "",
+        address=[] if store_sale else address_lines(order.address_snapshot, full=full),
+        note=visible_order_note(order, full=full),
+        rows=bill_rows(order),
+    )
     return order
 
 
