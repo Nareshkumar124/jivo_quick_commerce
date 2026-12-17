@@ -1,24 +1,53 @@
-/* Packing slip and bag label (templates/ops/store/slip.html). Prints on A4/A5 or a label
- * printer; the Print button is hidden on paper. Plain CSS, no theme. */
-body { font-family: Inter, system-ui, sans-serif; color: #111; margin: 1rem; }
+/* Bag label and order bill (templates/ops/store/slip.html). Black and white only; prints on A5
+ * or an 80 mm thermal roll (the bill is at most 148 mm wide and shrinks to the paper). The Print
+ * button is hidden on paper. Plain CSS, no theme. */
+body { font-family: Inter, system-ui, sans-serif; color: #000; background: #fff; margin: 1rem; }
 .slip-actions { margin-bottom: 1rem; }
 .slip-actions button { font: inherit; padding: 0.5rem 1rem; cursor: pointer; }
-.slip { border: 2px solid #111; padding: 1rem; max-width: 22rem; margin-bottom: 1rem; text-align: center; }
+
+/* Bag label */
+.slip { border: 2px solid #000; padding: 1rem; max-width: 22rem; margin-bottom: 1rem; text-align: center; }
 .slip__store { font-size: 0.85rem; }
 .slip__number { font-size: 1.1rem; font-weight: 600; margin-top: 0.25rem; }
 .slip__code { font-family: ui-monospace, Menlo, monospace; font-size: 3rem; font-weight: 800; letter-spacing: 0.25em; margin: 0.5rem 0; }
 .slip__qr { width: 10rem; height: 10rem; margin: 0 auto; }
 .slip__qr svg { width: 100%; height: 100%; }
 .slip__count { font-weight: 600; margin-top: 0.5rem; }
-.slip--list { text-align: left; max-width: 32rem; }
-.slip--list h1 { font-size: 1rem; margin: 0 0 0.5rem; }
-.slip--list table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-.slip--list th, .slip--list td { border-bottom: 1px solid #ccc; padding: 0.25rem 0.25rem; text-align: left; }
-.slip__pack { font-size: 14pt; font-weight: 700; white-space: nowrap; }
-.slip__footer { margin-top: 0.5rem; font-size: 0.85rem; }
-.slip__free { display: inline-block; margin-left: 0.25rem; padding: 0 0.25rem; border: 1px solid #111; font-size: 0.8rem; }
+
+/* Order bill */
+.bill { max-width: 148mm; font-size: 10pt; line-height: 1.35; }
+.bill__head { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 0.4rem; }
+.bill__store-name { font-size: 13pt; font-weight: 700; }
+.bill__title { font-size: 11pt; text-align: center; text-transform: uppercase; letter-spacing: 0.05em; margin: 0.5rem 0 0.25rem; }
+.bill__meta { margin: 0 0 0.5rem; }
+.bill__meta div { display: flex; justify-content: space-between; gap: 1rem; }
+.bill__meta dt { font-weight: 600; }
+.bill__meta dd { margin: 0; text-align: right; }
+.bill__party { border-top: 1px dashed #000; padding: 0.4rem 0; }
+.bill__label { font-weight: 700; text-transform: uppercase; font-size: 9pt; }
+.bill table { width: 100%; border-collapse: collapse; }
+.bill__items { border-top: 1px dashed #000; }
+.bill__items th { font-size: 9pt; text-align: left; border-bottom: 1px solid #000; padding: 0.25rem 0.2rem; }
+.bill__items td { vertical-align: top; padding: 0.25rem 0.2rem; border-bottom: 1px dotted #000; }
+.bill .num { text-align: right; white-space: nowrap; }
+.bill__qty { font-weight: 700; }
+.bill__sku { font-size: 8pt; }
+.bill__tag { display: inline-block; padding: 0 0.25rem; border: 1px solid #000; font-size: 8pt; font-weight: 700; }
+.bill__gone td { color: #000; }
+.bill__note-row td { font-size: 8.5pt; border-bottom: 1px dotted #000; }
+.bill__small { font-size: 9pt; margin: 0.25rem 0; }
+.bill__summary { margin-top: 0.4rem; }
+.bill__summary th { text-align: left; font-weight: 400; padding: 0.1rem 0.2rem; }
+.bill__summary td { padding: 0.1rem 0.2rem; }
+.bill__grand th, .bill__grand td { font-weight: 800; font-size: 12pt; border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 0.3rem 0.2rem; }
+.bill__foot { border-top: 1px dashed #000; margin-top: 0.5rem; text-align: center; font-size: 9pt; }
+.bill__foot p { margin: 0.25rem 0; }
+
 @media print {
+	@page { margin: 6mm; }
 	.slip-actions { display: none; }
 	body { margin: 0; }
-	.slip { page-break-inside: avoid; }
+	.slip, .bill__summary, .bill__foot { page-break-inside: avoid; }
+	.slip { page-break-after: always; }
+	.bill { max-width: none; }
 }

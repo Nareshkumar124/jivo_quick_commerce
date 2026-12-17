@@ -288,4 +288,5 @@ def packing_slip(request, code: str, order_id: int):
     order = packing.slip(store, order_id)
     if order is None:
         return HttpResponse("Only orders being packed or packed have a slip.", status=404)
+    packing.attach_bill(order, full=can_view_full_phone(request.user))
     return render(request, "ops/store/slip.html", {"store": store, "order": order})
