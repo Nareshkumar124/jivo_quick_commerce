@@ -412,6 +412,20 @@ Max quantity per order up to 1,00,000 (default 30,000). One migration, `catalog.
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:b2315c3 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d web worker worker-slow beat && echo b2315c3 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (the wider integer column is harmless to the old code; no DB restore needed).
 
+### 2026-12-17 update 24: code `8692ec7` (user approved, including the env change)
+
+Referral share link: public page `/r/<CODE>` (Android → Play Store with the install referrer, other devices → an invite page) and `/.well-known/assetlinks.json` + `/.well-known/apple-app-site-association`. **No migrations** (`migrate --plan`: no planned operations). Staging first, then production. No nginx or compose change (`/.well-known/` other than `acme-challenge/` already goes to Django through `location /`).
+
+| Step | Result |
+|---|---|
+| Env | `backend.env` backed up to `env/backend.env.bak-20261217-referral` (600), then `REFERRAL_LINK_BASE_URL=https://quick.jivo.in` appended (file still 600). `PLAY_STORE_PACKAGE`, `APP_STORE_URL`, `ANDROID_APP_LINK_SHA256`, `APPLE_TEAM_ID`, `IOS_BUNDLE_ID` left unset (defaults; no SHA-256 / Team ID yet). |
+| Code | `jqcprod-backend:8692ec7` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/8692ec7/`, no CR in Dockerfile; log `logs/build-8692ec7.log`; static manifest present). Pre-deploy dump `backups/pre-8692ec7.dump` (+ `.sha256`, 600, 108 table-data entries). `release` (`logs/release-8692ec7.log`): no migrations to apply; only the known warnings `core.W002`/`core.W003`. Static copied additively. beat stopped, then web/worker/worker-slow/beat up with `--no-deps` (one beat; redis/minio/postgres not recreated). `DEPLOYED_SHA` = `8692ec7`; `DEPLOYED_IMAGE` = `jqcprod-backend:8692ec7`. Old image `1e5ed91` kept. |
+| Data | Orders 11 / items 16 before and after (`logs/counts-{before,after}-8692ec7.txt`). |
+| Verify | From outside: `/health/ready` 200; `/admin/login/` 200; `/ops/` 302 to `/admin/login/?next=/ops/` (200). `/r/ABC123` with an Android UA → 302 to `https://play.google.com/store/apps/details?id=in.jivo.quick&referrer=jivo_ref%3DABC123`; with an iPhone UA → 200 `text/html`. `/.well-known/assetlinks.json` → 200 `application/json` `[]`; `/.well-known/apple-app-site-association` → 200 `application/json` `{"applinks": {"apps": [], "details": []}}` (served by Django, not shadowed by nginx). web healthy; Celery ping 2 nodes; no errors in the web/worker/worker-slow/beat logs. |
+| Other sites | `nginx -T` md5 `4d12e0dd…` before and after (unchanged); the name list identical before/after (`/srv/jqc/logs/sites-{before,after}-prod-8692ec7.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:1e5ed91 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d --no-deps web worker worker-slow beat && echo 1e5ed91 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change). Env: `cp -p /srv/jqc-prod/env/backend.env.bak-20261217-referral /srv/jqc-prod/env/backend.env` (the old code ignores the new variable anyway).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
