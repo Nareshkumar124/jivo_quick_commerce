@@ -4975,6 +4975,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'See all products'**
   String get homeSeeAllProducts;
+
+  /// Refer & earn: opens the phone's share sheet (WhatsApp, SMS, ...) with the server's share message, which ends with the referral link.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link'**
+  String get referralShareLink;
+
+  /// Subject line when the invite is shared by email.
+  ///
+  /// In en, this message translates to:
+  /// **'Join me on Jivo Quick Commerce'**
+  String get referralShareSubject;
+
+  /// Refer & earn: label above the customer's referral link.
+  ///
+  /// In en, this message translates to:
+  /// **'Your invite link'**
+  String get referralYourLink;
+
+  /// Refer & earn: copies the referral link.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get referralCopyLink;
+
+  /// Snackbar after Copy link.
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get referralLinkCopied;
+
+  /// Screen reader label of the referral link.
+  ///
+  /// In en, this message translates to:
+  /// **'Your invite link: {link}'**
+  String referralLinkSemantics(String link);
+
+  /// Snackbar after a friend's code from an invite link was applied automatically after sign-in. details = e.g. 'You and your friend will each get 2 free cartons after your first delivery.'
+  ///
+  /// In en, this message translates to:
+  /// **'Code {code} added. {details}'**
+  String referralLinkApplied(String code, String details);
+
+  /// Snackbar when the code from an invite link is unknown to the server.
+  ///
+  /// In en, this message translates to:
+  /// **'The invite code {code} didn\'t work. You can enter another code in Refer & earn.'**
+  String referralLinkInvalid(String code);
+
+  /// Under 'Have a referral code?': fills the field with a code copied to the clipboard (e.g. from the invite page on iPhone).
+  ///
+  /// In en, this message translates to:
+  /// **'Paste code'**
+  String get referralPasteCode;
+
+  /// Paste code tapped, but the clipboard has no code-shaped text.
+  ///
+  /// In en, this message translates to:
+  /// **'No referral code to paste. Copy your friend\'s code first.'**
+  String get referralPasteNoCode;
 }
 
 class _AppLocalizationsDelegate

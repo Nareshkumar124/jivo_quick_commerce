@@ -24,6 +24,40 @@ class AppFlags {
   Future<void> dismissReferralPrompt(int userId) =>
       _prefs.setBool(referralPromptDismissedKey(userId), true);
 
+  /// A friend's code from a referral link or the Play install referrer,
+  /// waiting to be applied after sign-in (cleared once it was tried).
+  static const pendingReferralCodeKey = 'pending_referral_code';
+
+  /// The Play install referrer was read on this install (read once).
+  static const installReferrerCheckedKey = 'install_referrer_checked';
+
+  /// Failed reads of the install referrer (Play unavailable or slow); it is
+  /// tried again on the next starts, at most [maxInstallReferrerAttempts].
+  static const installReferrerAttemptsKey = 'install_referrer_attempts';
+  static const maxInstallReferrerAttempts = 3;
+
+  String? get pendingReferralCode => _prefs.getString(pendingReferralCodeKey);
+
+  Future<void> setPendingReferralCode(String code) =>
+      _prefs.setString(pendingReferralCodeKey, code);
+
+  Future<void> clearPendingReferralCode() =>
+      _prefs.remove(pendingReferralCodeKey);
+
+  /// True once the referrer was read, or after too many failed reads.
+  bool get installReferrerDone =>
+      (_prefs.getBool(installReferrerCheckedKey) ?? false) ||
+      (_prefs.getInt(installReferrerAttemptsKey) ?? 0) >=
+          maxInstallReferrerAttempts;
+
+  Future<void> markInstallReferrerChecked() =>
+      _prefs.setBool(installReferrerCheckedKey, true);
+
+  Future<void> countInstallReferrerAttempt() => _prefs.setInt(
+    installReferrerAttemptsKey,
+    (_prefs.getInt(installReferrerAttemptsKey) ?? 0) + 1,
+  );
+
   /// The notification permission was asked at [moment] (`signIn`,
   /// `firstOrder`) on this install; each moment asks at most once.
   static String pushPermissionAskedKey(String moment) =>

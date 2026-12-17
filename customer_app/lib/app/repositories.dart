@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/material.dart' show ScaffoldMessengerState;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/helpers.dart';
@@ -276,6 +277,13 @@ final cmsRepositoryProvider = Provider<CmsRepository>((ref) {
 final rootNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>(
   (ref) => GlobalKey<NavigatorState>(debugLabel: 'root'),
 );
+
+/// The root ScaffoldMessenger, for messages that don't belong to one screen
+/// (a referral link's code was added after sign-in).
+final rootScaffoldMessengerKeyProvider =
+    Provider<GlobalKey<ScaffoldMessengerState>>(
+      (ref) => GlobalKey<ScaffoldMessengerState>(debugLabel: 'messenger'),
+    );
 
 /// Razorpay checkout, chosen by the key the server sends: in the dev flavor
 /// the server's local fake gateway (`rzp_fake_…`, `06 §2.6`) is paid with

@@ -57,6 +57,7 @@ class ApiReferralRepository implements ReferralRepository {
 ReferralInfo referralFromApi(api.Referral r) => ReferralInfo(
   code: r.code,
   shareMessage: r.shareMessage,
+  shareLink: r.shareLink,
   isEnabled: r.isEnabled,
   rewardAmount: r.rewardAmount,
   rewardType: r.rewardType == api.CouponDiscountTypeEnum.FREE_UNIT
@@ -112,6 +113,9 @@ class FakeReferralRepository implements ReferralRepository {
   final String code;
   bool isEnabled;
 
+  /// The server's `share_link` for [code].
+  String get shareLink => 'https://quick.jivo.in/r/$code';
+
   /// ₹90 off (the old reward) or free cartons (ADR 0002).
   ReferralRewardType rewardType;
 
@@ -145,9 +149,10 @@ class FakeReferralRepository implements ReferralRepository {
     shareMessage: rewardType == ReferralRewardType.freeCarton
         ? 'Use my code $code on the Jivo app and we each get '
               '$rewardQuantity free carton${rewardQuantity == 1 ? '' : 's'}. '
-              'https://jivo.in/app'
+              '$shareLink'
         : 'Use my code $code on the Jivo app and we both get ₹90 off. '
-              'https://jivo.in/app',
+              '$shareLink',
+    shareLink: shareLink,
     isEnabled: isEnabled,
     rewardType: rewardType,
     rewardAmount: rewardType == ReferralRewardType.freeCarton

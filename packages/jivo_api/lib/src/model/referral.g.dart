@@ -9,6 +9,8 @@ part of 'referral.dart';
 abstract class _$ReferralCWProxy {
   Referral code(String code);
 
+  Referral shareLink(String shareLink);
+
   Referral shareMessage(String shareMessage);
 
   Referral isEnabled(bool isEnabled);
@@ -43,6 +45,7 @@ abstract class _$ReferralCWProxy {
   /// ````
   Referral call({
     String code,
+    String shareLink,
     String shareMessage,
     bool isEnabled,
     CouponDiscountTypeEnum rewardType,
@@ -67,6 +70,9 @@ class _$ReferralCWProxyImpl implements _$ReferralCWProxy {
 
   @override
   Referral code(String code) => this(code: code);
+
+  @override
+  Referral shareLink(String shareLink) => this(shareLink: shareLink);
 
   @override
   Referral shareMessage(String shareMessage) =>
@@ -125,6 +131,7 @@ class _$ReferralCWProxyImpl implements _$ReferralCWProxy {
   /// ````
   Referral call({
     Object? code = const $CopyWithPlaceholder(),
+    Object? shareLink = const $CopyWithPlaceholder(),
     Object? shareMessage = const $CopyWithPlaceholder(),
     Object? isEnabled = const $CopyWithPlaceholder(),
     Object? rewardType = const $CopyWithPlaceholder(),
@@ -144,6 +151,10 @@ class _$ReferralCWProxyImpl implements _$ReferralCWProxy {
           ? _value.code
           // ignore: cast_nullable_to_non_nullable
           : code as String,
+      shareLink: shareLink == const $CopyWithPlaceholder()
+          ? _value.shareLink
+          // ignore: cast_nullable_to_non_nullable
+          : shareLink as String,
       shareMessage: shareMessage == const $CopyWithPlaceholder()
           ? _value.shareMessage
           // ignore: cast_nullable_to_non_nullable
@@ -219,6 +230,7 @@ Referral _$ReferralFromJson(Map<String, dynamic> json) => $checkedCreate(
       json,
       requiredKeys: const [
         'code',
+        'share_link',
         'share_message',
         'is_enabled',
         'reward_type',
@@ -236,6 +248,7 @@ Referral _$ReferralFromJson(Map<String, dynamic> json) => $checkedCreate(
     );
     final val = Referral(
       code: $checkedConvert('code', (v) => v as String),
+      shareLink: $checkedConvert('share_link', (v) => v as String),
       shareMessage: $checkedConvert('share_message', (v) => v as String),
       isEnabled: $checkedConvert('is_enabled', (v) => v as bool),
       rewardType: $checkedConvert(
@@ -282,6 +295,7 @@ Referral _$ReferralFromJson(Map<String, dynamic> json) => $checkedCreate(
     return val;
   },
   fieldKeyMap: const {
+    'shareLink': 'share_link',
     'shareMessage': 'share_message',
     'isEnabled': 'is_enabled',
     'rewardType': 'reward_type',
@@ -300,6 +314,7 @@ Referral _$ReferralFromJson(Map<String, dynamic> json) => $checkedCreate(
 
 Map<String, dynamic> _$ReferralToJson(Referral instance) => <String, dynamic>{
   'code': instance.code,
+  'share_link': instance.shareLink,
   'share_message': instance.shareMessage,
   'is_enabled': instance.isEnabled,
   'reward_type': _$CouponDiscountTypeEnumEnumMap[instance.rewardType]!,
