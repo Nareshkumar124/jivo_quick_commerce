@@ -159,7 +159,11 @@ class ProductVariant(TimeStampedModel):
     unit = models.CharField(max_length=2, choices=VariantUnit.choices, blank=True)
     mrp = models.DecimalField(max_digits=12, decimal_places=2)
     selling_price = models.DecimalField(max_digits=12, decimal_places=2)
-    max_qty_per_order = models.PositiveSmallIntegerField(default=5)
+    max_qty_per_order = models.PositiveIntegerField(
+        default=30000,
+        validators=[MaxValueValidator(100_000)],
+        help_text="At most 1,00,000.",
+    )
     # `db_default` too: the database fills 1 for code that does not know the column yet (the old
     # release during a deploy, or after a code rollback). `default` keeps 1 on new Python objects.
     min_qty_per_order = models.PositiveSmallIntegerField(
