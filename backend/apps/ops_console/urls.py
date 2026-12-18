@@ -6,6 +6,7 @@ from apps.ops_console import (
     dispatch_views,
     live_map,
     mfa,
+    new_customers,
     new_order_views,
     order_list,
     order_payments,
@@ -131,6 +132,8 @@ urlpatterns = [
     path("customers/", saved_customers.customer_list, name="customer-list"),
     path("customers/rows/", saved_customers.customer_list_rows, name="customer-list-rows"),
     path("customers/new/", saved_customers.customer_new, name="customer-new"),
+    # App sign-ups in a date range, with an Excel download (user request 2026-12-18)
+    path("customers/new-customers/", new_customers.new_customers_page, name="new-customers"),
     path("customers/<int:customer_id>/edit/", saved_customers.customer_edit, name="customer-edit"),
     path(
         "customers/<int:customer_id>/ledger/",

@@ -339,6 +339,13 @@ MODULES: tuple[NavSection, ...] = (
                 "admin:accounts_customer_changelist",
                 ("accounts.view_customer",),
             ),
+            NavItem(
+                "New customers",
+                "person_add",
+                "ops:new-customers",
+                ("accounts.view_customer",),
+                surface=OPS,
+            ),
         ),
     ),
     NavSection(
