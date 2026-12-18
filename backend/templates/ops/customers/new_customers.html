@@ -1,0 +1,18 @@
+{% extends "ops/base.html" %}
+
+{% block content %}
+    {# New customers (user request 2026-12-18): app sign-ups between two IST dates, with an Excel download. Context: form (NewCustomersFilter), region, and the results context (new_customers_results.html). Order numbers are stored values at the viewer's stores; nothing is computed here. #}
+    <div class="mb-4 ops-sm-help" data-testid="new-customers-help">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">info</span>
+        <p>Customers who signed up between the two dates (IST, both days included). Staff and riders are not listed. Orders and value count your stores only; the value adds up delivered orders.</p>
+    </div>
+    <form id="new-customers-filters" class="flex flex-wrap gap-3 items-end mb-4" method="get" action="{% url 'ops:new-customers' %}"
+          hx-get="{% url 'ops:new-customers' %}" hx-target="#{{ region }}" hx-swap="outerHTML" hx-trigger="change" hx-push-url="true" hx-indicator="#new-customers-loading"
+          data-testid="new-customers-filters">
+        {% include "ops/components/form_field.html" with field=form.date_from %}
+        {% include "ops/components/form_field.html" with field=form.date_to %}
+        <noscript><button type="submit" class="ops-button ops-button--secondary">Show</button></noscript>
+        {% include "ops/components/loading.html" with id="new-customers-loading" label="Updating" %}
+    </form>
+    {% include "ops/customers/new_customers_results.html" %}
+{% endblock %}
