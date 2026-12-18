@@ -21,8 +21,9 @@ the buttons go through `order_actions`.
 - Each ticket on screen shows the delivery address (`pii.address_lines`, with the order page's
   full/limited rule: limited roles see receiver, masked phone and locality) and the remarks
   (`pii.visible_order_note`); full-PII roles also get an "Open in Google Maps" link to the pin.
-  A store pickup (SELF) order shows "Store pickup" instead. No extra queries: the fields are on
-  the order row already loaded.
+  A store pickup (SELF store sale) order shows "Store pickup" instead; an app order the store
+  delivers itself ("no rider", SELF with a real address, 08 §2.2) keeps its address. No extra
+  queries: the fields are on the order row already loaded.
 - Free cartons (ADR 0002): free lines are packed like paid ones (they are in the pick list,
   need a tick, and count in the item count, which says how many are free). They carry a FREE
   badge with their source and ₹0. "Can't supply" on a free line never cancels the order: the
@@ -73,6 +74,18 @@ def store_for(user, code: str):
     """The user's store with this code, or 404 (never fetch, then check). A NUL byte in the URL
     is a 404 too (PostgreSQL refuses it in a query; P8 audit m2)."""
     return get_object_or_404(visible_stores(user), code=text_param_or_404(code))
+
+
+def store_delivers(order) -> bool:
+    """08 §2.2 "no rider" on an order with a delivery address (an app order switched to SELF):
+    the store takes it to the customer. A store sale (picked up at the store) is SELF too, but
+    its address is the store's own ("Store pickup")."""
+    if order.fulfilment != Fulfilment.SELF:
+        return False
+    from apps.orders.services import STORE_PICKUP_LABEL
+
+    snapshot = order.address_snapshot or {}
+    return bool(snapshot) and snapshot.get("custom_label") != STORE_PICKUP_LABEL
 
 
 def store_orders(store):
@@ -139,6 +152,18 @@ class Ticket:
     @property
     def cod(self) -> bool:
         return self.order.rider_collects_cash
+
+    @property
+    def store_delivers(self) -> bool:
+        """No rider: the store delivers this app order itself (08 §2.2)."""
+        return store_delivers(self.order)
+
+    @property
+    def no_rider_possible(self) -> bool:
+        """The order could still go without a rider (the view adds the user's permission)."""
+        from apps.ops_console.order_actions import no_rider_possible
+
+        return no_rider_possible(self.order)
 
     @property
     def late(self) -> bool:
@@ -277,7 +302,7 @@ def attach_delivery(console: Console, *, full: bool) -> Console:
         for ticket in queue.tickets:
             order = ticket.order
             ticket.note = visible_order_note(order, full=full)
-            if order.fulfilment == Fulfilment.SELF:
+            if order.fulfilment == Fulfilment.SELF and not store_delivers(order):
                 continue
             ticket.address = address_lines(order.address_snapshot, full=full)
             ticket.map_url = map_url(order) if full else ""
@@ -354,6 +379,11 @@ def payment_text(order) -> str:
         if order.payment_status == PaymentStatus.COD_COLLECTED:
             return "Pay later - Paid"
         return f"Pay later - {status_label}"
+    if store_delivers(order):
+        how = STORE_PAID_BY.get(order.store_payment_mode, "")
+        if order.payment_status == PaymentStatus.COD_COLLECTED:
+            return f"No rider - paid{f' ({how})' if how else ''}"
+        return f"No rider - store delivers, collect {inr(order.grand_total)}"
     if order.fulfilment == Fulfilment.SELF:
         how = STORE_PAID_BY.get(order.store_payment_mode, "")
         if order.payment_status == PaymentStatus.COD_COLLECTED:
@@ -385,7 +415,7 @@ def bill_rows(order) -> list[BillRow]:
 
 def attach_bill(order, *, full: bool):
     """Set `order.bill` for this viewer (05 §3: the packing console's full/limited rule)."""
-    store_sale = order.fulfilment == Fulfilment.SELF
+    store_sale = order.fulfilment == Fulfilment.SELF and not store_delivers(order)
     order.bill = SlipBill(
         placed_at=ist_datetime(order.placed_at or order.created_at),
         payment=payment_text(order),

@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+{# "Switch to no rider" (08 §2.2, 2026-12-18) for a cash (COD) app order before rider pickup: orders.store_ops.set_no_rider through ops_console.order_actions. The store then delivers it and completes it with "Complete order" (T15) once packed. The amount is the order's stored grand total; nothing is computed here. Context: order, grand_total, error, possible, back. #}
+
+{% block bodyclass %}{{ block.super }} app-{{ opts.app_label }} model-{{ opts.model_name }} change-form{% endblock %}
+
+{% block content %}
+    <section class="bg-white border border-base-200 max-w-2xl rounded-default shadow-xs dark:bg-base-900 dark:border-base-800" data-testid="switch-no-rider">
+        <div class="border-b border-base-200 px-4 py-3 dark:border-base-800">
+            <h2 class="font-semibold text-font-important-light dark:text-font-important-dark">Switch to no rider: {{ order.order_number }}</h2>
+            <p class="text-xs text-font-subtle-light dark:text-font-subtle-dark">{{ order.store.code }} · {{ order.get_status_display }}</p>
+        </div>
+        <dl class="grid grid-cols-2 gap-4 p-4">
+            <div><dt class="text-xs text-font-subtle-light dark:text-font-subtle-dark">Store collects</dt><dd class="font-semibold text-lg" data-testid="grand-total">{{ grand_total }}</dd></div>
+            <div><dt class="text-xs text-font-subtle-light dark:text-font-subtle-dark">What happens</dt><dd>No rider is sent. A rider already on it is taken off and told. The store delivers it and completes it once packed.</dd></div>
+        </dl>
+
+        <form method="post" novalidate class="border-t border-base-200 p-4 dark:border-base-800">
+            {% csrf_token %}
+            {% if error %}
+                <div class="mb-4 text-red-700 dark:text-red-400" role="alert" data-testid="no-rider-errors"><p>{{ error }}</p></div>
+            {% endif %}
+            {% if possible %}
+                <p class="mb-4 text-xs text-font-subtle-light dark:text-font-subtle-dark">This is recorded in the audit log with your name.</p>
+                <div class="flex gap-3 items-center">
+                    {% component "unfold/components/button.html" with submit=1 %}Switch to no rider{% endcomponent %}
+                    <a href="{{ back }}" class="text-primary-600 dark:text-primary-500">Back to the order</a>
+                </div>
+            {% else %}
+                <p class="mb-4" data-testid="not-switchable">This order cannot go without a rider now. Only a cash on delivery order that a rider has not picked up yet can.</p>
+                <a href="{{ back }}" class="text-primary-600 dark:text-primary-500">Back to the order</a>
+            {% endif %}
+        </form>
+    </section>
+{% endblock %}

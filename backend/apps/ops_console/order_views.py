@@ -175,18 +175,27 @@ def packing_step(request, code: str, order_id: int, step: str):
         return HttpResponse(status=404)
     _store, order, back = _store_order(request, code, order_id)
     action, success = STEP_ACTIONS[step]
-    if step == "accept" and request.POST.get("eta_at"):
-        # 08 §8: the accept dialog's "Delivery by"; a time left as shown changes nothing.
-        form = EtaForm(request.POST)
-        if not form.is_valid():
-            return responses.refused(request, responses.form_message(form), 400, back)
-        eta_at = form.cleaned_data["eta_at"]
-        if kept_eta(eta_at, order.eta_at):
-            eta_at = None
+    if step == "accept":
+        # 08 §2.2 "no rider": the dialog's "No rider: the store delivers" (the service checks
+        # the role and that the order is cash on delivery).
+        no_rider = request.POST.get("no_rider") == "1"
+        eta_at = None
+        if request.POST.get("eta_at"):
+            # 08 §8: the accept dialog's "Delivery by"; a time left as shown changes nothing.
+            form = EtaForm(request.POST)
+            if not form.is_valid():
+                return responses.refused(request, responses.form_message(form), 400, back)
+            eta_at = form.cleaned_data["eta_at"]
+            if kept_eta(eta_at, order.eta_at):
+                eta_at = None
+        if no_rider:
+            success = "Order {number} accepted: no rider, the store delivers."
         return responses.run(
             request,
             back,
-            lambda: order_actions.accept(order, actor=request.user, eta_at=eta_at),
+            lambda: order_actions.accept(
+                order, actor=request.user, eta_at=eta_at, no_rider=no_rider
+            ),
             success.format(number=order.order_number),
         )
     return responses.run(
@@ -216,6 +225,21 @@ def packing_eta(request, code: str, order_id: int):
             reason=form.cleaned_data["reason"],
         ),
         f"Order {order.order_number}: delivery by {ist_when(form.cleaned_data['eta_at'])}.",
+    )
+
+
+@ops_view(capability=capabilities.NEW_ORDER)
+@require_POST
+def packing_no_rider(request, code: str, order_id: int):
+    """08 §2.2: an accepted app order, before pickup, goes without a rider (the store delivers
+    it and completes it with T15). Staff who may make staff orders (NEW_ORDER), scoped to the
+    store first (another store's order is a 404); the service checks COD, state and role."""
+    _store, order, back = _store_order(request, code, order_id)
+    return responses.run(
+        request,
+        back,
+        lambda: order_actions.set_no_rider(order, actor=request.user),
+        f"Order {order.order_number}: no rider, the store delivers.",
     )
 
 

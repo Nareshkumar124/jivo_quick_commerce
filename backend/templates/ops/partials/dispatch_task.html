@@ -11,7 +11,7 @@
             </span>
             <span class="ops-text-secondary">{% if order.payment_method == "COD" %}Cash on delivery: {{ order.grand_total|inr }}{% else %}Paid online{% endif %} &middot; {{ task.distance_km }} km &middot; order {% status_badge "order" order.status %}</span>
         </div>
-        <div class="flex gap-2 items-center" data-testid="task-status">{% status_badge "task" task.status %}</div>
+        <div class="flex gap-2 items-center" data-testid="task-status">{% status_badge "task" task.status %}{% if order.fulfilment == "SELF" %} <span data-testid="task-no-rider">{% status_badge "fulfilment" order.fulfilment %}</span>{% endif %}</div>
         <div class="flex flex-col ml-auto">
             <span>Rider: <strong data-testid="task-rider">{{ task.rider.full_name|default:"none yet" }}</strong>{% if task.assignment_mode %} <span class="ops-text-secondary">({{ task.get_assignment_mode_display }})</span>{% endif %}</span>
             {% if task.status == "SEARCHING" or task.status == "OFFERED" %}<span class="ops-text-secondary">Offers made this round: {{ task.attempt_count }}</span>{% endif %}

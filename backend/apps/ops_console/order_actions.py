@@ -5,8 +5,11 @@ name and never writes a model.
 
 Services (Phase 4, final names; `tests/test_phase4_units.py` checks their signatures):
 
-    orders.store_ops.accept_order(order_id, *, by, eta_at=None) -> Order                   T6
+    orders.store_ops.accept_order(order_id, *, by, eta_at=None, no_rider=False) -> Order    T6
         eta_at (08 §8, 2026-12-07): a new promised delivery time set in the same step
+        no_rider (08 §2.2, 2026-12-18): accept a COD app order as SELF (the store delivers)
+    orders.store_ops.set_no_rider(order_id, *, by) -> Order                       08 §2.2
+        an accepted app order (before pickup) becomes SELF; an assigned rider is freed
     orders.store_ops.set_eta(order_id, *, eta_at, by, reason="") -> Order         08 §8
         the promised delivery time, before rider pickup (same roles as accept)
     orders.services.promised_eta_at(start) -> datetime   (read: the default promise)
@@ -80,6 +83,7 @@ PLACE_STAFF_ORDER = "place_staff_order"
 COMPLETE_SELF_ORDER = "complete_self_order"
 MARK_STAFF_ORDER_PAID = "mark_staff_order_paid"
 SET_ETA = "set_eta"
+SET_NO_RIDER = "set_no_rider"
 RECORD_PAYMENT = "record_staff_payment"
 REVERSE_PAYMENT = "reverse_staff_payment"
 REFUND_PAYMENT = "refund_staff_payment"
@@ -110,6 +114,7 @@ SERVICES: dict[str, tuple[str, str]] = {
     COMPLETE_SELF_ORDER: (ORDER_SERVICES, "complete_self_order"),
     MARK_STAFF_ORDER_PAID: (ORDER_SERVICES, "mark_staff_order_paid"),
     SET_ETA: (STORE_OPS, "set_eta"),
+    SET_NO_RIDER: (STORE_OPS, "set_no_rider"),
     # Customer ledger (08 §2.2, DL-88)
     RECORD_PAYMENT: (STAFF_PAYMENTS, "record_staff_payment"),
     REVERSE_PAYMENT: (STAFF_PAYMENTS, "reverse_staff_payment"),
@@ -231,12 +236,47 @@ def _call(action: str, *args, **kwargs):
 # --------------------------------------------------------------------------- orders
 
 
-def accept(order, *, actor, eta_at=None):
+def accept(order, *, actor, eta_at=None, no_rider: bool = False):
     """T6. `eta_at` (aware datetime, optional): a new promised delivery time set in the same
-    step; left out when staff kept the time shown."""
-    if eta_at is None:
-        return _call(ACCEPT, order.pk, by=actor)
-    return _call(ACCEPT, order.pk, by=actor, eta_at=eta_at)
+    step; left out when staff kept the time shown. `no_rider` (08 §2.2): the store delivers
+    the order itself (COD app orders, `orders.create_staff_order`; the service checks both)."""
+    kwargs = {"by": actor}
+    if eta_at is not None:
+        kwargs["eta_at"] = eta_at
+    if no_rider:
+        kwargs["no_rider"] = True
+    return _call(ACCEPT, order.pk, **kwargs)
+
+
+def set_no_rider(order, *, actor):
+    """08 §2.2: an accepted app order, before rider pickup, goes without a rider (SELF)."""
+    return _call(SET_NO_RIDER, order.pk, by=actor)
+
+
+# 08 §2.2 "no rider" on an app order: before pickup (PLACED for accept, then these).
+NO_RIDER_STATES = frozenset({"PLACED", "ACCEPTED", "PACKING", "PACKED"})
+
+
+def no_rider_possible(order) -> bool:
+    """The order could go without a rider (display rule; the service re-checks everything):
+    a rider order paid by cash on delivery, still at the store."""
+    return (
+        order.fulfilment == "RIDER"
+        and order.payment_method == "COD"
+        and order.status in NO_RIDER_STATES
+    )
+
+
+def can_choose_no_rider(user, order) -> bool:
+    """Show the "No rider" choice to `user` for `order`: the order allows it, the user may make
+    staff orders (`orders.create_staff_order`, capability NEW_ORDER) and the service exists."""
+    from apps.ops_console import capabilities
+
+    return (
+        no_rider_possible(order)
+        and capabilities.allowed(user, capabilities.NEW_ORDER)
+        and available(SET_NO_RIDER if order.status != "PLACED" else ACCEPT)
+    )
 
 
 def set_eta(order, eta_at, *, actor, reason: str = ""):

@@ -31,7 +31,7 @@ from apps.ops_console.pii import (
 from apps.ops_console.scoping import scope_to_stores, visible_stores
 from apps.ops_console.tables import Column, DataTable, DateFilter, Filter
 from apps.ops_console.views import ops_context
-from apps.orders.choices import OrderStatus, PaymentMethod, PaymentStatus
+from apps.orders.choices import Fulfilment, OrderStatus, PaymentMethod, PaymentStatus
 from apps.orders.models import Order
 from apps.orders.staff_payments import with_dues
 
@@ -76,6 +76,13 @@ def _when(order) -> str:
 
 def _source(order) -> str:
     if order.created_by_staff_id is None:
+        if order.fulfilment == Fulfilment.SELF:
+            # 08 §2.2 "no rider" on an app order: the store delivers it.
+            return format_html(
+                'App<span class="block text-xs ops-text-secondary" data-testid="no-rider-{}">'
+                "No rider</span>",
+                order.order_number,
+            )
         return "App"
     return format_html(
         'Staff<span class="block text-xs ops-text-secondary">{}</span>',

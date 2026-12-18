@@ -1,4 +1,4 @@
-{# Accept / promised delivery time dialog (08 §8, 2026-12-07). One per page, driven by the Alpine store "orderEta" (ops/js/orders.js): a button calls $store.orderEta.ask($el) with data-url, data-mode ("accept" or "edit"), data-number and data-eta (IST "YYYY-MM-DDTHH:MM"). The time is IST; the server checks it (future, within 7 days, before pickup, role, store) and its message shows here. #}
+{# Accept / promised delivery time dialog (08 §8, 2026-12-07). One per page, driven by the Alpine store "orderEta" (ops/js/orders.js): a button calls $store.orderEta.ask($el) with data-url, data-mode ("accept" or "edit"), data-number, data-eta (IST "YYYY-MM-DDTHH:MM") and, on accept, data-no-rider="1" to offer "No rider: the store delivers" (08 §2.2). The time is IST; the server checks it (future, within 7 days, before pickup, role, store) and its message shows here. #}
 <div class="ops-dialog-backdrop" x-data x-show="$store.orderEta.open" x-cloak
      x-on:click.self="$store.orderEta.close()" x-on:keydown.escape.window="$store.orderEta.open && $store.orderEta.close()">
     <form class="ops-dialog bg-white border border-base-200 rounded-default shadow-xs dark:bg-base-900 dark:border-base-800"
@@ -26,6 +26,13 @@
                 <button type="button" class="ops-button ops-button--secondary" x-on:click="$store.orderEta.shift(1440)" x-bind:disabled="$store.orderEta.busy" data-testid="eta-plus-day">+1 day</button>
                 <button type="button" class="ops-button ops-button--secondary" x-show="$store.orderEta.value !== $store.orderEta.original" x-on:click="$store.orderEta.reset()" x-bind:disabled="$store.orderEta.busy">Undo</button>
             </div>
+            {# 08 §2.2 "no rider": only on a cash (COD) app order, for staff who may make staff orders (data-no-rider="1" on the Accept button); the server re-checks both. #}
+            <fieldset class="flex flex-col gap-1" x-show="$store.orderEta.mode === 'accept' && $store.orderEta.noRiderAllowed" data-testid="accept-delivery">
+                <legend class="font-semibold mb-1">Delivery</legend>
+                <label class="flex gap-2 items-center"><input type="radio" name="no_rider" value="" x-model="$store.orderEta.noRider" data-testid="accept-send-rider"> Send a rider</label>
+                <label class="flex gap-2 items-center"><input type="radio" name="no_rider" value="1" x-model="$store.orderEta.noRider" data-testid="accept-no-rider"> No rider: the store delivers</label>
+                <span class="ops-text-secondary text-xs" x-show="$store.orderEta.noRider === '1'">No rider is sent. The store delivers, collects the cash or UPI and completes the order once packed.</span>
+            </fieldset>
             <label class="flex flex-col gap-1" x-show="$store.orderEta.mode === 'edit'">
                 <span class="font-semibold">Reason (optional)</span>
                 <textarea name="reason" rows="2" maxlength="200" x-model="$store.orderEta.reason"

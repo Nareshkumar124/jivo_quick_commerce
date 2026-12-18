@@ -238,6 +238,11 @@ urlpatterns = [
         name="packing-cancel",
     ),
     path(
+        "store/<str:code>/orders/<int:order_id>/no-rider/",
+        order_views.packing_no_rider,
+        name="packing-no-rider",
+    ),
+    path(
         "store/<str:code>/orders/<int:order_id>/delivery-time/",
         order_views.packing_eta,
         name="packing-eta",
