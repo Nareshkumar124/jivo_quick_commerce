@@ -92,6 +92,7 @@ class OrderAdmin(
     actions_detail = [
         "change_delivery_time",
         "complete_order",
+        "switch_no_rider",
         "record_payment",
         "mark_paid",
         "issue_refund",

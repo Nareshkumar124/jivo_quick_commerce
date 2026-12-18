@@ -19,7 +19,7 @@ from apps.accounts.choices import RiderStatus
 from apps.delivery.choices import DeliveryTaskStatus as TS
 from apps.delivery.choices import OfferStatus
 from apps.delivery.models import RIDER_BUSY_STATUSES, DeliveryOffer, DeliveryTask, Rider
-from apps.orders.choices import OrderStatus
+from apps.orders.choices import Fulfilment, OrderStatus
 from apps.orders.models import Order
 from apps.stores.services import haversine_km, stores_for
 
@@ -251,7 +251,9 @@ def task_detail(task: DeliveryTask, now=None) -> TaskDetail:
         key=lambda item: item[1],
     )
     offers = list(task.offers.select_related("rider").order_by("-offered_at", "-pk"))
-    can_assign = task.status in ASSIGNABLE and order.status in DISPATCHABLE_ORDERS
+    # 08 §2.2: a no-rider (SELF) order is never dispatched; its task is cancelled anyway.
+    riderless = order.fulfilment == Fulfilment.SELF
+    can_assign = not riderless and task.status in ASSIGNABLE and order.status in DISPATCHABLE_ORDERS
     return TaskDetail(
         task=task,
         order=order,
@@ -262,8 +264,8 @@ def task_detail(task: DeliveryTask, now=None) -> TaskDetail:
         otp_locked=task.otp_locked_at is not None,
         otp_attempts_left=_attempts_left("otp_attempts_remaining", task),
         can_assign=can_assign,
-        can_unassign=task.status in UNASSIGNABLE,
-        can_retry=task.status in RETRYABLE,
+        can_unassign=not riderless and task.status in UNASSIGNABLE,
+        can_retry=not riderless and task.status in RETRYABLE,
         candidates=candidates(task, order, now) if can_assign else [],
     )
 

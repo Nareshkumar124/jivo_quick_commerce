@@ -186,6 +186,73 @@ class OrderDetailActionsMixin:
         request.current_app = self.admin_site.name
         return TemplateResponse(request, "admin/orders/order/complete.html", context)
 
+    # ---------------------------------------------------------------- no rider (08 §2.2)
+
+    def has_switch_no_rider_permission(self, request, object_id=None) -> bool:
+        """Shown on a cash (COD) rider order of the user's stores that a rider has not picked
+        up yet (accepted, packing or packed), for staff who may make staff orders; the service
+        (`store_ops.set_no_rider`) re-checks the role, the scope, the payment and the state."""
+        if not (
+            self.has_view_permission(request)
+            and capabilities.allowed(request.user, capabilities.NEW_ORDER)
+            and order_actions.available(order_actions.SET_NO_RIDER)
+        ):
+            return False
+        if object_id is None:
+            return True
+        order_id = parse_ascii_id(str(object_id))
+        order = (
+            self.get_queryset(request)
+            .filter(pk=order_id)
+            .only("fulfilment", "payment_method", "status")
+            .first()
+            if order_id is not None
+            else None
+        )
+        # An order outside the user's stores: the view answers 404 (IDOR rule), not 403.
+        return order is None or (
+            order.status != OrderStatus.PLACED and order_actions.no_rider_possible(order)
+        )
+
+    @action(
+        description="Switch to no rider",
+        url_path="no-rider",
+        permissions=["switch_no_rider"],
+    )
+    def switch_no_rider(self, request, object_id):
+        if not self.has_switch_no_rider_permission(request):
+            raise PermissionDenied
+        # Scoped first: another store's order is a 404, never fetched and then checked.
+        order = get_object_or_404(self.get_queryset(request), pk=unquote(object_id))
+        back = reverse("admin:orders_order_change", args=[order.pk])
+        error = ""
+        possible = order.status != OrderStatus.PLACED and order_actions.no_rider_possible(order)
+        if request.method == "POST":
+            try:
+                order_actions.set_no_rider(order, actor=request.user)
+            except order_actions.ActionRefused as refusal:
+                error = refusal.message
+            else:
+                self.message_user(
+                    request,
+                    f"Order {order.order_number}: no rider, the store delivers it. "
+                    "Complete it here once it is packed, delivered and paid.",
+                    messages.SUCCESS,
+                )
+                return HttpResponseRedirect(back)
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.opts,
+            "title": f"No rider {order.order_number}",
+            "order": order,
+            "grand_total": inr(order.grand_total),
+            "error": error,
+            "possible": possible,
+            "back": back,
+        }
+        request.current_app = self.admin_site.name
+        return TemplateResponse(request, "admin/orders/order/no_rider.html", context)
+
     # ---------------------------------------------------------------- mark paid (08 §2.2)
 
     def has_mark_paid_permission(self, request, object_id=None) -> bool:

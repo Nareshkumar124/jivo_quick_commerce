@@ -521,6 +521,34 @@ def withdraw_for_order(order: Order, now=None) -> None:
         )
 
 
+def drop_for_no_rider(order: Order, now=None) -> int | None:
+    """08 §2.2 "no rider" on an app order (`store_ops.accept_order(no_rider=True)`,
+    `store_ops.set_no_rider`): the order is now `SELF`, so its delivery task (if any, and not
+    ended) is CANCELLED, a pending offer WITHDRAWN (reason REASSIGNED) and an assigned rider is
+    freed and told, as `unassign` tells them. Nothing dispatches it again (`dispatch_order` and
+    `manual_assign` skip SELF). The caller holds the order lock. Returns the id of the rider
+    taken off, or None."""
+    now = now or timezone.now()
+    task = _locked_task(order)
+    if task is None or task.status not in CANCELLABLE_TASK_STATUSES:
+        return None
+    offer = _pending_offer(task)
+    if offer is not None:
+        offer.status = OfferStatus.WITHDRAWN
+        offer.save(update_fields=["status"])
+        hooks.offer_closed(offer, order, "REASSIGNED")
+    task.status = TS.CANCELLED
+    task.cancelled_at = now
+    task.ended_at = now
+    task.next_dispatch_at = None
+    task.save()
+    if not task.rider_id:
+        return None
+    data = {"task_id": task.pk, "order_number": order.order_number}
+    hooks.task_updated(task, order, "REASSIGNED", push_event="rider.task_cancelled", push_data=data)
+    return task.rider_id
+
+
 def order_packed(order_id: int) -> None:
     """08 T8 ("notify the assigned rider 'Order ready'; if no rider yet, raise dispatch
     priority"): runs after commit from the `order.packed` event."""

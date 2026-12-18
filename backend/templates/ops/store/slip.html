@@ -18,14 +18,17 @@
     <section class="slip" aria-label="Bag label" data-testid="bag-label">
         <div class="slip__store">{{ store.code }} · {{ store.name }}{% if store.gstin %} · <span data-testid="store-gstin">GSTIN {{ store.gstin }}</span>{% endif %}</div>
         <div class="slip__number">{{ order.order_number }}</div>
-        {% if order.fulfilment == "SELF" %}
+        {% if order.fulfilment == "SELF" and not order.bill.store_sale %}
+            {# 08 §2.2 "no rider" on an app order: the store delivers it; no pickup code. #}
+            <div class="slip__code" data-testid="no-rider">No rider</div>
+        {% elif order.fulfilment == "SELF" %}
             {# 08 §2.2: a store sale has no rider, so no pickup code or QR; the order number identifies the bag. #}
             <div class="slip__code" data-testid="store-sale">Store sale</div>
         {% else %}
             <div class="slip__code" data-testid="pickup-code">{{ order.pickup_code|default:"-" }}</div>
             {% if order.pickup_code %}<div class="slip__qr" data-qr="{{ order.pickup_code }}" role="img" aria-label="QR code of the pickup code"></div>{% endif %}
         {% endif %}
-        <div class="slip__count" data-testid="item-count">{{ order.units }} item{{ order.units|pluralize }}{% if order.free_units %} (incl. {{ order.free_units }} free){% endif %} · {% if order.fulfilment == "SELF" %}Store sale: pay at the store{% elif order.pay_later %}Pay later{% elif order.payment_method == "COD" %}Cash on delivery{% else %}Paid online{% endif %}</div>
+        <div class="slip__count" data-testid="item-count">{{ order.units }} item{{ order.units|pluralize }}{% if order.free_units %} (incl. {{ order.free_units }} free){% endif %} · {% if order.fulfilment == "SELF" and not order.bill.store_sale %}No rider: store delivers, collect at the door{% elif order.fulfilment == "SELF" %}Store sale: pay at the store{% elif order.pay_later %}Pay later{% elif order.payment_method == "COD" %}Cash on delivery{% else %}Paid online{% endif %}</div>
     </section>
 
     {# The order bill. Every amount is the order's stored value (compute_bill() at placement, T8a after); the template only formats it. #}

@@ -317,6 +317,8 @@
 			original: "",
 			reason: "",
 			error: "",
+			noRiderAllowed: false, // 08 §2.2: offer "No rider" on accept (data-no-rider="1")
+			noRider: "",
 			ask(el) {
 				const data = el.dataset;
 				this.mode = data.mode === "accept" ? "accept" : "edit";
@@ -325,6 +327,8 @@
 				this.value = data.eta || "";
 				this.original = this.value;
 				this.reason = "";
+				this.noRiderAllowed = this.mode === "accept" && data.noRider === "1";
+				this.noRider = "";
 				this.error = "";
 				this.busy = false;
 				this.open = true;
@@ -351,6 +355,7 @@
 				const body = new FormData();
 				body.append("eta_at", this.value);
 				if (this.mode === "edit") body.append("reason", this.reason || "");
+				if (this.mode === "accept" && this.noRiderAllowed && this.noRider === "1") body.append("no_rider", "1");
 				let headers = { "HX-Request": "true" };
 				try {
 					headers = Object.assign(headers, JSON.parse(document.body.getAttribute("hx-headers") || "{}"));

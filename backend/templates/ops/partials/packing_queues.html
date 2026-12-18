@@ -37,7 +37,9 @@
                                 </div>
                                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1" data-testid="amounts-{{ order.order_number }}">
                                     <span>{{ ticket.units }} item{{ ticket.units|pluralize }}{% if ticket.free_units %} <span class="ops-free-count" data-testid="free-count-{{ order.order_number }}">(incl. {{ ticket.free_units }} free)</span>{% endif %}</span>
-                                    {% if order.fulfilment == "SELF" %}
+                                    {% if ticket.store_delivers %}
+                                        <span data-testid="no-rider-{{ order.order_number }}">No rider: the store delivers and collects <strong>{{ order.grand_total|inr }}</strong>{% if order.store_payment_mode %} ({{ order.get_store_payment_mode_display }}){% endif %}</span>
+                                    {% elif order.fulfilment == "SELF" %}
                                         <span data-testid="store-sale-{{ order.order_number }}">Store sale: customer pays <strong>{{ order.grand_total|inr }}</strong> at the store{% if order.store_payment_mode %} ({{ order.get_store_payment_mode_display }}){% endif %}</span>
                                     {% elif ticket.cod %}
                                         <span>Cash on delivery: rider collects <strong>{{ order.grand_total|inr }}</strong></span>
@@ -51,7 +53,7 @@
 
                                 {# Delivery address (pii.address_lines, the order page's full/limited rule), map link for full-PII roles, remarks. #}
                                 <div class="mt-1 text-sm" data-testid="delivery-{{ order.order_number }}">
-                                    {% if order.fulfilment == "SELF" %}
+                                    {% if order.fulfilment == "SELF" and not ticket.store_delivers %}
                                         <span data-testid="store-pickup-{{ order.order_number }}"><span class="material-symbols-outlined md-18 align-middle" aria-hidden="true">storefront</span> Store pickup</span>
                                     {% elif ticket.address %}
                                         <details class="ops-ticket__address">
@@ -134,7 +136,7 @@
                                 <div class="flex flex-col gap-2 mt-3">
                                     {% if order.status == "PLACED" %}
                                         {# 08 §8: Accept opens the "Delivery by" dialog (store "orderEta"); kept as is, the time does not change. #}
-                                        <button type="button" id="step-{{ order.pk }}" class="ops-button ops-button--step" {% if actions.accept %}x-data x-on:click="$store.orderEta.ask($el)" data-mode="accept" data-url="{% url 'ops:packing-step' store.code order.pk 'accept' %}" data-number="{{ order.order_number }}" data-eta="{% if order.eta_at %}{{ order.eta_at|eta_input }}{% else %}{{ default_eta }}{% endif %}"{% else %}disabled title="Waiting for the order service (Phase 4)"{% endif %} data-testid="accept-{{ order.order_number }}">Accept</button>
+                                        <button type="button" id="step-{{ order.pk }}" class="ops-button ops-button--step" {% if actions.accept %}x-data x-on:click="$store.orderEta.ask($el)" data-mode="accept" data-url="{% url 'ops:packing-step' store.code order.pk 'accept' %}" data-number="{{ order.order_number }}" data-eta="{% if order.eta_at %}{{ order.eta_at|eta_input }}{% else %}{{ default_eta }}{% endif %}"{% if caps.new_order and ticket.no_rider_possible %} data-no-rider="1"{% endif %}{% else %}disabled title="Waiting for the order service (Phase 4)"{% endif %} data-testid="accept-{{ order.order_number }}">Accept</button>
                                     {% elif order.status == "ACCEPTED" %}
                                         <button type="button" id="step-{{ order.pk }}" class="ops-button ops-button--step" {% if actions.start_packing %}hx-post="{% url 'ops:packing-step' store.code order.pk 'start-packing' %}" hx-swap="none" hx-disabled-elt="this"{% else %}disabled title="Waiting for the order service (Phase 4)"{% endif %} data-testid="start-{{ order.order_number }}">Start packing</button>
                                     {% elif order.status == "PACKING" %}
@@ -144,7 +146,7 @@
                                         {# 08 T15: a store sale is handed over and paid at the store; no rider, no pickup code. #}
                                         {% if caps.new_order and actions.complete_self_order %}
                                             <form class="ops-store-sale" method="post" action="{% url 'ops:order-complete' order.pk %}" hx-post="{% url 'ops:order-complete' order.pk %}" hx-swap="none" hx-disabled-elt="find button"
-                                                  hx-confirm="Hand over order {{ order.order_number }} and confirm the customer paid {{ order.grand_total|inr }} at the store by the method chosen? Stock leaves the store now." data-confirm-title="Complete order" data-confirm-label="Complete order"
+                                                  hx-confirm="{% if ticket.store_delivers %}Order {{ order.order_number }} delivered by the store: confirm the customer paid {{ order.grand_total|inr }} by the method chosen? Stock leaves the store now.{% else %}Hand over order {{ order.order_number }} and confirm the customer paid {{ order.grand_total|inr }} at the store by the method chosen? Stock leaves the store now.{% endif %}" data-confirm-title="Complete order" data-confirm-label="Complete order"
                                                   data-testid="complete-box-{{ order.order_number }}">
                                                 {% csrf_token %}
                                                 <fieldset>
@@ -162,10 +164,18 @@
                                                 <button type="submit" id="step-{{ order.pk }}" class="ops-button ops-button--step" data-testid="complete-{{ order.order_number }}">Complete order</button>
                                             </form>
                                         {% else %}
-                                            <span class="ops-text-secondary" data-testid="complete-note-{{ order.order_number }}">Store sale: a store manager completes it when the customer collects and pays.</span>
+                                            <span class="ops-text-secondary" data-testid="complete-note-{{ order.order_number }}">{% if ticket.store_delivers %}No rider: a store manager completes it once delivered and paid.{% else %}Store sale: a store manager completes it when the customer collects and pays.{% endif %}</span>
                                         {% endif %}
                                     {% elif order.status == "PACKED" %}
                                         <span class="ops-text-secondary">Hand over when the rider shows this code or scans the bag label. Rider assignment comes in the next phase.</span>
+                                    {% endif %}
+                                    {% if order.status != "PLACED" and caps.new_order and actions.set_no_rider and ticket.no_rider_possible %}
+                                        {# 08 §2.2: before pickup, a cash order can go without a rider; the store delivers it. #}
+                                        <button type="button" class="ops-button ops-button--secondary" hx-post="{% url 'ops:packing-no-rider' store.code order.pk %}" hx-swap="none" hx-disabled-elt="this"
+                                                hx-confirm="Order {{ order.order_number }} goes without a rider: the store delivers it and collects {{ order.grand_total|inr }}. A rider already on it is taken off." data-confirm-title="Switch to no rider" data-confirm-label="Switch to no rider"
+                                                data-testid="no-rider-switch-{{ order.order_number }}">
+                                            <span class="material-symbols-outlined md-18" aria-hidden="true">storefront</span>Switch to no rider
+                                        </button>
                                     {% endif %}
                                     {% if ticket.printable %}
                                         <a class="ops-button ops-button--secondary" href="{% url 'ops:packing-slip' store.code order.pk %}" target="_blank" rel="noopener">

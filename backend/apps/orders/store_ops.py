@@ -35,7 +35,13 @@ from apps.core.exceptions import CACHE_ERRORS, ApiError
 from apps.core.money import money_str
 from apps.inventory import services as inventory
 from apps.orders import events
-from apps.orders.choices import ActorType, OrderStatus, PaymentMethod, StaffCancelReason
+from apps.orders.choices import (
+    ActorType,
+    Fulfilment,
+    OrderStatus,
+    PaymentMethod,
+    StaffCancelReason,
+)
 from apps.orders.models import Order, OrderItem
 from apps.orders.services import cancel_active, transition
 from apps.stores.services import stores_for
@@ -54,7 +60,11 @@ MSG_STATE = {
     "unavailable": "Items can be marked unavailable only while the order is accepted or packing.",
     "packed": "Only an order being packed can be marked packed.",
     "cancel": "This order can no longer be cancelled here.",
+    "no_rider": "An order can go without a rider only before a rider picks it up.",
 }
+MSG_NO_RIDER_PREPAID = "Paid online orders need a rider."
+# 08 §2.2 "no rider" on an app order after acceptance: still at the store (before pickup).
+NO_RIDER_STATES = frozenset({OrderStatus.ACCEPTED, OrderStatus.PACKING, OrderStatus.PACKED})
 
 # 08 T12: who may cancel, and until when (05 §3 "Cancel order": store manager and support
 # "before pickup"; every state T12 allows is before pickup).
@@ -131,31 +141,99 @@ def _new_pickup_code(order: Order) -> str:
     raise RuntimeError(f"No free pickup code for store {order.store_id}")  # pragma: no cover
 
 
-def _accept(order: Order, *, actor, actor_type: str, note: str) -> Order:
+def _accept(order: Order, *, actor, actor_type: str, note: str, **changes) -> Order:
     if order.status != OrderStatus.PLACED:
         raise _state_error(order, "accept")
-    transition(order, OrderStatus.ACCEPTED, actor=actor, actor_type=actor_type, note=note)
+    transition(
+        order, OrderStatus.ACCEPTED, actor=actor, actor_type=actor_type, note=note, **changes
+    )
     if not order.pickup_code:
         order.pickup_code = _new_pickup_code(order)
     events.emit(events.ACCEPTED, order.pk)
     return order
 
 
-def accept_order(order_id: int, *, by, eta_at=None) -> Order:
+def _check_no_rider(user, order: Order) -> None:
+    """08 §2.2 "no rider" on a RIDER order: permission `orders.create_staff_order` (as T2s and
+    T15), and a cash (COD) order only: an order paid online keeps its rider."""
+    from apps.orders.services import can_create_staff_orders
+
+    if not can_create_staff_orders(user):
+        raise PermissionDenied(MSG_NO_PERMISSION)
+    if order.payment_method != PaymentMethod.COD:
+        raise ValidationError(MSG_NO_RIDER_PREPAID)
+
+
+def accept_order(order_id: int, *, by, eta_at=None, no_rider: bool = False) -> Order:
     """08 T6: the store accepts a PLACED order. A 4-character pickup code is assigned for the
     order slip (the rider confirms pickup with it, T9). `eta_at` (optional, 08 §8): a new
     promised delivery time set in the same step, checked like `set_eta` (before anything
-    changes, so a bad time accepts nothing)."""
+    changes, so a bad time accepts nothing).
+
+    `no_rider` (08 §2.2, user decision 2026-12-18): accept a RIDER order (an app order) as
+    `SELF`: no rider ever (a delivery task, if any, is cancelled and a pending offer withdrawn;
+    dispatch skips it, also at T8); the store completes it with T15 (`complete_self_order`) once
+    PACKED. COD only (`ValidationError` "Paid online orders need a rider"), and only with
+    `orders.create_staff_order` (`PermissionDenied`); checked before anything changes. The bill
+    is not changed. An order that is already SELF is simply accepted."""
     with transaction.atomic():
         order = _locked(by, order_id, roles.ORDER_PROCESS)
+        if (eta_at is not None or no_rider) and order.status != OrderStatus.PLACED:
+            raise _state_error(order, "accept")
         if eta_at is not None:
-            if order.status != OrderStatus.PLACED:
-                raise _state_error(order, "accept")
             _check_eta(eta_at, timezone.now())
-        _accept(order, actor=by, actor_type=actor_type_for(by), note="T6: accepted by the store")
-        audit.record(by, "order.accept", order, {"status": OrderStatus.ACCEPTED})
+        go_self = no_rider and order.fulfilment != Fulfilment.SELF
+        if go_self:
+            _check_no_rider(by, order)
+        _accept(
+            order,
+            actor=by,
+            actor_type=actor_type_for(by),
+            note="T6: accepted by the store (no rider)" if go_self else "T6: accepted by the store",
+            **({"fulfilment": Fulfilment.SELF} if go_self else {}),
+        )
+        changes = {"status": OrderStatus.ACCEPTED}
+        if go_self:
+            from apps.delivery.services import dispatch
+
+            dispatch.drop_for_no_rider(order)
+            changes["no_rider"] = True
+        audit.record(by, "order.accept", order, changes)
         if eta_at is not None:
             _change_eta(order, eta_at, by=by, reason="")
+    return order
+
+
+def set_no_rider(order_id: int, *, by) -> Order:
+    """08 §2.2 "no rider" after acceptance (user decision 2026-12-18): an ACCEPTED, PACKING or
+    PACKED RIDER order becomes `SELF` (completed at the store with T15). Its delivery task is
+    cancelled, a pending offer withdrawn, and an assigned rider (not picked up yet: the order is
+    still at the store) is freed and told as on an unassign (`dispatch.drop_for_no_rider`).
+    Guards as `accept_order(no_rider=True)`, plus `orders.process_order` and the store scope
+    (another store's order: `ValidationError` "not found"). No status change, so no history row;
+    audit `order.set_no_rider`. The bill is not changed. Already SELF: returned unchanged."""
+    with transaction.atomic():
+        order = _locked(by, order_id, roles.ORDER_PROCESS)
+        if order.status not in NO_RIDER_STATES:
+            raise _state_error(order, "no_rider")
+        _check_no_rider(by, order)
+        if order.fulfilment == Fulfilment.SELF:
+            return order
+        order.fulfilment = Fulfilment.SELF
+        order.save(update_fields=["fulfilment", "updated_at"])
+        from apps.delivery.services import dispatch
+
+        rider_id = dispatch.drop_for_no_rider(order)
+        audit.record(
+            by,
+            "order.set_no_rider",
+            order,
+            {
+                "fulfilment": [Fulfilment.RIDER, Fulfilment.SELF],
+                "status": order.status,
+                "rider": rider_id,
+            },
+        )
     return order
 
 
@@ -516,7 +594,10 @@ def recompute_bill(order: Order, items: list[OrderItem]):
             handling_fee=order.handling_fee,
         ),
         free_lines=free_lines,
-        fulfilment=order.fulfilment,
+        # The fees are capped at the order's own fees, so a SELF order placed by staff (no fees)
+        # stays at no fees, and an app order switched to "no rider" (08 §2.2) keeps the fees its
+        # customer agreed to (only lowered by the usual thresholds), never dropped by the switch.
+        fulfilment=Fulfilment.RIDER,
     )
 
 
