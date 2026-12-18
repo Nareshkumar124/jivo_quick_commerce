@@ -452,6 +452,19 @@ Print slip as a bill (store header, customer address/phone, items and totals; ne
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:fc25ff0 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d --no-deps web worker worker-slow beat && echo fc25ff0 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change).
 
+### 2026-12-18 update 27: code `1c5e023` (user approved)
+
+Ops Console "New customers" page with a date filter and Excel download (ops_console Python + 2 templates). **No migrations** (`migrate --plan`: no planned operations). Staging first, then production. No env, nginx or compose change; no new static files.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:1c5e023` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/1c5e023/`, no CR in Dockerfile; log `logs/build-1c5e023.log`; static manifest present). Pre-deploy dump `backups/pre-1c5e023.dump` (+ `.sha256`, 600, 108 table-data entries). `release` (`logs/release-1c5e023.log`): no migrations to apply; only the known warnings `core.W002`/`core.W003`. Static copied additively. beat stopped, then web/worker/worker-slow/beat up with `--no-deps` (one beat; redis/minio/postgres not recreated). `DEPLOYED_SHA` = `1c5e023`; `DEPLOYED_IMAGE` = `jqcprod-backend:1c5e023`. Old image `c9ccaf8` kept. |
+| Data | Orders 13 / items 19 before and after (`logs/counts-{before,after}-1c5e023.txt`). |
+| Verify | From outside: `/health/ready` 200; `/admin/login/` 200; `/ops/customers/new-customers/` 302 to `/admin/login/?next=/ops/customers/new-customers/` (200). web healthy; Celery ping 2 nodes; no errors in the web/worker/worker-slow/beat logs. |
+| Other sites | `nginx -T` md5 `4d12e0dd…` before and after (unchanged); the name list identical before staging and after production (`/srv/jqc/logs/sites-{before,after}-1c5e023.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:c9ccaf8 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d --no-deps web worker worker-slow beat && echo c9ccaf8 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
