@@ -320,6 +320,10 @@ def anonymise_user(user_id: int) -> bool:
         from apps.delivery.services.privacy import scrub_rider
 
         scrub_rider(user)
+        # 2026-12-24: app usage events stay (anonymous), without the user link.
+        from apps.analytics.services import unlink_user
+
+        unlink_user(user.pk)
     return True
 
 

@@ -53,6 +53,7 @@ SLOW = (
     "payments.scrub_payment_payloads",
     "support.purge_unclaimed_attachments",
     "referrals.reward_pending_referrals",
+    "analytics.purge_old_events",
 )
 
 

@@ -44,6 +44,7 @@ GROUPS = {
     "search/": SHARED,
     "collections/": SHARED,
     "support/": SHARED,
+    "events/": SHARED,  # app activity events, optional token (2026-12-24)
     "cart/": CUSTOMER,
     "orders/": CUSTOMER,
     "payments/": CUSTOMER,

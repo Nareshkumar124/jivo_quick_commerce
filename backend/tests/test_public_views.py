@@ -31,6 +31,8 @@ PUBLIC_VIEWS = {
     "apps.catalog.views.SearchView": "search",
     "apps.catalog.views.SearchSuggestView": "search suggestions",
     "apps.catalog.views.CollectionDetailView": "collection",
+    # 2026-12-24: the funnel starts before login; a token is read, never required.
+    "apps.analytics.views.AppEventBatchView": "app usage events (anonymous allowed)",
     # Server to server: authenticated by the HMAC signature, checked before anything else.
     "apps.payments.views.RazorpayWebhookView": "Razorpay webhook (signature verified first)",
 }
