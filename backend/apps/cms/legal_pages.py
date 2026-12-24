@@ -97,8 +97,9 @@ location when you allow it, to check whether we deliver to you and to place the 
 map.</li>
 <li><strong>Orders:</strong> what you ordered, bills, invoices, order status, delivery code \
 checks, and your support messages and photos.</li>
-<li><strong>Device and app:</strong> app version, device type, a push-notification token, and \
-crash and error reports.</li>
+<li><strong>Device and app:</strong> app version, device type, a push-notification token, \
+crash and error reports, and app usage events (screens opened, cart and checkout steps) linked \
+to a random install id, used only to improve the app and kept for 180 days.</li>
 <li><strong>Riders (rider app only):</strong> identity and KYC documents, vehicle and bank \
 details, and live location while on duty, used to assign and track deliveries and to pay \
 riders.</li>
