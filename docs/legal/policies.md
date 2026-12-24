@@ -66,7 +66,7 @@ Jivo Beverages is a brand of Jivo Wellness Pvt. Ltd. This policy explains what p
 - **Account:** your phone number and/or email address, name (if you give it).
 - **Addresses and location:** the delivery addresses you save, and your device location when you allow it, to check whether we deliver to you and to place the pin on the map.
 - **Orders:** what you ordered, bills, invoices, order status, delivery code checks, and your support messages and photos.
-- **Device and app:** app version, device type, a push-notification token, and crash and error reports.
+- **Device and app:** app version, device type, a push-notification token, crash and error reports, and app usage events (screens opened, cart and checkout steps) linked to a random install id, used only to improve the app and kept for 180 days.
 - **Riders (rider app only):** identity and KYC documents, vehicle and bank details, and live location while on duty, used to assign and track deliveries and to pay riders.
 
 We do not collect card details. When online payment is added, it will be handled by our payment partner (Razorpay) under its own privacy policy.
