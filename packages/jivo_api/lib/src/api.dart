@@ -10,6 +10,7 @@ import 'package:jivo_api/src/auth/bearer_auth.dart';
 import 'package:jivo_api/src/auth/oauth.dart';
 import 'package:jivo_api/src/api/account_api.dart';
 import 'package:jivo_api/src/api/addresses_api.dart';
+import 'package:jivo_api/src/api/analytics_api.dart';
 import 'package:jivo_api/src/api/auth_api.dart';
 import 'package:jivo_api/src/api/cart_api.dart';
 import 'package:jivo_api/src/api/catalog_api.dart';
@@ -142,6 +143,12 @@ class JivoApi {
   /// by doing that all interceptors will not be executed
   AddressesApi getAddressesApi() {
     return AddressesApi(dio);
+  }
+
+  /// Get AnalyticsApi instance, base route and serializer can be overridden by a given but be careful,
+  /// by doing that all interceptors will not be executed
+  AnalyticsApi getAnalyticsApi() {
+    return AnalyticsApi(dio);
   }
 
   /// Get AuthApi instance, base route and serializer can be overridden by a given but be careful,

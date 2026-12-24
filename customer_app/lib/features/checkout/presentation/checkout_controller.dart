@@ -4,6 +4,8 @@ import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/repositories.dart';
+import '../../analytics/domain/funnel_event.dart';
+import '../../analytics/presentation/funnel_tracking.dart';
 import '../../cart/domain/cart.dart';
 import '../../cart/presentation/cart_controller.dart';
 import '../../catalog/presentation/catalog_controllers.dart';
@@ -149,6 +151,10 @@ class CheckoutController extends Notifier<CheckoutState> {
     if (state.busy) return;
     _followOffered();
     final method = state.method;
+    trackEvent(ref, FunnelEvent.placeOrderTap, {
+      'amount': expectedGrandTotal,
+      'step': method.wireValue,
+    });
     var notice = state.priceChange;
     state = CheckoutState(
       method: method,
@@ -171,7 +177,15 @@ class CheckoutController extends Notifier<CheckoutState> {
           .placeOrder(request, idempotencyKey: key);
     } catch (error) {
       final apiError = ApiError.from(error);
-      if (!isOutcomeUnknown(apiError)) _idempotencyKey = null;
+      if (!isOutcomeUnknown(apiError)) {
+        // Only a definite refusal: after a timeout or a lost connection
+        // the order may exist (the retry with the same key finds it).
+        trackEvent(ref, FunnelEvent.orderFailed, {
+          'error_code': funnelErrorCode(apiError),
+          'step': 'place_order',
+        });
+        _idempotencyKey = null;
+      }
       if (_cartChanged(apiError)) {
         await ref.read(cartProvider.notifier).refresh(addressId: addressId);
       }
@@ -206,20 +220,20 @@ class CheckoutController extends Notifier<CheckoutState> {
       step: CheckoutStep.paying,
       priceChange: notice,
     );
-    final result = await ref
-        .read(paymentFlowProvider)
-        .pay(
-          order,
-          onVerifying: () {
-            if (ref.mounted) {
-              state = CheckoutState(
-                method: method,
-                step: CheckoutStep.verifying,
-                priceChange: notice,
-              );
-            }
-          },
-        );
+    final result = await payWithTracking(
+      ref,
+      order,
+      step: 'checkout',
+      onVerifying: () {
+        if (ref.mounted) {
+          state = CheckoutState(
+            method: method,
+            step: CheckoutStep.verifying,
+            priceChange: notice,
+          );
+        }
+      },
+    );
     await _finish(method, result);
   }
 
@@ -276,9 +290,58 @@ class CheckoutController extends Notifier<CheckoutState> {
   };
 }
 
+/// The `error_code` an `order_failed` event carries: the server's code
+/// from the error envelope, else the app's own (network, timeout, ...).
+String funnelErrorCode(ApiError error) => error.rawCode ?? error.code.name;
+
+/// Runs the gateway for [order] with the `payment_started` and
+/// `payment_failed` app usage events around it (`06 §2.7a`). [step] says
+/// where it ran: `checkout` or `retry`.
+Future<CheckoutResult> payWithTracking(
+  Ref ref,
+  PlacedOrder order, {
+  required String step,
+  VoidCallback? onVerifying,
+}) async {
+  trackEvent(ref, FunnelEvent.paymentStarted, {
+    'order_id': order.id,
+    'amount': order.grandTotal,
+    'step': step,
+  });
+  final result = await ref
+      .read(paymentFlowProvider)
+      .pay(order, onVerifying: onVerifying);
+  if (result is PaymentIncomplete) {
+    trackEvent(ref, FunnelEvent.paymentFailed, {
+      'order_id': result.order.id,
+      'reason': paymentFailedReason(result),
+      'step': step,
+    });
+  }
+  return result;
+}
+
+/// Why a payment didn't complete, for `payment_failed`: what the gateway
+/// reported, the verify call's error code, or `not_confirmed` (e.g. an
+/// external wallet whose result comes later by webhook).
+String paymentFailedReason(PaymentIncomplete result) {
+  final reason = result.reason;
+  if (reason != null) return reason.name;
+  final error = result.error;
+  if (error != null) return funnelErrorCode(ApiError.from(error));
+  return 'not_confirmed';
+}
+
 /// After the server confirmed an order: it cleared the cart (`08` T2/T3),
 /// so reload it, and log the purchase.
 Future<void> onOrderConfirmed(Ref ref, PlacedOrder order) async {
+  trackEvent(ref, FunnelEvent.orderPlaced, {
+    'order_id': order.id,
+    'amount': order.grandTotal,
+    'step': order.paymentMethod?.wireValue,
+  });
+  // The funnel's last step: send it now, not in 30 s.
+  flushEvents(ref);
   await ref
       .read(analyticsProvider)
       .logEvent(

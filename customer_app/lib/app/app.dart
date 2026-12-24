@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../features/addresses/presentation/address_controllers.dart';
+import '../features/analytics/presentation/funnel_tracking.dart';
 import '../features/auth/presentation/auth_flow.dart';
 import '../features/cart/presentation/cart_controller.dart';
 import '../features/catalog/presentation/catalog_controllers.dart';
@@ -96,7 +97,8 @@ class JivoCustomerApp extends ConsumerWidget {
       ..watch(reconnectRetryProvider)
       ..watch(pushRegistrarProvider)
       ..watch(notificationTapRouterProvider)
-      ..watch(referralLinkCoordinatorProvider);
+      ..watch(referralLinkCoordinatorProvider)
+      ..watch(funnelLifecycleProvider);
     final messengerKey = ref.watch(rootScaffoldMessengerKeyProvider);
     ref.listen(referralLinkNoticeProvider, (_, notice) {
       if (notice == null) return;

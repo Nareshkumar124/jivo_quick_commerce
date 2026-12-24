@@ -1,5 +1,6 @@
 import 'package:customer_app/app/bootstrap.dart';
 import 'package:customer_app/app/redirect.dart';
+import 'package:customer_app/features/analytics/domain/funnel_event.dart';
 import 'package:customer_app/features/cart/data/fake_commerce_backend.dart';
 import 'package:customer_app/features/cart/domain/cart.dart';
 import 'package:customer_app/features/cart/presentation/cart_screen.dart';
@@ -180,6 +181,41 @@ void main() {
       hasLength(2),
     );
     expect(app.cart.orders.single.status, OrderStatus.placed);
+
+    // App usage events (`06 §2.7a`): order_placed sends the queue at once.
+    final orderId = app.cart.orders.single.id;
+    final payment = [
+      for (final e in app.events.sent)
+        if (const {
+          FunnelEvent.placeOrderTap,
+          FunnelEvent.paymentStarted,
+          FunnelEvent.paymentFailed,
+          FunnelEvent.orderPlaced,
+        }.contains(e.event))
+          '${e.event.wire} ${e.props?['step']}',
+    ];
+    expect(payment, [
+      'place_order_tap ONLINE',
+      'payment_started checkout',
+      'payment_failed checkout',
+      'payment_started retry',
+      'order_placed ONLINE',
+    ]);
+    final failed = app.events.sent.singleWhere(
+      (e) => e.event == FunnelEvent.paymentFailed,
+    );
+    expect(failed.props!['reason'], 'cancelled');
+    expect(failed.props!['order_id'], orderId);
+    final retried = app.events.sent.lastWhere(
+      (e) => e.event == FunnelEvent.paymentStarted,
+    );
+    expect(retried.props!['order_id'], orderId);
+    expect(
+      app.events.sent
+          .singleWhere((e) => e.event == FunnelEvent.orderPlaced)
+          .props!['order_id'],
+      orderId,
+    );
   });
 
   testWidgets('a webhook-confirmed payment moves on to success', (

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/repositories.dart';
+import '../../analytics/domain/funnel_event.dart';
+import '../../analytics/presentation/funnel_tracking.dart';
 import '../../cart/presentation/cart_controller.dart';
 import '../domain/delivery_location.dart';
 
@@ -55,6 +57,17 @@ typedef LocationCheck = ({
   Serviceability serviceability,
 });
 
+/// `serviceability_ok` / `serviceability_fail` for a check's [result];
+/// [step] is `refresh` (the kept location) or `check` (a new one).
+void _trackServiceability(Ref ref, Serviceability result, String step) =>
+    trackEvent(
+      ref,
+      result.serviceable
+          ? FunnelEvent.serviceabilityOk
+          : FunnelEvent.serviceabilityFail,
+      {'step': step},
+    );
+
 class DeliveryController extends Notifier<DeliveryState> {
   @override
   DeliveryState build() {
@@ -78,6 +91,7 @@ class DeliveryController extends Notifier<DeliveryState> {
       final result = await ref
           .read(serviceabilityRepositoryProvider)
           .check(location.point);
+      _trackServiceability(ref, result, 'refresh');
       if (ref.mounted && state.location == location) {
         state = DeliveryState(
           location: location,
@@ -115,6 +129,7 @@ class DeliveryController extends Notifier<DeliveryState> {
     final result = await ref
         .read(serviceabilityRepositoryProvider)
         .check(location.point);
+    _trackServiceability(ref, result, 'check');
     if (!result.serviceable) {
       return (outcome: LocationOutcome.notServiceable, serviceability: result);
     }

@@ -1,4 +1,5 @@
 import 'package:customer_app/app/repositories.dart';
+import 'package:customer_app/features/analytics/presentation/funnel_tracking.dart';
 import 'package:customer_app/features/tracking/data/order_socket.dart';
 import 'package:customer_app/features/tracking/presentation/order_live.dart';
 import 'package:customer_app/l10n/generated/app_localizations.dart';
@@ -8,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:jivo_core/helpers.dart';
 import 'package:jivo_core/jivo_core.dart';
+
+import 'recording_event_sink.dart';
 
 /// One widget inside the app's theme and localisations, without the router.
 ///
@@ -23,6 +26,8 @@ Widget harness(
   overrides: [
     cartAvailableProvider.overrideWithValue(cartAvailable),
     orderRealtimeProvider.overrideWithValue(realtime),
+    // App usage events never reach the network in widget tests.
+    appEventSinkProvider.overrideWithValue(RecordingEventSink()),
     ...overrides,
   ],
   child: MaterialApp(

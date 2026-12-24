@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/helpers.dart';
 
 import '../../../app/repositories.dart';
+import '../../analytics/domain/funnel_event.dart';
+import '../../analytics/presentation/funnel_tracking.dart';
 import '../../location/data/reverse_geocoder.dart';
 import '../../location/domain/delivery_location.dart';
 import '../../location/presentation/delivery_controller.dart';
@@ -224,6 +226,10 @@ class AddressFormController extends Notifier<AddressFormState> {
           ? await repository.create(input)
           : await repository.update(id, input);
       ref.invalidate(addressListProvider);
+      // Never the address text: only that one was saved.
+      trackEvent(ref, FunnelEvent.addressSaved, {
+        'step': id == null ? 'create' : 'update',
+      });
       if (ref.mounted) state = state.copyWith(saving: false);
       return saved;
     } catch (error) {

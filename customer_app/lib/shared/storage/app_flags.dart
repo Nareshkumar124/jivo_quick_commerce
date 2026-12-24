@@ -68,6 +68,24 @@ class AppFlags {
 
   Future<void> markPushPermissionAsked(String moment) =>
       _prefs.setBool(pushPermissionAskedKey(moment), true);
+
+  /// The random per-install id sent with app usage events (`06 §2.7a`).
+  /// Never a hardware, advertising or phone id; a reinstall gets a new one
+  /// (shared preferences don't survive uninstalling).
+  static const analyticsDeviceIdKey = 'analytics_device_id';
+
+  /// The kept device id, or a new one from [create] (kept from now on).
+  String analyticsDeviceId(String Function() create) {
+    final kept = _prefs.getString(analyticsDeviceIdKey);
+    if (kept != null && _deviceIdPattern.hasMatch(kept)) return kept;
+    final id = create();
+    // Kept in memory by the caller too: a failed write only means a new id
+    // on the next start.
+    _prefs.setString(analyticsDeviceIdKey, id).ignore();
+    return id;
+  }
+
+  static final _deviceIdPattern = RegExp(r'^[A-Za-z0-9._:-]{8,64}$');
 }
 
 /// Signs out a session left over from a previous install.
