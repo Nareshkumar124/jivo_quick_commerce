@@ -117,6 +117,8 @@ PUBLIC = {
     # Phase 7 (T-711): static pages and FAQs, credentials ignored.
     "pages_retrieve",
     "faqs_list",
+    # 2026-12-24: app usage events; a sent token is read but never refused (no 401).
+    "events_create",
 }
 # Anonymous allowed, but a token that is sent is checked (401 TOKEN_INVALID when invalid).
 OPTIONAL_AUTH = {"home_retrieve", "serviceability_notify_me"}
@@ -143,7 +145,8 @@ STORE_SCOPED = {
 }
 # ADR 0003: operations that take X-Store-Id as an optional hint (never an error; the store's
 # fixed free size), so they document no 400/404 for it.
-STORE_HINTED = {"account_rewards_retrieve"}
+# 2026-12-24: app usage events link a valid store, ignore a bad one.
+STORE_HINTED = {"account_rewards_retrieve", "events_create"}
 # Phase 3: operations that take the Idempotency-Key header (02 §5).
 IDEMPOTENT = {"orders_create", "orders_retry_payment"}
 

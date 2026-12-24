@@ -8795,6 +8795,152 @@ paths:
                       trust_cod: null
                   summary: No app headers
           description: Configuration.
+  /api/v1/events/:
+    post:
+      operationId: events_create
+      description: |-
+        First-party usage events for the customer funnel. Queue events on the device and send them in batches of 1-50 (e.g. every 30 s, on app pause, and after `order_placed`). Fire and forget: on any error, drop or retry the batch later; never block the UI.
+
+        **Auth optional.** Works before login. Send the access token when signed in: a valid token links the events to the user; an invalid or expired one is ignored (the events are stored anonymously, never 401). `X-Store-Id` is optional: a valid one links the events to that store, a bad one is ignored.
+
+        **Names:** `app_open`, `login_view`, `otp_requested`, `otp_verified`, `location_view`, `serviceability_ok`, `serviceability_fail`, `home_view`, `category_view`, `product_view`, `search`, `add_to_cart`, `remove_from_cart`, `cart_view`, `checkout_view`, `address_form_view`, `address_saved`, `place_order_tap`, `order_placed`, `order_failed`, `payment_started`, `payment_failed`, `screen_view`. Unknown names are skipped and counted in `skipped`.
+
+        **Privacy:** only the documented `props` keys are kept; never send names, phone numbers, emails or address text. Events are deleted after 180 days.
+
+        Rate limit: per device (or user) and per IP; 429 `RATE_LIMITED`.
+      summary: Send app usage events (batch)
+      parameters:
+      - in: header
+        name: X-Store-Id
+        schema:
+          type: integer
+        description: 'Optional: the store from the serviceability check.'
+      tags:
+      - analytics
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppEventBatchRequest'
+            examples:
+              Batch:
+                value:
+                  events:
+                  - name: app_open
+                    device_id: 3f6c2a1e-9b4d-4c1a-8f2e-7d5b6a9c0e11
+                    session_id: a1b2c3d4-0000-4000-8000-000000000001
+                    client_ts: '2026-12-24T10:15:00Z'
+                  - name: add_to_cart
+                    device_id: 3f6c2a1e-9b4d-4c1a-8f2e-7d5b6a9c0e11
+                    session_id: a1b2c3d4-0000-4000-8000-000000000001
+                    props:
+                      product_id: 12
+                      variant_id: 34
+                      quantity: 1
+                      screen: home
+                    client_ts: '2026-12-24T10:15:42Z'
+                  - name: order_failed
+                    device_id: 3f6c2a1e-9b4d-4c1a-8f2e-7d5b6a9c0e11
+                    session_id: a1b2c3d4-0000-4000-8000-000000000001
+                    props:
+                      error_code: NOT_SERVICEABLE
+                      step: place_order
+                    client_ts: '2026-12-24T10:17:03Z'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppEventBatchResult'
+              examples:
+                Accepted:
+                  value:
+                    accepted: 3
+                    skipped: 0
+                OneUnknownName:
+                  value:
+                    accepted: 2
+                    skipped: 1
+                  summary: One unknown name
+          description: Batch received.
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              examples:
+                TooManyEvents:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Some fields are invalid.
+                      details:
+                        events:
+                        - Ensure this field has no more than 50 elements.
+                  summary: Too many events
+                MissingDeviceId:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Some fields are invalid.
+                      details:
+                        events:
+                          '0':
+                            device_id:
+                            - This field is required.
+                  summary: Missing device_id
+          description: 'The body is not `{events: [...]}` with 1-50 well-formed events.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              examples:
+                RATELIMITED:
+                  value:
+                    error:
+                      code: RATE_LIMITED
+                      message: Request was throttled. Expected available in 30 seconds.
+                      details:
+                        retry_after_seconds: 30
+                  summary: RATE_LIMITED
+          description: Too many requests. Wait `details.retry_after_seconds` (also
+            in `Retry-After`), then retry.
+        '426':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              examples:
+                APPUPDATEREQUIRED:
+                  value:
+                    error:
+                      code: APP_UPDATE_REQUIRED
+                      message: Please update the app to continue.
+                      details:
+                        min_supported_version: 1.2.0
+                        latest_version: 1.4.0
+                        store_url: https://play.google.com/store/apps/details?id=in.jivo.quick
+                  summary: APP_UPDATE_REQUIRED
+          description: Force update. Sent only when the request carries `X-App-Name`,
+            `X-Platform` and `X-App-Version`, and the version is below `min_supported_version`
+            for that app and platform. Requests without these headers never get 426.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              examples:
+                MAINTENANCE:
+                  value:
+                    error:
+                      code: MAINTENANCE
+                      message: Jivo is down for scheduled maintenance. We will be
+                        back by 6:00 AM.
+                      details: {}
+          description: 'Maintenance mode is on (`/api/v1/config/app/` returns `maintenance:
+            true`). `message` is the text to show.'
   /api/v1/faqs/:
     get:
       operationId: faqs_list
@@ -27191,6 +27337,71 @@ components:
       description: |-
         * `customer` - Customer app
         * `rider` - Rider app
+    AppEventBatchRequest:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppEventInRequest'
+          description: 1-50 events, oldest first.
+          maxItems: 50
+          minItems: 1
+      required:
+      - events
+    AppEventBatchResult:
+      type: object
+      properties:
+        accepted:
+          type: integer
+          description: Events stored.
+        skipped:
+          type: integer
+          description: Events with an unknown name (not stored).
+      required:
+      - accepted
+      - skipped
+    AppEventInRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Event name from the whitelist (`app_open`, `home_view`, `add_to_cart`,
+            ...; see the endpoint description). Unknown names are skipped, not an
+            error.
+          maxLength: 64
+        device_id:
+          type: string
+          minLength: 1
+          description: 'Random id (a UUID) the app generates once per install and
+            keeps. Never a hardware id, phone number or advertising id. 8-64 characters:
+            letters, digits, `.` `_` `:` `-`.'
+          maxLength: 64
+          pattern: ^[A-Za-z0-9._:-]{8,64}$
+        session_id:
+          type: string
+          nullable: true
+          description: Random id per app session (new after 30 min in the background).
+            Optional.
+          maxLength: 64
+        props:
+          type: object
+          additionalProperties: {}
+          description: 'Small details. Only these keys are kept: `screen`, `product_id`,
+            `variant_id`, `category_id`, `quantity`, `query`, `error_code`, `order_id`,
+            `amount`, `step`, `reason`. Values must be strings, numbers or booleans.
+            `query` is cut to 60 characters, other strings to 100; a value that looks
+            like a phone number or an email is dropped. At most 1 KB after filtering.
+            Never send names, phones or address text.'
+        client_ts:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it happened on the device (ISO 8601, UTC). Optional.
+      required:
+      - device_id
+      - name
     AppliedCoupon:
       type: object
       properties:

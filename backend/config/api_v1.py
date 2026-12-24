@@ -15,4 +15,5 @@ urlpatterns = [
     path("", include("apps.notifications.urls")),  # inbox (Phase 6)
     path("", include("apps.referrals.urls")),  # refer a friend (2026-11-13)
     path("", include("apps.promotions.urls")),  # free-carton rewards (ADR 0002, 2026-11-25)
+    path("", include("apps.analytics.urls")),  # app usage events (2026-12-24)
 ]

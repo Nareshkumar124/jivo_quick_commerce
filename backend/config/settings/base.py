@@ -87,6 +87,7 @@ INSTALLED_APPS = [
     "apps.realtime",  # Phase 6: WebSockets (06 §4)
     "apps.maps",  # T-821: server-side routes (Google Routes API / straight-line fallback)
     "apps.loadtest",  # P8 T-812: load-test data commands (no models, no API)
+    "apps.analytics",  # 2026-12-24: first-party app usage events (customer funnel)
     "apps.ops_console",
 ]
 
@@ -381,6 +382,8 @@ CELERY_SLOW_TASKS = (
     "support.purge_unclaimed_attachments",
     # Hourly safety net for a lost order.delivered event (`reward_referral` stays urgent).
     "referrals.reward_pending_referrals",
+    # 2026-12-24: app usage events past APP_EVENT_RETENTION_DAYS.
+    "analytics.purge_old_events",
 )
 CELERY_TASK_ROUTES = {name: {"queue": CELERY_SLOW_QUEUE} for name in CELERY_SLOW_TASKS}
 # Per-task time limits (code audit 2026-12-10); every other task keeps the globals above
@@ -1178,3 +1181,20 @@ APP_STORE_URL = env_str("APP_STORE_URL", default="")
 ANDROID_APP_LINK_SHA256 = env_list("ANDROID_APP_LINK_SHA256", default=[])
 APPLE_TEAM_ID = env_str("APPLE_TEAM_ID", default="")
 IOS_BUNDLE_ID = env_str("IOS_BUNDLE_ID", default="in.jivo.quick")
+# App usage events (customer funnel, 2026-12-24; apps.analytics, `POST /api/v1/events/`).
+# First-party only, no personal data in props (09 §3). Deleted daily after the retention period.
+APP_EVENT_RETENTION_DAYS = env_int("APP_EVENT_RETENTION_DAYS", default=180)
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"].update(
+    {
+        # Per device (or user with a token), fail open; one batch carries up to 50 events, so
+        # at most 600 rows/min per device. The app sends a batch every ~30 s (2/min).
+        "app_events": env_str("APP_EVENTS_RATE", default="12/min"),
+        # Per IP ceiling (CGNAT: many devices share one carrier IP), fail open: at most
+        # 6000 rows/min per IP.
+        "app_events_ip": env_str("APP_EVENTS_IP_RATE", default="120/min"),
+    }
+)
+CELERY_BEAT_SCHEDULE["purge-old-app-events"] = {  # 04:05 IST
+    "task": "analytics.purge_old_events",
+    "schedule": crontab(hour=22, minute=35),
+}
