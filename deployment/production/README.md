@@ -491,6 +491,21 @@ App activity tracking (customer funnel): new app `apps.analytics`, public `POST 
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:10c9140 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d --no-deps web worker worker-slow beat && echo 10c9140 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (the old code ignores the new table; no DB restore needed).
 
+
+### 2026-12-24 update 30: code `7f2ffa0` (user asked: "update privacy page")
+
+Privacy page only: the "Device and app" bullet now lists app usage events (screens opened, cart and checkout steps, random install id, kept 180 days), matching `docs/legal/policies.md`. Only `backend/apps/cms/legal_pages.py` changed since `9ab6096`; no migrations. Staging first, then production. No env, nginx or compose change.
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:7f2ffa0` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/7f2ffa0/`, no CR in Dockerfile; log `logs/build-7f2ffa0.log`; static manifest present). Pre-deploy dump `backups/pre-7f2ffa0.dump` (+ `.sha256`, 600, 109 table-data entries). `release` (`logs/release-7f2ffa0.log`): no migrations to apply; only the known warnings `core.W002`/`core.W003`. Static copied additively. beat stopped, then web/worker/worker-slow/beat up with `--no-deps` (one beat; restart count 0). `DEPLOYED_SHA` = `7f2ffa0`; `DEPLOYED_IMAGE` = `jqcprod-backend:7f2ffa0`. Old image `9ab6096` kept. |
+| Legal | Live page saved first: `logs/legal-7f2ffa0/privacy-live-before.html`. `load_legal_pages --base-url https://quick.jivo.in --dry-run` (`logs/legal-dryrun-7f2ffa0.log`): 1 change, privacy body only. Then loaded (`logs/legal-7f2ffa0.log`): `Done: 1 change(s) written`. `terms_version` unchanged (2026-11-28), so users are not asked to re-accept. After copy `logs/legal-7f2ffa0/privacy-live-after.html`. |
+| Data | Orders 13 / items 19 before and after (`logs/counts-{before,after}-7f2ffa0.txt`). |
+| Verify | From outside: `/health/ready` 200; `/admin/login/` 200; `/ops/` 302 to login; `https://quick.jivo.in/legal/privacy/` shows the "app usage events" line. Celery ping 2 nodes; no errors in the web/worker/worker-slow/beat logs. |
+| Other sites | `nginx -T` md5 `4d12e0dd…` before and after (unchanged); the name list identical before staging and after production (`/srv/jqc/logs/sites-{before,after}-7f2ffa0.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:9ab6096 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d --no-deps web worker worker-slow beat && echo 9ab6096 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE`. The privacy text lives in the DB, so it stays new after an image rollback; to put the old text back, restore the body from `logs/legal-7f2ffa0/privacy-live-before.html` in the admin.
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
