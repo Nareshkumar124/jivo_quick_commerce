@@ -4,6 +4,9 @@ import 'package:jivo_api/src/model/account_deletion.dart';
 import 'package:jivo_api/src/model/address.dart';
 import 'package:jivo_api/src/model/address_request.dart';
 import 'package:jivo_api/src/model/app_config.dart';
+import 'package:jivo_api/src/model/app_event_batch_request.dart';
+import 'package:jivo_api/src/model/app_event_batch_result.dart';
+import 'package:jivo_api/src/model/app_event_in_request.dart';
 import 'package:jivo_api/src/model/applied_coupon.dart';
 import 'package:jivo_api/src/model/arrived_customer_request.dart';
 import 'package:jivo_api/src/model/auth_session.dart';
@@ -258,6 +261,15 @@ ReturnType deserialize<ReturnType, BaseType>(
     case 'AppConfig':
       return AppConfig.fromJson(value as Map<String, dynamic>) as ReturnType;
     case 'AppEnum':
+    case 'AppEventBatchRequest':
+      return AppEventBatchRequest.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'AppEventBatchResult':
+      return AppEventBatchResult.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
+    case 'AppEventInRequest':
+      return AppEventInRequest.fromJson(value as Map<String, dynamic>)
+          as ReturnType;
     case 'AppliedCoupon':
       return AppliedCoupon.fromJson(value as Map<String, dynamic>)
           as ReturnType;

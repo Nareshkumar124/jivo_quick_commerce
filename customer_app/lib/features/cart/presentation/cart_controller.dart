@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jivo_core/jivo_core.dart';
 
 import '../../../app/repositories.dart';
+import '../../analytics/domain/funnel_event.dart';
+import '../../analytics/presentation/funnel_tracking.dart';
 import '../../catalog/domain/catalog_models.dart';
 import '../../location/presentation/delivery_controller.dart';
 import '../data/cart_repository.dart';
@@ -350,14 +352,17 @@ class CartController extends Notifier<CartState> {
   }) async {
     if (state.isPending(variantId)) return;
     final ticket = ++_issued;
+    final before = state.quantityOf(variantId);
+    final productId = state.snapshot.lineFor(variantId)?.productId;
     state = state.copyWith(pending: {...state.pending, variantId});
     try {
-      _apply(
-        ticket,
-        _withoutAddressBlocker(
-          await _repository.setQuantity(variantId, quantity, preview: preview),
-        ),
+      final snapshot = await _repository.setQuantity(
+        variantId,
+        quantity,
+        preview: preview,
       );
+      _trackChange(snapshot, variantId, before, productId);
+      _apply(ticket, _withoutAddressBlocker(snapshot));
     } catch (error) {
       _checkStore(error);
       _learnMin(variantId, error);
@@ -369,6 +374,28 @@ class CartController extends Notifier<CartState> {
     }
     // After the quantity box is free again: no extra wait per change.
     await _reloadForAddress();
+  }
+
+  /// `add_to_cart` / `remove_from_cart` once the server answered: the
+  /// change in units ([before] to the server's new quantity) as
+  /// `quantity`.
+  void _trackChange(
+    CartSnapshot snapshot,
+    int variantId,
+    int before,
+    int? productId,
+  ) {
+    final after = snapshot.quantityOf(variantId);
+    if (after == before) return;
+    trackEvent(
+      ref,
+      after > before ? FunnelEvent.addToCart : FunnelEvent.removeFromCart,
+      {
+        'variant_id': variantId,
+        'product_id': ?(snapshot.lineFor(variantId)?.productId ?? productId),
+        'quantity': (after - before).abs(),
+      },
+    );
   }
 }
 

@@ -10,6 +10,8 @@ import '../../../shared/formatting/formatters.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../../shared/widgets/skeletons.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../analytics/domain/funnel_event.dart';
+import '../../analytics/presentation/funnel_tracking.dart';
 import '../../cart/presentation/add_stepper.dart';
 import '../../cart/presentation/cart_bar.dart';
 import '../domain/catalog_models.dart';
@@ -77,17 +79,27 @@ class ProductDetailScreen extends ConsumerWidget {
   }
 }
 
-class _ProductBody extends StatefulWidget {
+class _ProductBody extends ConsumerStatefulWidget {
   const _ProductBody({required this.product});
 
   final ProductDetail product;
 
   @override
-  State<_ProductBody> createState() => _ProductBodyState();
+  ConsumerState<_ProductBody> createState() => _ProductBodyState();
 }
 
-class _ProductBodyState extends State<_ProductBody> {
+class _ProductBodyState extends ConsumerState<_ProductBody> {
   late CatalogVariant _variant = widget.product.defaultVariant;
+
+  @override
+  void initState() {
+    super.initState();
+    // Once per product shown (the screen's data loaded).
+    trackWidgetEvent(ref, FunnelEvent.productView, {
+      'product_id': widget.product.id,
+      'variant_id': _variant.id,
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

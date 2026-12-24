@@ -9,6 +9,8 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/product_image.dart';
 import '../../../shared/widgets/skeletons.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../analytics/domain/funnel_event.dart';
+import '../../analytics/presentation/funnel_tracking.dart';
 import '../../cart/presentation/cart_bar.dart';
 import '../../location/presentation/delivery_controller.dart';
 import '../../location/presentation/store_closed_banner.dart';
@@ -94,6 +96,14 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
     if (found != null && !_selectionInitialised) {
       _selectionInitialised = true;
       _selected = widget.sub ?? found.child?.slug;
+      // Logged after this frame: never a side effect inside build.
+      final categoryId = (found.child ?? found.top).id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        trackWidgetEvent(ref, FunnelEvent.categoryView, {
+          'category_id': categoryId,
+        });
+      });
     }
 
     final cc = context.customerColors;

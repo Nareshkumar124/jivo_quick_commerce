@@ -8,6 +8,8 @@ import 'package:jivo_core/jivo_core.dart';
 import '../../../app/launch_state.dart';
 import '../../../app/providers.dart';
 import '../../../app/repositories.dart';
+import '../../analytics/domain/funnel_event.dart';
+import '../../analytics/presentation/funnel_tracking.dart';
 import '../../notifications/presentation/push_registration.dart';
 import '../../../shared/validation/validators.dart';
 import '../domain/auth_models.dart';
@@ -157,6 +159,7 @@ class AuthFlowController extends Notifier<AuthFlowState> {
         LoginMethod.email => await repository.requestEmailOtp(destination),
       };
       state = AuthFlowState(challenge: challenge);
+      trackEvent(ref, FunnelEvent.otpRequested, {'step': method.name});
       return true;
     } catch (error) {
       _noteDisabled(error);
@@ -203,6 +206,9 @@ class AuthFlowController extends Notifier<AuthFlowState> {
             .show(AppNotice.deletionCancelled);
       }
       await ref.read(sessionProvider).signIn(result.tokens);
+      trackEvent(ref, FunnelEvent.otpVerified, {
+        'step': challenge.method.name,
+      });
       state = const AuthFlowState();
     } catch (error) {
       _noteDisabled(error);

@@ -5,6 +5,7 @@ import 'package:customer_app/app/bootstrap.dart';
 import 'package:customer_app/app/repositories.dart';
 import 'package:customer_app/app/providers.dart';
 import 'package:customer_app/features/addresses/data/address_repository.dart';
+import 'package:customer_app/features/analytics/presentation/funnel_tracking.dart';
 import 'package:customer_app/features/addresses/data/device_location.dart';
 import 'package:customer_app/features/auth/data/auth_repository.dart';
 import 'package:customer_app/features/auth/data/fake_token_refresher.dart';
@@ -37,6 +38,7 @@ import 'package:jivo_core/helpers.dart';
 import 'package:jivo_core/jivo_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'recording_event_sink.dart';
 import 'test_config.dart';
 
 const signedInTokens = AuthTokens(access: 'a1', refresh: 'r1');
@@ -124,6 +126,9 @@ class TestApp {
   /// The share sheet (records what was shared).
   final shareSheet = FakeShareSheet();
 
+  /// App usage events (`06 §2.7a`) the app sent; never the network.
+  final events = RecordingEventSink();
+
   /// Extra shared preferences at start (e.g. a kept referral code).
   Map<String, Object> initialPrefs = {};
   final refresher = FakeTokenRefresher();
@@ -184,6 +189,7 @@ class TestApp {
           notificationRepositoryProvider.overrideWithValue(notifications),
           installReferrerSourceProvider.overrideWithValue(installReferrer),
           shareSheetProvider.overrideWithValue(shareSheet),
+          appEventSinkProvider.overrideWithValue(events),
           ...extraOverrides,
         ],
       ),

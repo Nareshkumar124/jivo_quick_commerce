@@ -180,7 +180,7 @@ class PaymentRetryController extends Notifier<PaymentRetryState> {
       await reload();
       return;
     }
-    final result = await ref.read(paymentFlowProvider).pay(order);
+    final result = await payWithTracking(ref, order, step: 'retry');
     if (!ref.mounted) return;
     switch (result) {
       case OrderConfirmed(:final order):

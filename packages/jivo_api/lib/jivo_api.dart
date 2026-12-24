@@ -11,6 +11,7 @@ export 'package:jivo_api/src/auth/oauth.dart';
 
 export 'package:jivo_api/src/api/account_api.dart';
 export 'package:jivo_api/src/api/addresses_api.dart';
+export 'package:jivo_api/src/api/analytics_api.dart';
 export 'package:jivo_api/src/api/auth_api.dart';
 export 'package:jivo_api/src/api/cart_api.dart';
 export 'package:jivo_api/src/api/catalog_api.dart';
@@ -31,6 +32,9 @@ export 'package:jivo_api/src/model/address_label_enum.dart';
 export 'package:jivo_api/src/model/address_request.dart';
 export 'package:jivo_api/src/model/app_config.dart';
 export 'package:jivo_api/src/model/app_enum.dart';
+export 'package:jivo_api/src/model/app_event_batch_request.dart';
+export 'package:jivo_api/src/model/app_event_batch_result.dart';
+export 'package:jivo_api/src/model/app_event_in_request.dart';
 export 'package:jivo_api/src/model/applied_coupon.dart';
 export 'package:jivo_api/src/model/arrived_customer_request.dart';
 export 'package:jivo_api/src/model/auth_session.dart';

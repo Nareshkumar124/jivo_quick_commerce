@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/repositories.dart';
+import '../../analytics/domain/funnel_event.dart';
+import '../../analytics/presentation/funnel_tracking.dart';
 import '../../catalog/domain/catalog_models.dart';
 import '../../catalog/presentation/catalog_controllers.dart';
 import '../data/recent_searches_store.dart';
@@ -89,6 +91,8 @@ class ProductSearchController extends Notifier<SearchState> {
     if (text.isEmpty) return;
     _debounce?.cancel();
     state = SearchState(text: text, submitted: text);
+    // Cut to 60 characters; phone- or email-like text is never sent.
+    trackEvent(ref, FunnelEvent.search, {'query': text});
     await ref.read(recentSearchesProvider.notifier).add(text);
   }
 }

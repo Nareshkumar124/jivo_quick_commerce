@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:jivo_core/jivo_core.dart';
 
+import '../features/analytics/presentation/funnel_tracking.dart';
 import '../features/auth/domain/auth_models.dart';
 import '../features/profile/presentation/contact_verify_screen.dart';
 import '../features/addresses/data/device_location.dart';
@@ -51,7 +52,8 @@ import 'providers.dart';
 import 'redirect.dart';
 import 'repositories.dart';
 
-/// App routes. Each has a `name` (reported as the analytics screen view).
+/// App routes. Each has a `name` (reported as the analytics screen view
+/// and as the `screen_view` app usage event, `06 §2.7a`).
 /// Redirects follow the session, app-control and launch state; see
 /// [resolveRedirect].
 final routerProvider = Provider<GoRouter>((ref) {
@@ -77,7 +79,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     Widget screen, {
     List<RouteBase> routes = const [],
   }) => StatefulShellBranch(
-    observers: [AnalyticsNavigatorObserver(analytics)],
+    observers: [AnalyticsNavigatorObserver(analytics), funnelObserver(ref)],
     routes: [
       GoRoute(
         path: path,
@@ -92,7 +94,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
     refreshListenable: Listenable.merge([session, signals, launch]),
-    observers: [AnalyticsNavigatorObserver(analytics)],
+    observers: [AnalyticsNavigatorObserver(analytics), funnelObserver(ref)],
     redirect: (context, state) {
       // A referral link (`https://<site>/r/<CODE>`, App Links / Universal
       // Links): keep the friend's code for after sign-in, then go on as if
