@@ -478,6 +478,19 @@ Staff can accept an app order with no rider (the store delivers): orders `store_
 
 **Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:1c5e023 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d --no-deps web worker worker-slow beat && echo 1c5e023 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (no schema change).
 
+### 2026-12-24 update 29: code `9ab6096` (user approved, including the migration)
+
+App activity tracking (customer funnel): new app `apps.analytics`, public `POST /api/v1/events/`, `manage.py funnel_report`, beat task `analytics.purge_old_events` (slow queue, daily 04:05 IST). One migration, `analytics.0001_initial` (`migrate --plan` showed nothing else): one new table, no change to existing tables. Staging first, then production. No env, nginx or compose change (`APP_EVENTS_RATE`, `APP_EVENTS_IP_RATE`, `APP_EVENT_RETENTION_DAYS` left at their defaults).
+
+| Step | Result |
+|---|---|
+| Code | `jqcprod-backend:9ab6096` from pushed `main` (`git -c core.autocrlf=false archive`; source `src/9ab6096/`, no CR in Dockerfile; log `logs/build-9ab6096.log`; static manifest present). Pre-deploy dump `backups/pre-9ab6096.dump` (+ `.sha256`, 600, 108 table-data entries). `release` (`logs/release-9ab6096.log`): 0001 applied; only the known warnings `core.W002`/`core.W003`. Static copied additively. beat stopped, then web/worker/worker-slow/beat up with `--no-deps` (one beat; redis/minio/postgres not recreated; restart count 0). `DEPLOYED_SHA` = `9ab6096`; `DEPLOYED_IMAGE` = `jqcprod-backend:9ab6096`. Old image `10c9140` kept. |
+| Data | Orders 13 / items 19 before and after (`logs/counts-{before,after}-9ab6096.txt`). |
+| Verify | From outside: `/health/ready` 200; `/admin/login/` 200; `/ops/` 302 to login. Anonymous `POST https://quick.jivo.in/api/v1/events/` (one `app_open`) → 202 `{"accepted":1,"skipped":0}`; that one test row (device `deploycheck-9ab6096-prod`) was then deleted. `showmigrations analytics`: 0001 applied; `funnel_report --days 1` runs; periodic task `purge-old-app-events` present and enabled. web healthy; Celery ping 2 nodes; no errors in the web/worker/worker-slow/beat logs. |
+| Other sites | `nginx -T` md5 `4d12e0dd…` before and after (unchanged); the name list identical before staging and after production (`/srv/jqc/logs/sites-{before,after}-9ab6096.txt`). |
+
+**Rollback:** `cd /srv/jqc-prod/compose && export JQCPROD_IMAGE=jqcprod-backend:10c9140 && docker compose -p jqcprod -f compose.prod.yml stop beat && docker compose -p jqcprod -f compose.prod.yml up -d --no-deps web worker worker-slow beat && echo 10c9140 > DEPLOYED_SHA && echo $JQCPROD_IMAGE > DEPLOYED_IMAGE` (the old code ignores the new table; no DB restore needed).
+
 **Next (2026-11-27):** stores/staff (step 6), backups and monitoring (step 7), SMS (P4), production Firebase (P5).
 
 **Earlier next steps (2026-11-26):** P1 domain + DNS, then the one nginx file and TLS (step 5), real data (step 6), backups
